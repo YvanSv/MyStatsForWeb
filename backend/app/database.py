@@ -8,7 +8,19 @@ from app.models import User, Track, TrackHistory
 load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-engine = create_engine(DATABASE_URL, echo=True, pool_recycle=300, pool_pre_ping=True)
+def sql_echo_enabled(value=None) -> bool:
+    """SQL_ECHO=1/true/yes/on active le journal SQL (paramètres inclus : session_id, tokens...).
+    Désactivé par défaut ; ne jamais l'activer en production."""
+    if os.getenv("RENDER"):  # jamais en production (Render)
+        return False
+    if value is None:
+        value = os.getenv("SQL_ECHO", "")
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+def build_engine(url, echo=False):
+    return create_engine(url, echo=echo, pool_recycle=300, pool_pre_ping=True)
+
+engine = build_engine(DATABASE_URL, echo=sql_echo_enabled())
 
 def create_db_and_tables():
     # SQLModel regarde maintenant dans son registre et y trouve User, Track, etc.

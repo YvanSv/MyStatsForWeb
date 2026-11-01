@@ -5,6 +5,76 @@ from sqlalchemy import text, func
 from sqlmodel import Session, select, update, delete
 from app.models import Artist, Album, Track, TrackHistory, ArtistMapping, AlbumMapping, TrackMapping
 
+# --- FONCTIONS PURES (sélection / regroupement des fusions, testables sans base) ---
+
+_PLACEHOLDER_MARKERS = ("placeholder", "default", "noimage", "no-image", "no_image", "blank", "missing")
+
+
+def normalize_name(name):
+    """Nom normalisé pour comparaison : minuscules, espaces compactés ('' si vide)."""
+    return " ".join((name or "").lower().split())
+
+
+def is_placeholder_image(url) -> bool:
+    """Une image vide ou ressemblant à une image par défaut n'identifie pas un artiste."""
+    u = (url or "").strip().lower()
+    return not u or any(m in u for m in _PLACEHOLDER_MARKERS)
+
+
+def select_image_artist_pairs(artists, mappings=None, max_sharing=2):
+    """Paires (id_min, id_max) d'artistes à fusionner à partir d'une image commune.
+
+    Règle prudente : l'image seule ne suffit JAMAIS. Une image est écartée si elle est vide/placeholder
+    ou partagée par plus de `max_sharing` artistes (image générique). Pour les images restantes, il faut
+    en plus une autre preuve : même nom normalisé (non vide) OU un mapping provider commun
+    (même provider + même provider_id).
+    artists: {id: (name, image_url)}; mappings: {id: iterable de (provider, provider_id)}.
+    """
+    mappings = mappings or {}
+    by_image = {}
+    for aid, (_, image) in artists.items():
+        if not is_placeholder_image(image):
+            by_image.setdefault(image.strip(), []).append(aid)
+    pairs = set()
+    for ids in by_image.values():
+        if len(ids) < 2 or len(ids) > max_sharing:
+            continue
+        ids = sorted(ids)
+        for i, a in enumerate(ids):
+            for b in ids[i + 1:]:
+                na, nb = normalize_name(artists[a][0]), normalize_name(artists[b][0])
+                same_name = bool(na) and na == nb
+                shared_mapping = bool(set(mappings.get(a, ())) & set(mappings.get(b, ())))
+                if same_name or shared_mapping:
+                    pairs.add((a, b))
+    return sorted(pairs)
+
+
+def group_merge_pairs(pairs):
+    """Regroupe des paires (a, b) en composantes connexes (union-find).
+
+    Retourne [(cible, [doublons triés])] triés par cible ; la cible est l'id le plus petit du groupe,
+    ce qui rend le résultat déterministe et évite les chaînes (1,2),(2,3) -> FK orphelines.
+    """
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in pairs:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+    groups = {}
+    for x in list(parent):
+        groups.setdefault(find(x), []).append(x)
+    return [(t, sorted(i for i in ids if i != t)) for t, ids in sorted(groups.items())]
+
+
 class MergeWorker:
     _instance = None
 
@@ -46,32 +116,34 @@ class MergeWorker:
 
     async def find_and_merge_artists(self, db: Session):
         print("🔍 Scan des Artistes doublons...")
-        # On cherche les doublons par Nom+Album+Track OU par Image URL
+        # Cas 1 : même nom (lowercase) + même album + même track + même durée floor
         sql = text("""
             SELECT DISTINCT a1.id as master_id, a2.id as duplicate_id
             FROM artist a1
             JOIN artist a2 ON a1.id < a2.id
-            WHERE 
-                -- Cas 1 : Même nom (lowercase) + même album + même track + même durée floor
-                (
-                    LOWER(a1.name) = LOWER(a2.name)
-                    AND EXISTS (
-                        SELECT 1 FROM album al1 
-                        JOIN album al2 ON LOWER(al1.name) = LOWER(al2.name)
-                        JOIN track t1 ON t1.album_id = al1.id
-                        JOIN track t2 ON t2.album_id = al2.id 
-                            AND LOWER(t1.title) = LOWER(t2.title)
-                            AND FLOOR(t1.duration_ms / 1000) = FLOOR(t2.duration_ms / 1000)
-                        WHERE al1.artist_id = a1.id AND al2.artist_id = a2.id
-                    )
+            WHERE LOWER(a1.name) = LOWER(a2.name)
+                AND EXISTS (
+                    SELECT 1 FROM album al1 
+                    JOIN album al2 ON LOWER(al1.name) = LOWER(al2.name)
+                    JOIN track t1 ON t1.album_id = al1.id
+                    JOIN track t2 ON t2.album_id = al2.id 
+                        AND LOWER(t1.title) = LOWER(t2.title)
+                        AND FLOOR(t1.duration_ms / 1000) = FLOOR(t2.duration_ms / 1000)
+                    WHERE al1.artist_id = a1.id AND al2.artist_id = a2.id
                 )
-                OR 
-                -- Cas 2 : Même image URL (non nulle)
-                (a1.image_url IS NOT NULL AND a1.image_url = a2.image_url)
         """)
-        results = db.execute(sql).fetchall()
-        for row in results:
-            await self.deep_merge_artists(db, row.master_id, row.duplicate_id)
+        pairs = [(r.master_id, r.duplicate_id) for r in db.execute(sql).fetchall()]
+
+        # Cas 2 : même image, mais jamais seule (voir select_image_artist_pairs)
+        artists = {r[0]: (r[1], r[2]) for r in db.execute(text("SELECT id, name, image_url FROM artist WHERE image_url IS NOT NULL")).fetchall()}
+        mappings = {}
+        for aid, prov, pid in db.execute(text("SELECT artist_id, provider, provider_id FROM artistmapping")).fetchall():
+            if aid in artists: mappings.setdefault(aid, set()).add((str(prov), pid))
+        pairs += select_image_artist_pairs(artists, mappings)
+
+        for target, dups in group_merge_pairs(pairs):
+            for dup in dups:
+                await self.deep_merge_artists(db, target, dup)
 
     # --- LOGIQUE ALBUMS ---
 
@@ -91,9 +163,10 @@ class MergeWorker:
                 WHERE t1.album_id = al1.id AND t2.album_id = al2.id
             )
         """)
-        results = db.execute(sql).fetchall()
-        for row in results:
-            await self.merge_albums(db, row.master_id, row.duplicate_id)
+        pairs = [(r.master_id, r.duplicate_id) for r in db.execute(sql).fetchall()]
+        for target, dups in group_merge_pairs(pairs):
+            for dup in dups:
+                await self.merge_albums(db, target, dup)
 
     # --- LOGIQUE TRACKS ---
 
@@ -108,9 +181,10 @@ class MergeWorker:
                 AND FLOOR(t1.duration_ms / 1000) = FLOOR(t2.duration_ms / 1000)
                 AND t1.artist_id = t2.artist_id
         """)
-        results = db.execute(sql).fetchall()
-        for row in results:
-            await self.merge_tracks(db, row.master_id, row.duplicate_id)
+        pairs = [(r.master_id, r.duplicate_id) for r in db.execute(sql).fetchall()]
+        for target, dups in group_merge_pairs(pairs):
+            for dup in dups:
+                await self.merge_tracks(db, target, dup)
 
     # --- FONCTIONS DE FUSION RÉELLES (LES MOTEURS) ---
 
@@ -143,9 +217,8 @@ class MergeWorker:
             db.exec(update(TrackHistory).where(TrackHistory.album_id == duplicate_id).values(album_id=master_id))
             db.exec(update(AlbumMapping).where(AlbumMapping.album_id == duplicate_id).values(album_id=master_id))
             
-            # Nettoyage des tracks doublons à l'intérieur de l'album master maintenant
-            await self.find_and_merge_tracks(db) # On relance un scan de tracks localisé
-            
+            # Les tracks doublons de l'album master sont fusionnés par l'unique passe find_and_merge_tracks
+            # de _process_queue (plus de scan complet à chaque fusion d'album).
             db.exec(delete(Album).where(Album.id == duplicate_id))
             db.commit()
         except Exception as e:
