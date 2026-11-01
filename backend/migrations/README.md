@@ -4,24 +4,49 @@ Convertit l'ancien schéma (`artist/album/track` avec `spotify_id` texte, tokens
 (ids entiers, tables `*mapping`, `useraccount`, `trackhistory.provider/track_id`, `user.isadmin`) **en conservant les données**.
 Tout se fait dans une transaction ; les anciennes tables sont déplacées dans le schéma `legacy` (rien n'est supprimé).
 
-## Procédure avec Neon (hébergeur actuel de la base)
+## Procédure avec Neon (console web uniquement, sans rien exécuter en local)
 
-Le script est indépendant de l'hébergeur ; voici la procédure adaptée à Neon.
+Tout se fait dans la console Neon > *SQL Editor*, avec un seul script : `neon_multi_provider.sql`
+(une seule instruction `DO`, donc atomique : tout passe ou rien ne change).
 
-1. **Utiliser la connexion DIRECTE**, pas la connexion « pooled » : dans la console Neon > *Connect*, désactiver « Connection pooling » (l'hôte ne contient alors pas `-pooler`). Le pooler (pgbouncer) ne convient pas aux migrations (DDL, verrous, tables temporaires).
-   ```bash
-   export URL_NEON='postgresql://user:motdepasse@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require'   # shell seulement, jamais committée
-   ```
-2. **Vérifier le schéma réel** (lecture seule) : `psql "$URL_NEON" -f migrations/inspect_schema.sql > schema.txt`, et le transmettre : le script refuse de tourner si le schéma de la base diffère de l'ancien schéma attendu.
-3. **Sauvegarde instantanée avec une branche Neon** (console > *Branches* > *Create branch* depuis la branche principale, état actuel) : copie complète en quelques secondes, sans frais de stockage notable. En complément (facultatif) : `pg_dump "$URL_NEON" --no-owner --format=custom -f sauvegarde_avant_migration.dump`.
-4. **Répétition générale sur la branche** : copier l'URL directe de la branche de sauvegarde, puis
-   `DATABASE_URL="$URL_BRANCHE" python -m migrations.multi_provider` (migration réelle sur la COPIE), et démarrer le backend dessus pour vérifier (`uvicorn app.main:app` avec cette `DATABASE_URL`). Si tout va bien :
-5. **Suspendre le service web** (Render), lancer `--dry-run` puis la migration réelle sur la branche principale :
-   `DATABASE_URL="$URL_NEON" python -m migrations.multi_provider --dry-run`, puis la même commande sans `--dry-run`.
-6. **Redéployer** le backend avec `DATABASE_URL` = URL Neon (la connexion *pooled* est possible pour l'application elle-même, `sslmode=require` obligatoire).
-7. **Rollback** : *Branches* > restaurer la branche de sauvegarde (*Restore*) ou utiliser le bloc SQL ci-dessous.
+1. **Sauvegarde** : console Neon > *Branches* > *Create branch* depuis la branche principale (état actuel, instantané). Suspendre le service web (Render) pour qu'il n'écrive plus.
+2. **Essai à blanc** : ouvrir *SQL Editor* sur la branche principale, coller tout le contenu de `neon_multi_provider.sql` (`dry_run := true` par défaut) et lancer. Résultat attendu : une **erreur** `DRY RUN OK — aucun changement. Rapport : ...` avec les comptes avant/après et les contrôles (tous `[OK]`). C'est voulu : cela annule tout. Une autre erreur (préconditions, contrôle en écart) liste précisément le problème : rien n'a été modifié, la transmettre.
+3. **Migration réelle** : dans le script, remplacer `dry_run boolean := true;` par `false` et relancer. Un message `MIGRATION APPLIQUÉE` apparaît (les anciennes tables restent dans le schéma `legacy`).
+4. **Vérifier** : exécuter les requêtes de `neon_verify.sql` une par une (comptes, séquences, échantillon).
+5. **Redéployer** le backend avec le nouveau code (même `DATABASE_URL`) et vérifier connexion, profil, stats.
+6. **Rollback** : *Branches* > restaurer la branche de sauvegarde (*Restore*), ou le bloc SQL ci-dessous (« Retour arrière ») tant que le nouveau code n'a pas écrit de données (sinon ces écritures sont perdues).
 
-Remarque : Neon met la base en veille après inactivité ; la première connexion peut prendre quelques secondes.
+Notes : le script fait peu de choses ligne à ligne (SQL ensembliste ; ~3 s pour 200 000 écoutes en test local, quelques dizaines de secondes au pire sur Neon). Les écoutes dont `artist_id`/`album_id` étaient NULL ou orphelins reçoivent ceux de leur titre ; `user.perms` jsonb est converti en json ; `repair_track_history()` est recréée pour le nouveau schéma. Les tables `legacy._map_*` (ancien id texte -> nouvel id) sont conservées. Si l'éditeur Neon coupe l'exécution (délai), relancer sur la branche de répétition ; rien n'est appliqué tant que l'instruction n'a pas fini.
+
+### Retour arrière (SQL Editor, après une migration réelle)
+
+```sql
+DO $rb$
+BEGIN
+    DROP TABLE public.trackhistory, public.trackmapping, public.albummapping, public.artistmapping,
+               public.useraccount, public.track, public.album, public.artist, public."user",
+               public.mergerequest, public.createrequest CASCADE;
+    DROP TYPE IF EXISTS public.musicprovider, public.mergeentitytype, public.mergestatus;
+    DROP TABLE legacy._map_artist, legacy._map_album, legacy._map_track;
+    ALTER TABLE legacy."user" SET SCHEMA public;  ALTER TABLE legacy.artist SET SCHEMA public;
+    ALTER TABLE legacy.album SET SCHEMA public;   ALTER TABLE legacy.track SET SCHEMA public;
+    ALTER TABLE legacy.trackhistory SET SCHEMA public;
+    DROP SCHEMA legacy;
+    CREATE OR REPLACE FUNCTION public.repair_track_history() RETURNS integer LANGUAGE plpgsql AS $fn$
+    DECLARE rows_updated integer;
+    BEGIN
+        WITH target_ids AS (SELECT id FROM trackhistory WHERE artist_id IS NULL OR album_id IS NULL LIMIT 25000)
+        UPDATE trackhistory SET artist_id = track.artist_id, album_id = track.album_id
+        FROM track, target_ids WHERE trackhistory.id = target_ids.id AND trackhistory.spotify_id = track.spotify_id;
+        GET DIAGNOSTICS rows_updated = ROW_COUNT;
+        RETURN rows_updated;
+    END;
+    $fn$;
+END
+$rb$;
+```
+
+(Le bloc remet aussi la version d'origine de `repair_track_history()`.)
 
 ## Procédure générique (Render ou autre hébergeur)
 
