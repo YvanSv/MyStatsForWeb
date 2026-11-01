@@ -1,4 +1,4 @@
--- LECTURE SEULE : à lancer sur la base Render (psql "$URL_EXTERNE" -f migrations/inspect_schema.sql) et à me renvoyer la sortie.
+-- LECTURE SEULE : à lancer sur la base de production, connexion directe (psql "$URL_DIRECTE" -f migrations/inspect_schema.sql) et à me renvoyer la sortie.
 -- Aucune donnée personnelle n'est affichée (colonnes, types, index, comptes).
 
 \echo '== Schémas et tables =='

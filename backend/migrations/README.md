@@ -4,7 +4,26 @@ Convertit l'ancien schéma (`artist/album/track` avec `spotify_id` texte, tokens
 (ids entiers, tables `*mapping`, `useraccount`, `trackhistory.provider/track_id`, `user.isadmin`) **en conservant les données**.
 Tout se fait dans une transaction ; les anciennes tables sont déplacées dans le schéma `legacy` (rien n'est supprimé).
 
-## Procédure (Render)
+## Procédure avec Neon (hébergeur actuel de la base)
+
+Le script est indépendant de l'hébergeur ; voici la procédure adaptée à Neon.
+
+1. **Utiliser la connexion DIRECTE**, pas la connexion « pooled » : dans la console Neon > *Connect*, désactiver « Connection pooling » (l'hôte ne contient alors pas `-pooler`). Le pooler (pgbouncer) ne convient pas aux migrations (DDL, verrous, tables temporaires).
+   ```bash
+   export URL_NEON='postgresql://user:motdepasse@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require'   # shell seulement, jamais committée
+   ```
+2. **Vérifier le schéma réel** (lecture seule) : `psql "$URL_NEON" -f migrations/inspect_schema.sql > schema.txt`, et le transmettre : le script refuse de tourner si le schéma de la base diffère de l'ancien schéma attendu.
+3. **Sauvegarde instantanée avec une branche Neon** (console > *Branches* > *Create branch* depuis la branche principale, état actuel) : copie complète en quelques secondes, sans frais de stockage notable. En complément (facultatif) : `pg_dump "$URL_NEON" --no-owner --format=custom -f sauvegarde_avant_migration.dump`.
+4. **Répétition générale sur la branche** : copier l'URL directe de la branche de sauvegarde, puis
+   `DATABASE_URL="$URL_BRANCHE" python -m migrations.multi_provider` (migration réelle sur la COPIE), et démarrer le backend dessus pour vérifier (`uvicorn app.main:app` avec cette `DATABASE_URL`). Si tout va bien :
+5. **Suspendre le service web** (Render), lancer `--dry-run` puis la migration réelle sur la branche principale :
+   `DATABASE_URL="$URL_NEON" python -m migrations.multi_provider --dry-run`, puis la même commande sans `--dry-run`.
+6. **Redéployer** le backend avec `DATABASE_URL` = URL Neon (la connexion *pooled* est possible pour l'application elle-même, `sslmode=require` obligatoire).
+7. **Rollback** : *Branches* > restaurer la branche de sauvegarde (*Restore*) ou utiliser le bloc SQL ci-dessous.
+
+Remarque : Neon met la base en veille après inactivité ; la première connexion peut prendre quelques secondes.
+
+## Procédure générique (Render ou autre hébergeur)
 
 Utiliser l'URL **externe** de la base Render (Dashboard > base > Connections > External Database URL). Ne jamais la committer.
 
