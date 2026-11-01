@@ -6,7 +6,7 @@ spotipy
 httpx
 python-multipart
 python-dotenv
-bcrypt
+bcrypt>=5.0.0,<6
 email-validator>=2.0.0
 fastapi-cache2
 ujson

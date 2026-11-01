@@ -3,6 +3,7 @@ from typing import Dict, Optional
 from dotenv import load_dotenv
 from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response
 from sqlalchemy.exc import IntegrityError
+from pydantic_core import PydanticCustomError
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlmodel import Session, select
 from app.database import get_session
@@ -19,10 +20,27 @@ class LoginSchema(BaseModel):
     email: EmailStr
     password: str
 
+# Mêmes limites que le frontend (constants/validation.ts : NAME_MIN/NAME_MAX, PASSWORD_MIN/PASSWORD_MAX)
+NAME_MIN, NAME_MAX = 3, 20
+PASSWORD_MIN, PASSWORD_MAX = 8, 128
+BCRYPT_MAX_BYTES = 72
+
+def check_password(v: str) -> str:
+    if not (PASSWORD_MIN <= len(v) <= PASSWORD_MAX):
+        raise PydanticCustomError("password_length", "Le mot de passe doit faire entre {min} et {max} caractères", {"min": PASSWORD_MIN, "max": PASSWORD_MAX})
+    if len(v.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise PydanticCustomError("password_bytes", "Le mot de passe est trop long ({max} octets maximum, les caractères accentués ou spéciaux comptent pour plusieurs octets)", {"max": BCRYPT_MAX_BYTES})
+    return v
+
 class RegisterSchema(BaseModel):
-    username: str = Field(..., min_length=3, max_length=30)
+    username: str = Field(..., min_length=NAME_MIN, max_length=NAME_MAX)
     email: EmailStr
-    password: str = Field(..., min_length=8)
+    password: str
+
+    @field_validator('password')
+    @classmethod
+    def validate_password(cls, v):
+        return check_password(v)
 
 class DetailMessage(BaseModel):
     detail: str
@@ -58,25 +76,22 @@ class UpdateSuccessResponse(MessageResponse):
 class UpdateProfileSchema(BaseModel):
     username: str | None = None
     password: str | None = None
-    email: str | None = None
+    email: EmailStr | None = None
 
     @field_validator('username')
     @classmethod
     def validate_username(cls, v):
         if v is not None:
             v = v.strip()
-            if not (3 <= len(v) <= 20):
-                raise ValueError("Le nom d'utilisateur doit faire entre 3 et 20 caractères")
+            if not (NAME_MIN <= len(v) <= NAME_MAX):
+                raise PydanticCustomError("username_length", "Le nom d'utilisateur doit faire entre {min} et {max} caractères", {"min": NAME_MIN, "max": NAME_MAX})
         return v
 
     @field_validator('password')
     @classmethod
     def validate_password(cls, v):
-        if v is not None:
-            v = v.strip()
-            if not (8 <= len(v) <= 128):
-                raise ValueError("Le mot de passe doit faire entre 8 et 128 caractères")
-        return v
+        # Pas de strip : login et inscription ne strippent pas, le hash doit correspondre à la saisie exacte
+        return check_password(v) if v is not None else v
 
 @router.post("/login", response_model=LoginSuccessResponse)
 async def login_email(data: LoginSchema, response: Response, session: Session = Depends(get_session)):
@@ -217,6 +232,7 @@ async def get_me(response: Response, session_id: Optional[str] = Cookie(None), d
     response_model=UpdateSuccessResponse
 )
 async def update_account(
+    response: Response,
     payload: UpdateProfileSchema = Body(...), 
     session_id: Optional[str] = Cookie(None), 
     session: Session = Depends(get_session)
@@ -228,19 +244,29 @@ async def update_account(
     if not session_id: raise HTTPException(status_code=401, detail="Non authentifié")
     user = session.exec(select(User).where(User.session_id == session_id)).first()
     if not user: raise HTTPException(status_code=401, detail="Session invalide ou expirée")
+    if payload.email and payload.email != user.email:
+        taken = session.exec(select(User).where(User.email == payload.email, User.id != user.id)).first()
+        if taken: raise HTTPException(status_code=409, detail="Un compte avec cet email existe déjà.")
+        user.email = payload.email
     if payload.username: user.display_name = payload.username
-    if payload.password: user.password_hash = get_password_hash(payload.password)
-    if payload.email: user.email = payload.email
+    if payload.password:
+        user.password_hash = get_password_hash(payload.password)
+        # Nouveau session_id : invalide les sessions des autres appareils (la courante reçoit le nouveau cookie)
+        user.session_id = create_uuid_session()
 
     try:
         session.add(user)
         session.commit()
+        if payload.password: set_session_cookie(response, user.session_id)
         return UpdateSuccessResponse(
             status="success",
             message="Profil mis à jour",
             user_name=user.display_name,
             email=user.email
         )
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Un compte avec cet email existe déjà.")
     except Exception as e:
         session.rollback()
         print(f"Erreur update: {e}")

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import os
+import secrets
 from typing import Optional
 from urllib.parse import urlencode
 from dotenv import load_dotenv
@@ -9,7 +10,7 @@ import httpx
 from sqlmodel import Session, select
 from app.models import MusicProvider, User, UserAccount
 from app.database import get_session
-from .utils.auth_utils import create_uuid_session, set_session_cookie, set_spotify_state_cookie
+from .utils.auth_utils import create_uuid_session, delete_spotify_state_cookie, set_session_cookie, set_spotify_state_cookie, SPOTIFY_STATE_COOKIE
 
 load_dotenv()
 
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/auth")
         }
     }
 )
-def spotify_login(response: Response):
+def spotify_login():
     """
     Construit l'URL d'authentification Spotify et redirige l'utilisateur vers le portail de consentement.
 
@@ -50,7 +51,8 @@ def spotify_login(response: Response):
     - `user-top-read` : Utilisé pour générer les classements des 50 meilleurs titres/artistes.
     - `user-read-private` / `user-read-email` : Essentiel pour la création et la liaison du compte MyStatsfy.
     """
-    set_spotify_state_cookie(response)
+    # Anti-CSRF : state aléatoire envoyé à Spotify et mémorisé dans un cookie httponly, vérifié au callback
+    state = secrets.token_urlsafe(32)
 
     # Liste des scopes pour accéder aux données de l'utilisateur
     scopes = [
@@ -68,15 +70,19 @@ def spotify_login(response: Response):
         "response_type": "code",
         "scope": " ".join(scopes),
         "redirect_uri": REDIRECT_URI,
-        "show_dialog": "true"
+        "show_dialog": "true",
+        "state": state
     }
 
-    return RedirectResponse(f"https://accounts.spotify.com/authorize?{urlencode(params)}")
+    redirect = RedirectResponse(f"https://accounts.spotify.com/authorize?{urlencode(params)}")
+    set_spotify_state_cookie(redirect, state)
+    return redirect
 
 @router.get("/callback", summary="Callback Spotify : Échange du code et liaison")
 async def callback(
     request: Request,
     code: Optional[str] = None,
+    state: Optional[str] = None,
     error: Optional[str] = None,
     session: Session = Depends(get_session)
 ):
@@ -90,7 +96,7 @@ async def callback(
     3. **Stratégie de réconciliation (Liaison)** :
         * **Cas A (Liaison)** : Si l'utilisateur est déjà connecté à MyStatsfy, lie le compte Spotify à son profil actuel.
         * **Cas B (Reconnexion)** : Si non connecté, cherche un utilisateur existant avec cet ID Spotify.
-        * **Cas C (Fusion)** : Si l'email Spotify correspond à un compte existant créé par mot de passe, fusionne les accès.
+        * **Cas C (Email déjà utilisé)** : Si l'email Spotify correspond à un compte existant non lié à ce compte Spotify, la connexion est REFUSÉE (`/auth?error=spotify_email_already_registered`) : l'utilisateur doit se connecter par email puis lier Spotify depuis son compte. (Ancien comportement : fusion automatique, supprimée car l'email Spotify n'est pas garanti vérifié.)
         * **Cas D (Inscription)** : Si aucun compte n'existe, crée un nouvel utilisateur MyStatsfy.
     4. **Session** : Génère ou met à jour le `session_id` et l'enregistre dans un cookie sécurisé (HttpOnly).
     
@@ -99,11 +105,20 @@ async def callback(
     - Vers `/` pour une connexion standard.
     - Vers `/account?error=...` en cas de conflit (compte Spotify déjà lié ailleurs).
     """
-    # --- GESTION DES ERREURS (Inchangé) ---
+    def fail(path: str, err: str) -> RedirectResponse:
+        r = RedirectResponse(url=f"{FRONTEND_URL}{path}?error={err}")
+        delete_spotify_state_cookie(r)
+        return r
+
+    # --- GESTION DES ERREURS ---
     if error:
-        return RedirectResponse(url=f"{FRONTEND_URL}/auth?error={error}")
+        return fail("/auth", error)
+    # Anti-CSRF : le state de la requête doit égaler celui du cookie posé par /spotify-login
+    state_cookie = request.cookies.get(SPOTIFY_STATE_COOKIE)
+    if not state or not state_cookie or not secrets.compare_digest(state.encode(), state_cookie.encode()):
+        return fail("/auth", "invalid_state")
     if not code: 
-        return RedirectResponse(url=f"{FRONTEND_URL}/auth?error=missing_code")
+        return fail("/auth", "missing_code")
 
     async with httpx.AsyncClient() as client:
         # 1. Échange du code contre les tokens (Inchangé)
@@ -119,7 +134,7 @@ async def callback(
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
         if token_res.status_code != 200: 
-            return RedirectResponse(url=f"{FRONTEND_URL}/auth?error=spotify_token_error")
+            return fail("/auth", "spotify_token_error")
 
         token_data = token_res.json()
         access_token = token_data["access_token"]
@@ -133,7 +148,7 @@ async def callback(
             headers={"Authorization": f"Bearer {access_token}"}
         )
         if user_res.status_code != 200: 
-            return RedirectResponse(url=f"{FRONTEND_URL}/auth?error=spotify_profile_error")
+            return fail("/auth", "spotify_profile_error")
 
         user_info = user_res.json()
         spotify_id = user_info["id"]
@@ -162,15 +177,17 @@ async def callback(
         user = session.exec(select(User).where(User.id == existing_account.user_id)).first()
     
     if not user and spotify_email:
-        # Fusion par email : L'utilisateur n'est pas loggé mais son email Spotify matche un User
-        user = session.exec(select(User).where(User.email == spotify_email)).first()
-        if user: target_path = "/account?linked=true"
+        # Pas de fusion automatique par email (Spotify ne garantit pas l'email vérifié : prise de contrôle
+        # possible). Ici le compte Spotify n'est lié à personne (sinon traité plus haut) : on refuse.
+        if session.exec(select(User).where(User.email == spotify_email)).first():
+            return fail("/auth", "spotify_email_already_registered")
 
     # C. Création de l'utilisateur si vraiment rien trouvé
     if not user:
         user = User(
             email=spotify_email or f"{spotify_id}@spotify.user",
-            display_name=user_info.get("display_name", "Inconnu"),
+            # Spotify peut renvoyer "display_name": null : repli sur la partie locale de l'email puis "Inconnu"
+            display_name=user_info.get("display_name") or (spotify_email or "").split("@")[0] or "Inconnu",
             session_id=create_uuid_session()
         )
         session.add(user)
@@ -179,7 +196,7 @@ async def callback(
     # D. Mise à jour ou création du UserAccount (Le lien technique)
     if existing_account and existing_account.user_id != user.id:
         # Sécurité : Le compte Spotify est déjà lié à un AUTRE utilisateur
-        return RedirectResponse(url=f"{FRONTEND_URL}/account?error=spotify_already_linked")
+        return fail("/account", "spotify_already_linked")
 
     if not existing_account:
         existing_account = UserAccount(
@@ -207,4 +224,5 @@ async def callback(
     # --- RÉPONSE ET COOKIE (Inchangé) ---
     response = RedirectResponse(url=f"{FRONTEND_URL}{target_path}")
     set_session_cookie(response, user.session_id)
+    delete_spotify_state_cookie(response)
     return response

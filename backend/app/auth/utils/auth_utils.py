@@ -25,12 +25,27 @@ def set_session_cookie(response: Response, session_id: str) -> None:
         path="/"
     )
 
-def set_spotify_state_cookie(response: Response) -> None:
+SPOTIFY_STATE_COOKIE = "spotify_auth_state"
+SPOTIFY_STATE_PATH = "/auth"
+
+def set_spotify_state_cookie(response: Response, state: str) -> None:
+    # Lax suffit : le retour de Spotify vers /auth/callback est une navigation de haut niveau (GET)
     response.set_cookie(
-        key="spotify_auth_state",
+        key=SPOTIFY_STATE_COOKIE,
+        value=state,
         httponly=True,
         max_age=SPOTIFY_STATE_MAX_AGE,
-        samesite="none",
+        samesite="lax",
+        secure=IS_PRODUCTION,
+        path=SPOTIFY_STATE_PATH
+    )
+
+def delete_spotify_state_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=SPOTIFY_STATE_COOKIE,
+        path=SPOTIFY_STATE_PATH,
+        httponly=True,
+        samesite="lax",
         secure=IS_PRODUCTION
     )
 
@@ -56,7 +71,7 @@ def get_password_hash(password: str) -> str:
     # On encode la string en bytes (UTF-8)
     password_bytes = password.encode('utf-8')
     # On génère le sel et on hache
-    # bcrypt.hashpw gère nativement la limite de 72 octets sans planter (il tronque lui-même)
+    # bcrypt >= 5 lève ValueError au-delà de 72 octets : la longueur est validée en amont (schémas)
     hashed = bcrypt.hashpw(password_bytes, bcrypt.gensalt())
     # On retourne une string pour le stockage en BDD
     return hashed.decode('utf-8')
@@ -67,5 +82,6 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         hashed_bytes = hashed_password.encode('utf-8')
         return bcrypt.checkpw(password_bytes, hashed_bytes)
     except Exception as e:
+        # Hash invalide, mot de passe trop long (> 72 octets)... : jamais d'exception, simple refus
         print(f"Erreur vérification : {e}")
         return False
