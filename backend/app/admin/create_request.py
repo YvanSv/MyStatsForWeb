@@ -13,34 +13,26 @@ router = APIRouter(prefix="/create-requests")
 def get_create_requests(
     *,
     session: Session = Depends(get_session),
-    offset: int = 0,
-    limit: int = Query(default=100, lte=100)
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100)
 ):
-    # Requête optimisée avec count en une seule fois
-    requests = session.exec(
-        select(CreateRequest)
-        .join(Track, CreateRequest.track_id == Track.id)
-        .outerjoin(TrackHistory, Track.id == TrackHistory.track_id)
-        .group_by(CreateRequest.id)
-        .order_by(func.count(TrackHistory.id).desc())
+    # Une seule requête : track et nombre d'écoutes par jointures (outer join : une track supprimée
+    # ne fait pas disparaître/planter la requête, "track" vaut alors null)
+    history_count = func.count(TrackHistory.id)
+    rows = session.exec(
+        select(CreateRequest, Track, history_count)
+        .outerjoin(Track, CreateRequest.track_id == Track.id)
+        .outerjoin(TrackHistory, TrackHistory.track_id == CreateRequest.track_id)
+        .group_by(CreateRequest.id, Track.id)
+        .order_by(history_count.desc(), CreateRequest.id)
         .offset(offset)
         .limit(limit)
     ).all()
-        
-    output = []
-    for req in requests:
-        # On récupère le count spécifique
-        history_count = session.exec(
-            select(func.count(TrackHistory.id))
-            .where(TrackHistory.track_id == req.track_id)
-        ).one()
 
-        output.append({
-            **req.model_dump(),
-            "history_count": history_count,
-            "track": session.get(Track, req.track_id)
-        })
-    return output
+    return [
+        {**req.model_dump(), "history_count": count, "track": track}
+        for req, track, count in rows
+    ]
 
 @router.get("/{cr_id}")
 def get_create_request_by_id(cr_id: int,session: Session = Depends(get_session)):
@@ -89,21 +81,22 @@ def get_create_request_by_id(cr_id: int,session: Session = Depends(get_session))
 def resolve_create_request(
     cr_id: int, 
     approve: bool = Body(..., embed=True),
-    master_index: int = Body(0),
+    master_index: int = Body(0, ge=0),
     session: Session = Depends(get_session)
 ):
     cr = session.get(CreateRequest, cr_id)
-    if not cr: raise HTTPException(404)
+    if not cr: raise HTTPException(status_code=404, detail="Create Request non trouvée")
 
     if approve:
         track = session.get(Track, cr.track_id)
-        suggestions = cr.match_data.get("suggestions", [])
-        
-        if suggestions and master_index < len(suggestions):
-            selected_data = suggestions[master_index]
-            # Utilise la nouvelle logique Spotify
-            apply_spotify_metadata(session, track, selected_data)
-            print(f"✅ Track {track.id} validée via Spotify.")
+        if not track:
+            raise HTTPException(status_code=404, detail="Track associée introuvable (supprimée ?)")
+        suggestions = (cr.match_data or {}).get("suggestions") or []
+        if not suggestions:
+            raise HTTPException(status_code=409, detail="Aucune suggestion disponible pour cette requête")
+        if master_index >= len(suggestions):
+            raise HTTPException(status_code=422, detail=f"master_index hors bornes (0..{len(suggestions) - 1})")
+        apply_spotify_metadata(session, track, suggestions[master_index])
 
     # Une fois résolu (approuvé ou non), on supprime la requête
     session.delete(cr)
