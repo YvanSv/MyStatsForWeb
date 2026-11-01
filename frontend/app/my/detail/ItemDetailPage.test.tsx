@@ -229,6 +229,25 @@ describe("ItemDetailPage – listes", () => {
       }
     });
 
+    it("l'en-tête garde la marge droite des lignes (4 + 8 px) plus la barre de défilement mesurée", () => {
+      const list = open();
+      const header = within(list).getByTestId("sort-header");
+      expect(header.style.paddingRight).toBe("12px"); // jsdom : pas de barre de défilement mesurable
+      for (const b of within(header).getAllByRole("button")) expect(b.className).toContain("-mr-1");
+    });
+
+    it("la barre de défilement mesurée s'ajoute à la marge de l'en-tête", () => {
+      const spy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(500);
+      const spy2 = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(484);
+      try {
+        const list = open();
+        expect(within(list).getByTestId("sort-header").style.paddingRight).toBe("28px"); // 12 + 16
+      } finally {
+        spy.mockRestore();
+        spy2.mockRestore();
+      }
+    });
+
     it("premier clic : du plus grand au plus petit, flèche vers le bas ; second clic : sens inverse, flèche vers le haut", async () => {
       const list = open();
       await userEvent.click(within(list).getByRole("button", { name: dict.sortByMinutes }));

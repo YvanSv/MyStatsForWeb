@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { useLanguage } from "@/app/context/languageContext";
@@ -21,10 +21,26 @@ function ChildList({ title, id, type, items }: { title: string; id: string; type
   const locale = t.common.locale;
   const [sort, setSort] = useState<{ key: ChildSortKey | null; direction: SortDirection }>({ key: "streams", direction: "desc" });
   const shown = sortChildren(items, sort.key, sort.direction);
+  // Largeur réelle de la barre de défilement de la liste (0 si absente ou superposée) : l'en-tête garde la même marge droite
+  // que les lignes pour que les boutons de tri restent alignés au-dessus des valeurs
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [gutter, setGutter] = useState(0);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setGutter(Math.max(0, el.offsetWidth - el.clientWidth));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [shown.length, items.length]);
   const sortLabels: Record<ChildSortKey, string> = { streams: dict.sortByStreams, minutes: dict.sortByMinutes, rating: dict.sortByRating };
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <div className="flex items-end justify-between gap-3 px-2">
+      {/* Marge droite = padding de la zone défilante (4) + celui des lignes (8) + barre de défilement */}
+      <div data-testid="sort-header" className="flex items-end justify-between gap-3 pl-2" style={{ paddingRight: 12 + gutter }}>
         <h2 id={id} className="text-lg font-bold">{title}</h2>
         {items.length > 1 && (
           <div role="group" aria-label={dict.sortGroup} className="flex items-center gap-3">
@@ -36,10 +52,13 @@ function ChildList({ title, id, type, items }: { title: string; id: string; type
                 <div key={key} className={`${BTN_COL[key]} items-center justify-end`}>
                   <button type="button" onClick={() => setSort((s) => nextSort(s, key))}
                     aria-label={state ? `${sortLabels[key]} (${state})` : sortLabels[key]}
-                    className={`flex items-center justify-center h-6 min-w-6 px-1 text-xs font-bold rounded-md cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-vert ${active ? "text-vert" : "text-gray-500 hover:text-white"}`}>
-                    {active
-                      ? (sort.direction === "desc" ? <ArrowDown size={14} aria-hidden="true" /> : <ArrowUp size={14} aria-hidden="true" />)
-                      : <span aria-hidden="true">–</span>}
+                    className={`-mr-1 flex items-center justify-center h-6 px-1 text-xs font-bold rounded-md cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-vert ${active ? "text-vert" : "text-gray-500 hover:text-white"}`}>
+                    {/* Glyphe de largeur fixe (tiret ou flèche) calé sur le bord droit de la colonne, comme la valeur en dessous */}
+                    <span aria-hidden="true" className="flex w-3.5 items-center justify-center">
+                      {active
+                        ? (sort.direction === "desc" ? <ArrowDown size={14} /> : <ArrowUp size={14} />)
+                        : "–"}
+                    </span>
                   </button>
                 </div>
               );
@@ -51,7 +70,7 @@ function ChildList({ title, id, type, items }: { title: string; id: string; type
         <p role="status" className="text-sm text-gray-500">{dict.emptyList}</p>
       ) : (
         // Liste défilante : hauteur plafonnée à celle de 10 lignes (54 px + 6 px d'écart, plus le padding), tous les éléments restent accessibles
-        <div data-testid="child-scroll" className="max-h-[602px] overflow-y-auto p-1 custom-scrollbar">
+        <div ref={scrollRef} data-testid="child-scroll" className="max-h-[602px] overflow-y-auto p-1 custom-scrollbar">
         <ol className="flex flex-col gap-1.5">
           {shown.map((item, i) => (
             <li key={item.id} className="relative flex items-center gap-3 px-2 py-1.5 rounded-2xl bg-bg2/25 border border-white/5 hover:border-vert/30 transition-all">
