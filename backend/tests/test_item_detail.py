@@ -200,3 +200,37 @@ def test_children_sans_plafond(client, db, make_user):
     al_id = db.exec(select(Album).where(Album.name == "AL0")).first().id
     j = client.get(f"/data/my/albums/{al_id}/detail").json()
     assert len(j["children"]["tracks"]) == 1
+
+
+def test_ratings_enfants_egaux_aux_classements(client, setup):
+    """Chaque liste d'enfants utilise la formule de SON type (titre / album), pas celle de l'entité parente."""
+    s = setup
+    # > 5 écoutes : les classements /tracks et /albums mettent le rating à 0 en dessous (et l'arrondissent à 2 décimales)
+    for i in range(7):
+        s["listen"](s["a"], s["t1"], datetime(2026, 1, 1 + i), 120000)
+    for i in range(6):
+        s["listen"](s["a"], s["t2"], datetime(2026, 1, 10 + i), 90000)
+    client.cookies.set("session_id", "sid-a")
+    tr = {t["id"]: t["rating"] for t in client.get("/data/my/tracks", params={"limit": 50}).json()}
+    al = {a["id"]: a["rating"] for a in client.get("/data/my/albums", params={"limit": 50}).json()}
+    for path in (f"artists/{s['ar1'].id}", f"albums/{s['al1'].id}"):
+        ch = get(client, path).json()["children"]
+        assert ch["tracks"]
+        for c in ch["tracks"]:
+            assert c["rating"] == pytest.approx(float(tr[c["id"]]), abs=0.006)
+    for c in get(client, f"artists/{s['ar1'].id}").json()["children"]["albums"]:
+        assert c["rating"] == pytest.approx(float(al[c["id"]]), abs=0.006)
+    st = get(client, f"tracks/{s['t1'].id}").json()["stats"]["rating"]
+    assert st == pytest.approx(float(tr[s["t1"].id]), abs=0.006)
+
+
+def test_titre_sans_album_dans_enfants(client, db, setup):
+    s = setup
+    t = Track(title="Orphelin", duration_ms=180000, artist_id=s["ar1"].id, album_id=None)
+    db.add(t); db.commit()
+    s["listen"](s["a"], t, datetime(2026, 1, 1))
+    ch = get(client, f"artists/{s['ar1'].id}")
+    assert ch.status_code == 200
+    items = {c["name"]: c for c in ch.json()["children"]["tracks"]}
+    assert items["Orphelin"]["image"] is None
+    assert get(client, f"tracks/{t.id}").json()["entity"]["image"] is None

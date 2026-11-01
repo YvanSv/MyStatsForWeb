@@ -165,7 +165,7 @@ def get_top_entities(db, user_id, range, start, end, rating_f, sort_column, mode
     
     # Si on demande le Top Tracks, il nous faut l'image de l'album
     if model == Track:
-        query = query.join(Album, Album.id == Track.album_id)
+        query = query.outerjoin(Album, Album.id == Track.album_id)
 
     # 4. FILTRES
     query = query.filter(TrackHistory.user_id == user_id)

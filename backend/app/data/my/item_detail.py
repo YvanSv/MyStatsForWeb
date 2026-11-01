@@ -156,10 +156,10 @@ def _rank(db: Session, kind: str, item_id: int, period: list, formula) -> Rank:
     return Rank(streams=int(row[1] or 0) + 1, minutes=int(row[2] or 0) + 1, rating=int(row[3] or 0) + 1, out_of=out_of)
 
 
-def _children(db: Session, kind: str, item_id: int, period: list, formula) -> Children:
+def _children(db: Session, kind: str, item_id: int, period: list, f_track, f_album) -> Children:
     """Éléments enfants écoutés sur la période, TOUS (pas de plafond) : le frontend les affiche dans une liste
     défilante et les trie lui-même. Triés par streams, puis ms, puis id (ordre par défaut de l'affichage)."""
-    def top(group_col, id_col, name_col, image_col, extra_filter, joined_album):
+    def top(group_col, id_col, name_col, image_col, extra_filter, joined_album, formula):
         q = select(id_col.label("id"), name_col.label("name"), image_col.label("image"),
                    func.count(TrackHistory.id).label("streams"),
                    func.sum(TrackHistory.ms_played).label("ms"), formula.label("rating")
@@ -174,10 +174,10 @@ def _children(db: Session, kind: str, item_id: int, period: list, formula) -> Ch
     if kind == "tracks":
         return Children()
     if kind == "albums":
-        tracks = top(TrackHistory.track_id, Track.id, Track.title, Album.image_url, TrackHistory.album_id == item_id, "track")
+        tracks = top(TrackHistory.track_id, Track.id, Track.title, Album.image_url, TrackHistory.album_id == item_id, "track", f_track)
         return Children(tracks=tracks)
-    tracks = top(TrackHistory.track_id, Track.id, Track.title, Album.image_url, TrackHistory.artist_id == item_id, "track")
-    albums = top(TrackHistory.album_id, Album.id, Album.name, Album.image_url, TrackHistory.artist_id == item_id, "history")
+    tracks = top(TrackHistory.track_id, Track.id, Track.title, Album.image_url, TrackHistory.artist_id == item_id, "track", f_track)
+    albums = top(TrackHistory.album_id, Album.id, Album.name, Album.image_url, TrackHistory.artist_id == item_id, "history", f_album)
     return Children(tracks=tracks, albums=albums)
 
 
@@ -238,6 +238,6 @@ async def get_item_detail(
         ),
         charts={"hourly": clock, "weekly": weekly, "monthly": monthly,
                 "annual": sorted(annual.values(), key=lambda x: x["year"]), "cumulative": build_cumulative(day_map)},
-        children=_children(db, entity, item_id, period, formula),
+        children=_children(db, entity, item_id, period, f_track, f_album),
         recent_plays=[RecentPlay(played_at=_iso(r.played_at), ms_played=r.ms_played) for r in recent],
     )

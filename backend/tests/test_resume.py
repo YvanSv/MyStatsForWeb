@@ -241,3 +241,21 @@ def test_minutes_affichees_coherentes_avec_le_tri(client, db, make_user):
     assert [a["minutes"] for a in artists] == [rows["Courtes"], rows["Longues"]]
     values = [a["minutes"] for a in artists]
     assert values == sorted(values, reverse=True)
+
+
+def test_titre_sans_album_dans_les_tops(client, db, make_user):
+    user = make_user(session_id="sid-r")
+    ar = Artist(name="AR")
+    db.add(ar)
+    db.commit()
+    tr = Track(title="Orphelin", duration_ms=180000, artist_id=ar.id, album_id=None)
+    db.add(tr)
+    db.commit()
+    db.add(TrackHistory(played_at=datetime(2026, 1, 1), ms_played=60000, provider=MusicProvider.SPOTIFY,
+                        user_id=user.id, track_id=tr.id, artist_id=ar.id, album_id=None))
+    db.commit()
+    j = get_resume(client, range="lifetime").json()
+    assert names(j["topTracks"]) == ["Orphelin"] and j["topTracks"][0]["image"] is None
+    for crit in ("streams", "minutes", "rating"):
+        lst = j["tops_by_sort"]["tracks"][crit]
+        assert names(lst) == ["Orphelin"] and lst[0]["image"] is None
