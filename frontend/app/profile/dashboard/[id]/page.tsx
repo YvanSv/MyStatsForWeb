@@ -164,23 +164,23 @@ function DashboardContent() {
             <SecondaryButton onClick={retry} additional="px-3 py-1">{dict.retry}</SecondaryButton>
           </div>
         )}
-        <div className="mb-4">
-          <AvatarContainer url={profile?.avatar} username={profile?.display_name} special={!!profile?.is_special} title={
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <AvatarContainer additional="flex-1" url={profile?.avatar} username={profile?.display_name} special={!!profile?.is_special} title={
             <header>
               <h1 className={STYLES.nav.title}>{dict.title}</h1>
               <p className={STYLES.nav.sub}>{dict.subtitle}</p>
             </header>
           }/>
+          {/* À droite de la photo et du titre sur grand écran, en dessous sur mobile */}
+          {extendedStats.isOwner && <div className="flex flex-wrap gap-2 lg:mb-5 lg:justify-end">
+            <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={journalPath(startDate, endDate)}>{t.explore.journal}</Link>
+            <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={`${FRONT_ROUTES.MY_COMPARE}${compareParams}`}>{t.explore.comparison}</Link>
+          </div>}
         </div>
 
         <PeriodNav range={range} offset={offset} anchor={anchor} startDate={startDate} endDate={endDate}
           onIntervalChange={(interval) => selectPeriod(interval, startDate, endDate)} onOffsetChange={movePeriod}
           onCustomDateChange={changeDate} />
-
-        {extendedStats.isOwner && <div className="mb-4 flex flex-wrap gap-2">
-          <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={journalPath(startDate, endDate)}>{t.explore.journal}</Link>
-          <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={`${FRONT_ROUTES.MY_COMPARE}${compareParams}`}>{t.explore.comparison}</Link>
-        </div>}
 
         {/* --- CONTENU --- */}
         <div className={STYLES.grid.container}>
