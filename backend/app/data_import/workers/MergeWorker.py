@@ -194,7 +194,8 @@ class MergeWorker:
             albums_to_move = db.exec(select(Album).where(Album.artist_id == duplicate_id)).all()
             for alb_dup in albums_to_move:
                 existing = db.exec(select(Album).where(Album.artist_id == master_id, func.lower(Album.name) == func.lower(alb_dup.name))).first()
-                if existing: await self.merge_albums(db, existing.id, alb_dup.id)
+                if existing:
+                    self._merge_album_rows(db, existing.id, alb_dup.id)
                 else:
                     alb_dup.artist_id = master_id
                     db.add(alb_dup)
@@ -210,16 +211,21 @@ class MergeWorker:
             db.rollback()
             print(f"❌ Erreur merge artiste {duplicate_id}: {e}")
 
+    @staticmethod
+    def _merge_album_rows(db: Session, master_id: int, duplicate_id: int):
+        # La transaction appartient ? la fusion englobante (artiste ou album).
+        # Transfert des tracks
+        db.exec(update(Track).where(Track.album_id == duplicate_id).values(album_id=master_id))
+        db.exec(update(TrackHistory).where(TrackHistory.album_id == duplicate_id).values(album_id=master_id))
+        db.exec(update(AlbumMapping).where(AlbumMapping.album_id == duplicate_id).values(album_id=master_id))
+
+        # Les tracks doublons de l'album master sont fusionnés par l'unique passe find_and_merge_tracks
+        # de _process_queue (plus de scan complet à chaque fusion d'album).
+        db.exec(delete(Album).where(Album.id == duplicate_id))
+
     async def merge_albums(self, db: Session, master_id: int, duplicate_id: int):
         try:
-            # Transfert des tracks
-            db.exec(update(Track).where(Track.album_id == duplicate_id).values(album_id=master_id))
-            db.exec(update(TrackHistory).where(TrackHistory.album_id == duplicate_id).values(album_id=master_id))
-            db.exec(update(AlbumMapping).where(AlbumMapping.album_id == duplicate_id).values(album_id=master_id))
-            
-            # Les tracks doublons de l'album master sont fusionnés par l'unique passe find_and_merge_tracks
-            # de _process_queue (plus de scan complet à chaque fusion d'album).
-            db.exec(delete(Album).where(Album.id == duplicate_id))
+            self._merge_album_rows(db, master_id, duplicate_id)
             db.commit()
         except Exception as e:
             db.rollback()

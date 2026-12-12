@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy.sql.dml import Delete
 from sqlmodel import select
 
 from app.data_import.workers.MergeWorker import (
@@ -83,3 +84,38 @@ def test_decoupage_conserve_la_duree_et_est_idempotent(db, make_user, total, exp
         rows = db.exec(select(TrackHistory).order_by(TrackHistory.played_at)).all()
         assert [row.ms_played for row in rows] == expected
         assert [row.played_at for row in rows] == [start + timedelta(seconds=index * 120) for index in range(len(expected))]
+
+
+def test_artist_merge_rolls_back_nested_album_merge(db, monkeypatch):
+    master, duplicate = Artist(name="A"), Artist(name="a")
+    db.add_all([master, duplicate])
+    db.flush()
+    first = Album(name="Album", artist_id=master.id)
+    second = Album(name="Album", artist_id=duplicate.id)
+    db.add_all([first, second])
+    db.flush()
+    track = Track(title="Titre", artist_id=duplicate.id, album_id=second.id)
+    db.add(track)
+    db.commit()
+    master_id, dup_id, first_id, second_id = master.id, duplicate.id, first.id, second.id
+    original_exec = db.exec
+
+    def fail_delete(statement, **kwargs):
+        if isinstance(statement, Delete) and statement.table.name == Artist.__tablename__:
+            raise RuntimeError("artist deletion failed")
+        return original_exec(statement, **kwargs)
+
+    worker = MergeWorker()
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "exec", fail_delete)
+        asyncio.run(worker.deep_merge_artists(db, master_id, dup_id))
+
+    db.expire_all()
+    assert db.get(Album, second_id) is not None
+    assert (track.artist_id, track.album_id) == (dup_id, second_id)
+
+    asyncio.run(worker.deep_merge_artists(db, master_id, dup_id))
+    db.expire_all()
+    assert db.get(Artist, dup_id) is None
+    assert db.get(Album, second_id) is None
+    assert (track.artist_id, track.album_id) == (master_id, first_id)
