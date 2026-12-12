@@ -49,7 +49,7 @@ class TrackStatsResponse(BaseStatsResponse):
     artist: str
     album: str
     cover: Optional[str]
-    duration_ms: int
+    duration_ms: int | None
     total_minutes: int
 
 # --- 4. PROFIL & SOCIAL ---

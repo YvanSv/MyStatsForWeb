@@ -10,6 +10,8 @@ os.environ.pop("ENV", None)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
+from fastapi_cache import FastAPICache
+from fastapi_cache.backends.inmemory import InMemoryBackend
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
@@ -43,6 +45,14 @@ def client(engine):
     # Pas de `with` : le lifespan (create_db_and_tables sur la vraie base) n'est jamais exécuté
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def public_cache():
+    FastAPICache.reset()
+    FastAPICache.init(InMemoryBackend())
+    yield
+    FastAPICache.reset()
 
 
 @pytest.fixture
