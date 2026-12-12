@@ -31,7 +31,7 @@ export default function ItemDetailHeader({ entity }: { entity: ItemDetail["entit
           )}
         </div>
         <div className="flex flex-col gap-1 min-w-0">
-          <p className="text-[10px] lg:text-xs uppercase tracking-widest text-blue-400 font-bold">{typeLabel}</p>
+          <p className="text-[10px] lg:text-xs uppercase tracking-widest text-vert font-bold">{typeLabel}</p>
           <h1 className="text-2xl lg:text-5xl font-bold break-words">{entity.name}</h1>
           {(entity.artist || entity.album) && (
             <p className="text-sm lg:text-base text-gray-400 flex flex-wrap items-center gap-x-2">
