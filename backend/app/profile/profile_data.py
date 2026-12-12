@@ -270,6 +270,9 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
     # On bloque si le profil est privé ET que ce n'est pas le proprio
     if not target_user.perms.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
     
+    if not is_owner and not target_user.perms.get("stats", True):
+        return UserProfileTopsResponse()
+
     try:
         access_token = await get_valid_access_token(target_user, session)
     except SpotifyAccountNotLinkedError:
