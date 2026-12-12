@@ -1,7 +1,7 @@
+from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from app.utils.public_cache import public_cache
-from sqlalchemy import Date, cast
 from sqlmodel import Session
 from app.database import get_session
 from app.models import Artist, Track, TrackHistory
@@ -20,8 +20,8 @@ router = APIRouter()
 async def get_all_artists(
     *,
     db: Session = Depends(get_session),
-    offset: int = 0,
-    limit: int = 50,
+    offset: int = Query(0, ge=0, le=2**63 - 1),
+    limit: int = Query(50, ge=1, le=100),
     sort: str = "play_count",
     direction: str = "desc",
     artist: Optional[str] = None,
@@ -33,16 +33,14 @@ async def get_all_artists(
     rating_max: Optional[float] = None,
     engagement_min: Optional[float] = None,
     engagement_max: Optional[float] = None,
-    date_min: Optional[str] = None,
-    date_max: Optional[str] = None,
+    date_min: Optional[date] = None,
+    date_max: Optional[date] = None,
 ):
     """Statistiques par artiste, tous utilisateurs confondus (mêmes calculs que `/data/my/artists`)."""
     _, _, f_artist = get_formulas()
 
     search_filters = []
     if artist: search_filters.append(Artist.name.ilike(f"%{artist}%"))
-    if date_min: search_filters.append(cast(TrackHistory.played_at, Date) >= date_min)
-    if date_max: search_filters.append(cast(TrackHistory.played_at, Date) <= date_max)
 
     results = get_entity_stats(db, None, Artist, Artist.id, f_artist, locals(), search_filters)
 

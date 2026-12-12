@@ -1,7 +1,7 @@
+from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from app.utils.public_cache import public_cache
-from sqlalchemy import Date, cast
 from sqlmodel import Session
 from app.database import get_session
 from app.models import Album, Artist, Track, TrackHistory
@@ -20,8 +20,8 @@ router = APIRouter()
 async def get_all_musics(
     *,
     db: Session = Depends(get_session),
-    offset: int = 0,
-    limit: int = 50,
+    offset: int = Query(0, ge=0, le=2**63 - 1),
+    limit: int = Query(50, ge=1, le=100),
     sort: str = "play_count",
     direction: str = "desc",
     track: Optional[str] = None,
@@ -35,8 +35,8 @@ async def get_all_musics(
     rating_max: Optional[float] = None,
     engagement_min: Optional[float] = None,
     engagement_max: Optional[float] = None,
-    date_min: Optional[str] = None,
-    date_max: Optional[str] = None,
+    date_min: Optional[date] = None,
+    date_max: Optional[date] = None,
 ):
     """Statistiques par morceau, tous utilisateurs confondus (mêmes calculs que `/data/my/tracks`)."""
     f_track, _, _ = get_formulas()
@@ -45,8 +45,6 @@ async def get_all_musics(
     if track: search_filters.append(Track.title.ilike(f"%{track}%"))
     if artist: search_filters.append(Track.artist.has(Artist.name.icontains(artist, autoescape=True)))
     if album: search_filters.append(Track.album.has(Album.name.icontains(album, autoescape=True)))
-    if date_min: search_filters.append(cast(TrackHistory.played_at, Date) >= date_min)
-    if date_max: search_filters.append(cast(TrackHistory.played_at, Date) <= date_max)
 
     results = get_entity_stats(db, None, Track, Track.id, f_track, locals(), search_filters)
 

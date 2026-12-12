@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import cast, Date
+from datetime import date
+from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session
 from typing import Optional, List
 from app.database import get_session
@@ -16,8 +16,8 @@ async def get_artists(
     *,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_session),
-    offset: int = 0,
-    limit: int = 50,
+    offset: int = Query(0, ge=0, le=2**63 - 1),
+    limit: int = Query(50, ge=1, le=100),
     sort: str = "play_count",
     direction: str = "desc",
     artist: Optional[str] = None,
@@ -29,8 +29,8 @@ async def get_artists(
     rating_max: Optional[float] = 100,
     engagement_min: Optional[float] = None,
     engagement_max: Optional[float] = 100,
-    date_min: Optional[str] = None,
-    date_max: Optional[str] = None,
+    date_min: Optional[date] = None,
+    date_max: Optional[date] = None,
 ):
     """
     Génère le classement des artistes écoutés par l'utilisateur via une agrégation SQL complexe.
@@ -51,8 +51,6 @@ async def get_artists(
     # Clauses de filtrage textuel et temporel
     search_filters = []
     if artist: search_filters.append(Artist.name.ilike(f"%{artist}%"))
-    if date_min: search_filters.append(cast(TrackHistory.played_at, Date) >= date_min)
-    if date_max: search_filters.append(cast(TrackHistory.played_at, Date) <= date_max)
 
     # Appel du moteur d'agrégation
     # Note : On groupe par Artist.id (Integer PK) pour la performance maximale

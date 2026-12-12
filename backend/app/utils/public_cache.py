@@ -1,12 +1,13 @@
 import hashlib
 import json
 
+from fastapi.encoders import jsonable_encoder
 from fastapi_cache.decorator import cache
 
 
 def _key_builder(func, namespace, *, request, response, args, kwargs):
     filters = {name: value for name, value in kwargs.items() if name != "db"}
-    identity = [func.__module__, func.__qualname__, filters]
+    identity = [func.__module__, func.__qualname__, jsonable_encoder(filters)]
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return f"{namespace}:{digest}"
 

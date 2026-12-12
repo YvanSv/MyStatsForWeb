@@ -1,6 +1,6 @@
 import datetime
 from typing import Optional
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from sqlalchemy import Float, Numeric, asc, case, cast, desc, func, select
 from sqlmodel import Session
 from app.database import get_session
@@ -88,6 +88,14 @@ def get_entity_stats(db, user_id: Optional[int], base_model, group_col, rating_f
         query = query.join(TrackHistory, TrackHistory.track_id == Track.id)
 
     if user_id is not None: query = query.where(TrackHistory.user_id == user_id)
+    date_min, date_max = filters.get("date_min"), filters.get("date_max")
+    if date_min is not None and date_max is not None and date_min > date_max:
+        raise HTTPException(422, "La date de début doit précéder la date de fin.")
+    if date_min is not None:
+        query = query.where(TrackHistory.played_at >= datetime.datetime.combine(date_min, datetime.time.min))
+    if date_max is not None and date_max < datetime.date.max:
+        next_day = date_max + datetime.timedelta(days=1)
+        query = query.where(TrackHistory.played_at < datetime.datetime.combine(next_day, datetime.time.min))
     for f in search_filters: query = query.where(f)
 
     query = query.group_by(group_col, base_model.id) # Groupement par ID interne
