@@ -149,30 +149,72 @@ describe("RankingView – filtres", () => {
 });
 
 describe("RankingView – tri", () => {
-  it("affiche la liste des options de tri, le libellé et la valeur courante", () => {
+  it("affiche le libellé, la valeur courante et toutes les options de tri", async () => {
+    const user = userEvent.setup();
     renderView({ sortConfig: { sort: "rating", direction: "desc" } });
     expect(screen.getByText(dict.sortBy)).toBeInTheDocument();
-    const select = screen.getByRole("combobox");
-    expect(select).toHaveValue("rating");
-    const labels = within(select).getAllByRole("option").map((o) => o.textContent);
-    expect(labels).toEqual(Object.values(dict.sortOptions));
+    const select = screen.getByRole("combobox", { name: `${dict.sortBy} ${dict.sortOptions.rating}` });
+    expect(select).toHaveAttribute("aria-expanded", "false");
+    await user.click(select);
+    expect(select).toHaveAttribute("aria-expanded", "true");
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(Object.values(dict.sortOptions));
+    expect(screen.getByRole("option", { name: dict.sortOptions.rating })).toHaveAttribute("aria-selected", "true");
   });
 
   it.each([
     ["track", "title"],
     ["album", "name"],
     ["artist", "name"],
-  ] as const)("l'option « Nom » trie sur la clé adaptée au type %s", (type, key) => {
-    renderView({ type });
-    expect(screen.getByRole("option", { name: dict.sortOptions.name })).toHaveValue(key);
+  ] as const)("l'option « Nom » trie sur la clé adaptée au type %s", async (type, key) => {
+    const user = userEvent.setup();
+    const { props } = renderView({ type });
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: dict.sortOptions.name }));
+    expect(props.onSort).toHaveBeenCalledWith(key);
   });
 
-  it("appelle onSort avec la clé choisie", async () => {
+  it("appelle onSort avec la clé choisie et referme la liste", async () => {
     const user = userEvent.setup();
     const { props } = renderView();
-    await user.selectOptions(screen.getByRole("combobox"), "total_minutes");
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: dict.sortOptions.total_minutes }));
     expect(props.onSort).toHaveBeenCalledTimes(1);
     expect(props.onSort).toHaveBeenCalledWith("total_minutes");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("ne rappelle pas onSort quand l'option choisie est déjà active", async () => {
+    const user = userEvent.setup();
+    const { props } = renderView({ sortConfig: { sort: "play_count", direction: "desc" } });
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByRole("option", { name: dict.sortOptions.play_count }));
+    expect(props.onSort).not.toHaveBeenCalled();
+  });
+
+  it("se pilote au clavier : flèches, Entrée et Échap", async () => {
+    const user = userEvent.setup();
+    const { props } = renderView({ sortConfig: { sort: "play_count", direction: "desc" } });
+    const select = screen.getByRole("combobox");
+    select.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeVisible();
+    await user.keyboard("{ArrowDown}");
+    expect(select.getAttribute("aria-activedescendant")).toBe(screen.getByRole("option", { name: dict.sortOptions.total_minutes }).id);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(props.onSort).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}{End}{Enter}");
+    expect(props.onSort).toHaveBeenCalledWith("rating");
+    expect(select).toHaveFocus();
+  });
+
+  it("se referme au clic en dehors", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByText(dict.sortBy).closest("main")!);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("le bouton de direction rappelle onSort avec le tri courant", async () => {
