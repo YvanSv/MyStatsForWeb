@@ -30,8 +30,8 @@ async def get_user_musics(
     # Clauses WHERE (Cast explicite en Date pour la performance)
     search_filters = []
     if track: search_filters.append(Track.title.ilike(f"%{track}%"))
-    if artist: search_filters.append(Artist.name.ilike(f"%{artist}%"))
-    if album: search_filters.append(Album.name.ilike(f"%{album}%"))
+    if artist: search_filters.append(Track.artist.has(Artist.name.icontains(artist, autoescape=True)))
+    if album: search_filters.append(Track.album.has(Album.name.icontains(album, autoescape=True)))
     if date_min: search_filters.append(cast(TrackHistory.played_at, Date) >= date_min)
     if date_max: search_filters.append(cast(TrackHistory.played_at, Date) <= date_max)
 
