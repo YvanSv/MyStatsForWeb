@@ -9,7 +9,7 @@ from app.models import User, TrackHistory, Track, Artist, Album
 from app.response_message import UserProfileResponse, BaseUserProfile, UserProfileTopsResponse
 from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
-from app.data_import.workers.spotify.utils.spotify_token import get_valid_access_token
+from app.data_import.workers.spotify.utils.spotify_token import SpotifyAccountNotLinkedError, get_valid_access_token
 from app.utils.rating import get_formula
 from app.utils.user_lookup import get_user_by_slug_or_404
 from app.utils.profile_defaults import DEFAULT_BANNER, DEFAULT_PROFILE_BANNER, default_artist_image, default_avatar
@@ -270,7 +270,12 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
     # On bloque si le profil est privé ET que ce n'est pas le proprio
     if not target_user.perms.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
     
-    sp = get_spotify_users_client(await get_valid_access_token(target_user,session))
+    try:
+        access_token = await get_valid_access_token(target_user, session)
+    except SpotifyAccountNotLinkedError:
+        return UserProfileTopsResponse()
+
+    sp = get_spotify_users_client(access_token)
     top_tr_task = run_spotify_task(sp.current_user_top_tracks, limit=1, time_range="long_term")
     top_ar_task = run_spotify_task(sp.current_user_top_artists, limit=1, time_range="long_term")
     top_tr, top_ar = await asyncio.gather(top_tr_task, top_ar_task)

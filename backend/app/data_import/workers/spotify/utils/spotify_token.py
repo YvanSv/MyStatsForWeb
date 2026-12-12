@@ -9,6 +9,10 @@ from sqlmodel import select
 CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
 CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
 
+class SpotifyAccountNotLinkedError(Exception):
+    pass
+
+
 async def get_valid_access_token(user: User, db: Session):
     statement = select(UserAccount).where(
         UserAccount.user_id == user.id, 
@@ -16,7 +20,8 @@ async def get_valid_access_token(user: User, db: Session):
     )
     account = db.exec(statement).first()
 
-    if not account: raise Exception(f"Aucun compte Spotify associé à cet utilisateur.")
+    if account is None:
+        raise SpotifyAccountNotLinkedError("Aucun compte Spotify associé à cet utilisateur.")
     now = datetime.utcnow()  # expires_at est stocké en UTC naïf
     
     if not account.expires_at or now >= (account.expires_at - timedelta(seconds=60)):

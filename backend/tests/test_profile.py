@@ -79,6 +79,12 @@ def test_tops_404_403(client, private_user):
     assert (r.status_code, r.json()["detail"]) == (403, "Profil privé")
 
 
+def test_tops_sans_compte_spotify(client, alice):
+    r = client.get(f"/profile/tops/{alice.id}")
+    assert r.status_code == 200
+    assert r.json() == {"top_track": None, "top_artist": None}
+
+
 # --- /edit-profile/{slug} --------------------------------------------------
 
 def test_edit_profile_get_slug_et_id(client, alice):

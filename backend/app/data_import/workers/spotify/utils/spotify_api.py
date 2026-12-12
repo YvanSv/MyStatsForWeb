@@ -1,17 +1,26 @@
-import spotipy
-from spotipy.oauth2 import SpotifyClientCredentials
 import os
 
-SPOTIPY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
-SPOTIPY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
+import spotipy
+from spotipy.oauth2 import SpotifyClientCredentials
+
+
+class SpotifyConfigurationError(RuntimeError):
+    pass
+
 
 def get_spotify_client():
     """
     Initialise et retourne un client Spotify (mode Server-to-Server)
     """
+    client_id = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
+    client_secret = os.getenv("SPOTIFY_CLIENT_SECRET", "").strip()
+    if client_id in ("", "YOUR_CLIENT_ID") or client_secret in ("", "YOUR_CLIENT_SECRET"):
+        raise SpotifyConfigurationError(
+            "Renseignez SPOTIFY_CLIENT_ID et SPOTIFY_CLIENT_SECRET sur le backend."
+        )
     auth_manager = SpotifyClientCredentials(
-        client_id=SPOTIPY_CLIENT_ID,
-        client_secret=SPOTIPY_CLIENT_SECRET
+        client_id=client_id,
+        client_secret=client_secret
     )
     return spotipy.Spotify(auth_manager=auth_manager)
 

@@ -1,12 +1,15 @@
 import asyncio
-import spotipy
+import logging
+from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from sqlmodel import Session, select, update
 from app.database import get_session
 from app.models import Album, AlbumMapping, ArtistMapping, MusicProvider, Track, Artist, TrackHistory, TrackMapping
-from .utils.spotify_api import get_spotify_client
+from .utils.spotify_api import SpotifyConfigurationError, get_spotify_client
 from .utils.spotify_status import spotify_status
 from .utils.api_call import run_spotify_task
 from app.data_import.workers.MergeWorker import merge_worker
+
+logger = logging.getLogger(__name__)
 
 class SpotifyWorker:
     _instance = None
@@ -19,15 +22,36 @@ class SpotifyWorker:
         return cls._instance
 
     async def repair_metadata(self):
-        if not self.is_running: asyncio.create_task(self._process_queue())
+        if self.is_running:
+            return
+        self.is_running = True
+        asyncio.create_task(self._process_queue())
 
     async def _process_queue(self):
-        self.is_running = True
+        try:
+            await self._enrich_metadata()
+            await merge_worker.merge_repair()
+        except SpotifyConfigurationError as exc:
+            logger.error("Enrichissement Spotify suspendu. %s", exc)
+        except SpotifyOauthError as exc:
+            if exc.error == "invalid_client":
+                logger.error(
+                    "Enrichissement Spotify suspendu (invalid_client). "
+                    "Vérifiez SPOTIFY_CLIENT_ID et SPOTIFY_CLIENT_SECRET sur le backend."
+                )
+            else:
+                logger.exception("Échec de l'authentification du worker Spotify.")
+        except Exception:
+            logger.exception("Échec de l'enrichissement Spotify.")
+        finally:
+            self.is_running = False
+
+    async def _enrich_metadata(self):
         sp = get_spotify_client()
         
         with next(get_session()) as db:
             # Tant qu'il existe un track ou un artist qui ont provider Spotify ET qui ont duration_ms == NULL (pour track) ou image_url == NULL (pour artist)
-            while self.is_running:
+            while True:
                 status = spotify_status.get_status()
                 # Si on est blacklist à l'heure actuelle
                 if status["is_rate_limited"]:
@@ -91,23 +115,15 @@ class SpotifyWorker:
                             db.commit()
                             artists_ended = True
                     # On arrête la boucle si on a rien dans la file d'attente
-                    if not (tracks_to_repair or artists_to_repair): self.is_running = False
-                except spotipy.exceptions.SpotifyException as e:
-                    if e.http_status == 429:
-                        # On récupère le temps d'attente suggéré par Spotify
-                        seconds = int(e.headers.get("Retry-After", 60))
-                        print(f"⚠️ Rate Limit atteint. Pause de {seconds}s")
-                        # On met à jour le singleton d'état
-                        spotify_status.set_rate_limited(seconds)
-                        # On attend réellement avant de continuer la boucle
-                        await asyncio.sleep(seconds)
-                    else: print(f"❌ Erreur API Spotify: {e}")
-                except Exception as e:
-                    print(f"❌ Erreur Worker inattendue: {e}")
-                    db.rollback()
-            
-        # Lancer une correction de doublons
-        await merge_worker.merge_repair()
+                    if not (tracks_to_repair or artists_to_repair):
+                        break
+                except SpotifyException as exc:
+                    if exc.http_status != 429:
+                        raise
+                    seconds = int(exc.headers.get("Retry-After", 60))
+                    logger.warning("Limite Spotify atteinte. Pause de %ss.", seconds)
+                    spotify_status.set_rate_limited(seconds)
+                    await asyncio.sleep(seconds)
 
     def _update_track_metadata(self, db: Session, t: dict):
         """
