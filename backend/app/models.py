@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 from typing import Dict, List, Optional
-from sqlalchemy import JSON, Column, ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import JSON, Column, ForeignKey, Index, Integer, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 # --- ENUMS ---
@@ -114,6 +114,7 @@ class ImportBatch(SQLModel, table=True):
 
 
 class TrackHistory(SQLModel, table=True):
+    __table_args__ = (Index("ix_trackhistory_user_played_id", "user_id", "played_at", "id"),)
     id: Optional[int] = Field(default=None, primary_key=True)
     played_at: datetime = Field(index=True)
     ms_played: int

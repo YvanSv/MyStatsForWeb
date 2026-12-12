@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.schema import CreateIndex, CreateTable
+from sqlalchemy.schema import AddConstraint, CreateIndex, CreateTable
 from sqlmodel import SQLModel
 
 import app.models  # noqa: F401
@@ -19,14 +19,11 @@ def test_script_contient_le_ddl_des_modeles():
     script = _norm(SCRIPT.read_text(encoding="utf-8"))
     dialect = postgresql.dialect()
     for table in SQLModel.metadata.sorted_tables:
-        create = _norm(CreateTable(table).compile(dialect=dialect))
-        if table.name == "trackhistory":  # FK et index ajoutés après la copie (même définitions)
-            for col in table.columns:
-                assert f"{col.name} " in create
+        deferred = table.name == "trackhistory"
+        create = CreateTable(table, include_foreign_key_constraints=[] if deferred else None)
+        assert _norm(create.compile(dialect=dialect)) + ";" in script, f"DDL différent pour {table.name}"
+        if deferred:
             for fk in table.foreign_key_constraints:
-                cols = ", ".join(c.name for c in fk.columns)
-                assert f"ALTER TABLE trackhistory ADD FOREIGN KEY({cols})" in script
-        else:
-            assert create.rstrip(";") + ";" in script, f"DDL différent pour {table.name}"
+                assert _norm(AddConstraint(fk, isolate_from_table=False).compile(dialect=dialect)) + ";" in script
         for index in table.indexes:
             assert _norm(CreateIndex(index).compile(dialect=dialect)) + ";" in script, index.name

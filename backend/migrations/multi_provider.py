@@ -30,7 +30,7 @@ ENUM_VALUES = {
 }
 SPOTIFY = "SPOTIFY"  # valeur MusicProvider.SPOTIFY (str) utilisée par le code actuel, aussi dans UserAccount.provider
 SEQ_TABLES = ["user", "useraccount", "artist", "album", "track", "trackhistory",
-              "artistmapping", "albummapping", "trackmapping", "mergerequest", "createrequest"]
+              "artistmapping", "albummapping", "trackmapping", "mergerequest", "createrequest", "importbatch"]
 
 
 class MigrationError(Exception):

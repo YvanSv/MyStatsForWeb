@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 from sqlmodel import SQLModel, Session, create_engine
-from sqlalchemy import inspect, text
+from migrations.v20261212_history import lock_schema_upgrade, upgrade
 import os
 
 # On importe les modèles pour que SQLModel sache qu'ils existent
@@ -24,14 +24,10 @@ def build_engine(url, echo=False):
 engine = build_engine(DATABASE_URL, echo=sql_echo_enabled())
 
 def create_db_and_tables():
-    # SQLModel regarde maintenant dans son registre et y trouve User, Track, etc.
-    SQLModel.metadata.create_all(engine)
-    # create_all crée la table des lots mais ne touche pas aux historiques déjà déployés.
     with engine.begin() as connection:
-        if "import_batch_id" not in {column["name"] for column in inspect(connection).get_columns("trackhistory")}:
-            guard = "IF NOT EXISTS " if connection.dialect.name == "postgresql" else ""
-            connection.execute(text(f"ALTER TABLE trackhistory ADD COLUMN {guard}import_batch_id INTEGER REFERENCES importbatch(id) ON DELETE SET NULL"))
-        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_trackhistory_import_batch_id ON trackhistory (import_batch_id)"))
+        lock_schema_upgrade(connection)
+        SQLModel.metadata.create_all(connection)
+        upgrade(connection)
 
 def get_session():
     with Session(engine) as session:

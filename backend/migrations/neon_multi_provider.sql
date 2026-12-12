@@ -222,12 +222,28 @@ BEGIN
         FOREIGN KEY(album_id) REFERENCES album (id)
     );
     CREATE INDEX ix_track_title ON track (title);
+    CREATE TABLE importbatch (
+        id SERIAL NOT NULL,
+        user_id INTEGER NOT NULL,
+        key VARCHAR NOT NULL,
+        provider musicprovider NOT NULL,
+        created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+        undone_at TIMESTAMP WITHOUT TIME ZONE,
+        added INTEGER NOT NULL,
+        duplicates INTEGER NOT NULL,
+        skipped INTEGER NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_importbatch_user_key UNIQUE (user_id, key),
+        FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
+    );
+    CREATE INDEX ix_importbatch_user_id ON importbatch (user_id);
     CREATE TABLE trackhistory (
         id SERIAL NOT NULL,
         played_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
         ms_played INTEGER NOT NULL,
         provider musicprovider NOT NULL,
         user_id INTEGER NOT NULL,
+        import_batch_id INTEGER,
         track_id INTEGER NOT NULL,
         artist_id INTEGER,
         album_id INTEGER,
@@ -300,17 +316,20 @@ BEGIN
     -- Index et clés étrangères de trackhistory créés APRÈS la copie (beaucoup plus rapide ; mêmes définitions que create_all)
     CREATE INDEX ix_trackhistory_album_id ON trackhistory (album_id);
     CREATE INDEX ix_trackhistory_artist_id ON trackhistory (artist_id);
+    CREATE INDEX ix_trackhistory_import_batch_id ON trackhistory (import_batch_id);
     CREATE INDEX ix_trackhistory_played_at ON trackhistory (played_at);
     CREATE INDEX ix_trackhistory_provider ON trackhistory (provider);
     CREATE INDEX ix_trackhistory_track_id ON trackhistory (track_id);
+    CREATE INDEX ix_trackhistory_user_played_id ON trackhistory (user_id, played_at, id);
     ALTER TABLE trackhistory ADD FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE;
+    ALTER TABLE trackhistory ADD FOREIGN KEY(import_batch_id) REFERENCES importbatch (id) ON DELETE SET NULL;
     ALTER TABLE trackhistory ADD FOREIGN KEY(track_id) REFERENCES track (id);
     ALTER TABLE trackhistory ADD FOREIGN KEY(artist_id) REFERENCES artist (id);
     ALTER TABLE trackhistory ADD FOREIGN KEY(album_id) REFERENCES album (id);
 
     -- Séquences
     FOREACH tbl IN ARRAY ARRAY['user','useraccount','artist','album','track','trackhistory',
-                               'artistmapping','albummapping','trackmapping','mergerequest','createrequest'] LOOP
+                               'artistmapping','albummapping','trackmapping','mergerequest','createrequest','importbatch'] LOOP
         EXECUTE format(
             'SELECT setval(pg_get_serial_sequence(%L, ''id''), coalesce((SELECT max(id) FROM public.%I), 1), (SELECT max(id) IS NOT NULL FROM public.%I))',
             'public.' || quote_ident(tbl), tbl, tbl);

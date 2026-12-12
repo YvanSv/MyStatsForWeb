@@ -4,6 +4,17 @@ Convertit l'ancien schéma (`artist/album/track` avec `spotify_id` texte, tokens
 (ids entiers, tables `*mapping`, `useraccount`, `trackhistory.provider/track_id`, `user.isadmin`) **en conservant les données**.
 Tout se fait dans une transaction ; les anciennes tables sont déplacées dans le schéma `legacy` (rien n'est supprimé).
 
+## Base déjà multi-provider
+
+La migration `v20261212_history` ajoute les lots d’import, leur lien facultatif avec les écoutes
+et l’index de parcours par utilisateur et par date. L’API l’applique au démarrage et conserve les écoutes existantes.
+Sur un grand historique, exécuter `python -m migrations.v20261212_history` depuis `backend/` avec le même
+`DATABASE_URL` avant le redémarrage, pendant une fenêtre de maintenance. La création de l’index peut bloquer
+les écritures le temps de son exécution.
+
+Les tests PostgreSQL (`pytest tests/test_history_postgres.py`) utilisent `MYSTATS_TEST_POSTGRES_URL` et
+créent une base temporaire par test. L’utilisateur PostgreSQL de cette instance de test doit pouvoir créer des bases.
+
 ## Procédure avec Neon (console web uniquement, sans rien exécuter en local)
 
 Tout se fait dans la console Neon > *SQL Editor*, avec un seul script : `neon_multi_provider.sql`
@@ -26,6 +37,7 @@ BEGIN
     DROP TABLE public.trackhistory, public.trackmapping, public.albummapping, public.artistmapping,
                public.useraccount, public.track, public.album, public.artist, public."user",
                public.mergerequest, public.createrequest CASCADE;
+    DROP TABLE IF EXISTS public.importbatch;
     DROP TABLE IF EXISTS public.appletrackenrichment;
     DROP TYPE IF EXISTS public.musicprovider, public.mergeentitytype, public.mergestatus;
     DROP TABLE legacy._map_artist, legacy._map_album, legacy._map_track;
@@ -77,6 +89,7 @@ BEGIN;
 DROP TABLE public.trackhistory, public.trackmapping, public.albummapping, public.artistmapping,
            public.useraccount, public.track, public.album, public.artist, public."user",
            public.mergerequest, public.createrequest CASCADE;
+DROP TABLE IF EXISTS public.importbatch;
 DROP TABLE IF EXISTS public.appletrackenrichment;
 DROP TYPE IF EXISTS public.musicprovider, public.mergeentitytype, public.mergestatus;
 ALTER TABLE legacy."user" SET SCHEMA public;  ALTER TABLE legacy.artist SET SCHEMA public;
