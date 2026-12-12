@@ -51,32 +51,35 @@ async def get_today(user_id: int = Depends(get_current_user_id), db: Session = D
 
     item = data["item"]
     playing_type = data.get("currently_playing_type", "track")
+    if playing_type not in ("track", "episode"):
+        return CurrentlyPlaying(is_listening=False)
     
     # Initialisation des valeurs par défaut
     track_info = {
-        "title": item.get("name", "Inconnu"),
-        "duration_ms": item.get("duration_ms", 0),
-        "progress_ms": data.get("progress_ms", 0),
+        "title": item.get("name") or "Inconnu",
+        "duration_ms": max(0, item.get("duration_ms") or 0),
+        "progress_ms": max(0, data.get("progress_ms") or 0),
         "album_name": "Podcast",
         "artist_name": "Animateur inconnu",
         "cover_url": "",
-        "spotify_url": (item.get("external_urls") or {}).get("spotify", "")
+        "spotify_url": (item.get("external_urls") or {}).get("spotify") or ""
     }
 
     if playing_type == "track":
-        album = item.get("album", {})
-        track_info["album_name"] = album.get("name", "Single")
-        track_info["artist_name"] = item["artists"][0]["name"] if item.get("artists") else "Artiste inconnu"
+        album = item.get("album") or {}
+        track_info["album_name"] = album.get("name") or "Single"
+        artists = item.get("artists") or []
+        track_info["artist_name"] = (artists[0].get("name") if artists else None) or "Artiste inconnu"
         if album.get("images"):
-            track_info["cover_url"] = album["images"][0]["url"]
+            track_info["cover_url"] = album["images"][0].get("url") or ""
             
-    elif playing_type == "episode":
+    else:
         # Pour les podcasts
-        show = item.get("show", {})
-        track_info["album_name"] = show.get("name", "Podcast")
-        track_info["artist_name"] = show.get("publisher", "Spotify")
+        show = item.get("show") or {}
+        track_info["album_name"] = show.get("name") or "Podcast"
+        track_info["artist_name"] = show.get("publisher") or "Spotify"
         if item.get("images"):
-            track_info["cover_url"] = item["images"][0]["url"]
+            track_info["cover_url"] = item["images"][0].get("url") or ""
 
     return CurrentlyPlaying(
         is_listening=True,

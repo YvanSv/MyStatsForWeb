@@ -48,3 +48,26 @@ def test_spotify_url_vide_quand_spotify_ne_la_fournit_pas(client, listener, monk
     _patch_spotify(monkeypatch, _track(external_urls=None))
     client.cookies.set("session_id", "sid-lou")
     assert client.get("/data/my/currently-playing").json()["data"]["spotify_url"] == ""
+
+
+@pytest.mark.parametrize(("playing_type", "expected_album"), [("track", "Single"), ("episode", "Podcast")])
+def test_lecture_accepte_les_metadonnees_nulles(client, listener, monkeypatch, playing_type, expected_album):
+    payload = _track(name=None, duration_ms=None, album=None, show=None, external_urls={"spotify": None})
+    payload.update(progress_ms=None, currently_playing_type=playing_type)
+    _patch_spotify(monkeypatch, payload)
+    client.cookies.set("session_id", "sid-lou")
+
+    response = client.get("/data/my/currently-playing")
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["duration_ms"] == data["progress_ms"] == 0
+    assert data["album_name"] == expected_album
+    assert data["spotify_url"] == ""
+
+
+def test_un_type_de_lecture_non_pris_en_charge_est_ignore(client, listener, monkeypatch):
+    payload = _track()
+    payload["currently_playing_type"] = "ad"
+    _patch_spotify(monkeypatch, payload)
+    client.cookies.set("session_id", "sid-lou")
+    assert client.get("/data/my/currently-playing").json() == {"is_listening": False, "data": None}
