@@ -1,16 +1,25 @@
 import base64
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import os
 import httpx
 from sqlmodel import Session
 from app.models import User, UserAccount
 from sqlmodel import select
 
-CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")
-CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
-
 class SpotifyAccountNotLinkedError(Exception):
     pass
+
+
+class SpotifyReconnectRequiredError(Exception):
+    pass
+
+
+class SpotifyTokenUnavailableError(Exception):
+    pass
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 async def get_valid_access_token(user: User, db: Session):
@@ -22,47 +31,53 @@ async def get_valid_access_token(user: User, db: Session):
 
     if account is None:
         raise SpotifyAccountNotLinkedError("Aucun compte Spotify associé à cet utilisateur.")
-    now = datetime.utcnow()  # expires_at est stocké en UTC naïf
-    
-    if not account.expires_at or now >= (account.expires_at - timedelta(seconds=60)):
-        # On passe l'objet 'account' entier pour le mettre à jour facilement
-        return await refresh_spotify_token(account, db, CLIENT_ID, CLIENT_SECRET)
-    
-    return account.access_token
+    if account.access_token and account.expires_at and account.expires_at > _utc_now() + timedelta(seconds=60):
+        return account.access_token
+    if not account.refresh_token:
+        raise SpotifyReconnectRequiredError
+    client_id = os.getenv("SPOTIFY_CLIENT_ID", "").strip()
+    client_secret = os.getenv("SPOTIFY_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        raise SpotifyTokenUnavailableError
+    return await refresh_spotify_token(account, db, client_id, client_secret)
 
-async def refresh_spotify_token(user: User, db: Session, client_id: str, client_secret: str):
+async def refresh_spotify_token(account: UserAccount, db: Session, client_id: str, client_secret: str):
     # 1. Préparer l'encodage Basic Auth pour Spotify
     auth_header = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
     
     url = "https://accounts.spotify.com/api/token"
     payload = {
         "grant_type": "refresh_token",
-        "refresh_token": user.refresh_token,
+        "refresh_token": account.refresh_token,
     }
     headers = {
         "Authorization": f"Basic {auth_header}",
         "Content-Type": "application/x-www-form-urlencoded",
     }
 
-    async with httpx.AsyncClient() as client:
-        response = await client.post(url, data=payload, headers=headers)
-        
-    if response.status_code == 200:
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(url, data=payload, headers=headers)
         data = response.json()
-        
-        # 2. Mettre à jour l'utilisateur avec le nouveau token
-        user.access_token = data["access_token"]
-        # On calcule la nouvelle date d'expiration (en général dans 3600 secondes)
-        user.expires_at = datetime.utcnow() + timedelta(seconds=data["expires_in"])
-        
-        # Note: Spotify peut parfois renvoyer un NOUVEAU refresh_token aussi
-        if "refresh_token" in data:
-            user.refresh_token = data["refresh_token"]
-            
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        return user.access_token
-    else:
-        # Si le refresh_token est révoqué par l'utilisateur
-        raise Exception("Impossible de rafraîchir le token Spotify")
+    except (httpx.RequestError, ValueError) as exc:
+        raise SpotifyTokenUnavailableError from exc
+
+    if not isinstance(data, dict):
+        raise SpotifyTokenUnavailableError
+    if response.status_code == 400 and data.get("error") == "invalid_grant":
+        raise SpotifyReconnectRequiredError
+    token, seconds = data.get("access_token"), data.get("expires_in")
+    if response.status_code != 200 or not isinstance(token, str) or not token or type(seconds) is not int or seconds <= 0:
+        raise SpotifyTokenUnavailableError
+    try:
+        expires_at = _utc_now() + timedelta(seconds=seconds)
+    except OverflowError as exc:
+        raise SpotifyTokenUnavailableError from exc
+
+    account.access_token = token
+    account.expires_at = expires_at
+    if isinstance(data.get("refresh_token"), str) and data["refresh_token"]:
+        account.refresh_token = data["refresh_token"]
+    db.add(account)
+    db.commit()
+    return token

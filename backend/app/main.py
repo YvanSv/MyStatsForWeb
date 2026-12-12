@@ -11,6 +11,7 @@ from .data import router as overview_router
 from .data.my import router as my_data_router
 from .data.everyone import router as all_data_router
 from .data_import.workers.spotify import router as status_router
+from .data_import.workers.spotify.utils.spotify_token import SpotifyReconnectRequiredError, SpotifyTokenUnavailableError
 from .profile import router as profile_router
 from .utils.progress_manager import router as utils_router
 from .utils.cors import ALLOWED_ORIGINS
@@ -24,6 +25,16 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="MyStats Spotify API",lifespan=lifespan)
+
+@app.exception_handler(SpotifyReconnectRequiredError)
+async def spotify_reconnect(_request: Request, _exc: SpotifyReconnectRequiredError):
+    return JSONResponse(status_code=409, content={"detail": "Reconnecte ton compte Spotify pour continuer."})
+
+
+@app.exception_handler(SpotifyTokenUnavailableError)
+async def spotify_token_unavailable(_request: Request, _exc: SpotifyTokenUnavailableError):
+    return JSONResponse(status_code=502, content={"detail": "L’authentification Spotify est temporairement indisponible."})
+
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from app.auth.utils.auth_utils import get_current_user_id
 from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
-from app.data_import.workers.spotify.utils.spotify_token import get_valid_access_token
+from app.data_import.workers.spotify.utils.spotify_token import SpotifyReconnectRequiredError, get_valid_access_token
 
 class TrackData(BaseModel):
     title: str
@@ -38,7 +38,10 @@ async def get_today(user_id: int = Depends(get_current_user_id), db: Session = D
     )).first()
     if not spotify_account: return CurrentlyPlaying(is_listening=False)
 
-    token = await get_valid_access_token(user, db)
+    try:
+        token = await get_valid_access_token(user, db)
+    except SpotifyReconnectRequiredError:
+        return CurrentlyPlaying(is_listening=False)
     sp = get_spotify_users_client(token)
     data = await run_spotify_task(sp.currently_playing)
 

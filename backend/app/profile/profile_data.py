@@ -9,7 +9,9 @@ from app.models import User, TrackHistory, Track, Artist, Album
 from app.response_message import UserProfileResponse, BaseUserProfile, UserProfileTopsResponse
 from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
-from app.data_import.workers.spotify.utils.spotify_token import SpotifyAccountNotLinkedError, get_valid_access_token
+from app.data_import.workers.spotify.utils.spotify_token import (
+    SpotifyAccountNotLinkedError, SpotifyReconnectRequiredError, get_valid_access_token,
+)
 from app.utils.rating import get_formula
 from app.utils.user_lookup import get_user_by_slug_or_404
 from app.utils.profile_defaults import DEFAULT_BANNER, DEFAULT_PROFILE_BANNER, default_artist_image, default_avatar
@@ -275,7 +277,7 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
 
     try:
         access_token = await get_valid_access_token(target_user, session)
-    except SpotifyAccountNotLinkedError:
+    except (SpotifyAccountNotLinkedError, SpotifyReconnectRequiredError):
         return UserProfileTopsResponse()
 
     sp = get_spotify_users_client(access_token)
