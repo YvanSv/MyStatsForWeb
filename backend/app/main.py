@@ -1,5 +1,4 @@
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi_cache import FastAPICache
@@ -35,13 +34,6 @@ async def spotify_reconnect(_request: Request, _exc: SpotifyReconnectRequiredErr
 async def spotify_token_unavailable(_request: Request, _exc: SpotifyTokenUnavailableError):
     return JSONResponse(status_code=502, content={"detail": "L’authentification Spotify est temporairement indisponible."})
 
-
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    return JSONResponse(
-        status_code=422,
-        content={"detail": exc.errors()},
-    )
 
 app.add_middleware(
     CORSMiddleware,
