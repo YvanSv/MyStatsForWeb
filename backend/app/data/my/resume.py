@@ -15,7 +15,7 @@ router = APIRouter()
 RangeKind = Literal["lifetime", "day", "month", "season", "year"]
 
 @router.get("", response_model=ResumeDataResponse)
-async def get_resume_data(
+def get_resume_data(
     range: RangeKind = "year",
     offset: int = Query(0, ge=0),
     sort: str = "streams",
@@ -26,24 +26,8 @@ async def get_resume_data(
     start_date, end_date = get_range_dates(range, offset)
     if range != "lifetime" and start_date is None:
         raise HTTPException(422, "Période hors du calendrier pris en charge.")
-    f_track, f_album, f_artist = get_formulas()
-
-    # On définit quel critère utiliser pour le desc()
-    sort_mapping = {
-        "streams": func.count(TrackHistory.id),
-        "minutes": func.sum(TrackHistory.ms_played)
-    }
-    # Critère inconnu -> tri par nombre d'écoutes (sinon desc(None) provoque une erreur 500)
-    default_sort = sort_mapping.get(sort, sort_mapping["streams"])
-    artist_sort = f_artist if sort == "rating" else default_sort
-    album_sort = f_album if sort == "rating" else default_sort
-    track_sort = f_track if sort == "rating" else default_sort
-
-    # Exécution des tops
-    top_artists = get_top_entities(db, user_id, range, start_date, end_date, f_artist, artist_sort, Artist, Artist.id)
-    top_albums = get_top_entities(db, user_id, range, start_date, end_date, f_album, album_sort, Album, Album.id)
-    top_tracks = get_top_entities(db, user_id, range, start_date, end_date, f_track, track_sort, Track, Track.id)
     tops_by_sort = get_tops_by_sort(db, user_id, range, start_date, end_date)
+    selected_sort = sort if sort in ("streams", "minutes", "rating") else "streams"
 
     # STATS GLOBALES
     total_stats = get_global_stats(db,user_id,range,start_date,end_date)
@@ -53,9 +37,9 @@ async def get_resume_data(
 
     return {
         "user": get_user_simple_profile(f"{user_id}",db,session_id),
-        "topArtists": top_artists,
-        "topTracks": top_tracks,
-        "topAlbums": top_albums,
+        "topArtists": tops_by_sort["artists"][selected_sort],
+        "topTracks": tops_by_sort["tracks"][selected_sort],
+        "topAlbums": tops_by_sort["albums"][selected_sort],
         "tops_by_sort": tops_by_sort,
         "minutes": int(total_stats.total_ms / 60000) if total_stats.total_ms else 0,
         "streams": total_stats.total_streams or 0,

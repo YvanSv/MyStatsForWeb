@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 import pytest
 
+from app.data.my import resume
 from app.data.my.resume import compute_streaks
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory
 
@@ -233,6 +234,20 @@ def test_tops_by_sort_retro_compatibilite(client, tops_data):
     assert j["topTracks"] == j["tops_by_sort"]["tracks"]["streams"]
     j = get_resume(client, range="lifetime", sort="rating").json()
     assert j["topTracks"] == j["tops_by_sort"]["tracks"]["rating"]
+
+
+def test_le_resume_reutilise_les_classements_deja_calcules(client, tops_data, monkeypatch):
+    calls = []
+    get_top_entities = resume.get_top_entities
+
+    def count_query(*args, **kwargs):
+        calls.append(True)
+        return get_top_entities(*args, **kwargs)
+
+    monkeypatch.setattr(resume, "get_top_entities", count_query)
+    response = get_resume(client, range="lifetime", sort="rating")
+    assert response.status_code == 200
+    assert len(calls) == 9
 
 
 def test_minutes_affichees_coherentes_avec_le_tri(client, db, make_user):
