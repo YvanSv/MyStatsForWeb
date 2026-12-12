@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
 from fastapi_cache import FastAPICache
-from fastapi_cache.backends.inmemory import InMemoryBackend
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
@@ -19,6 +18,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from app.database import get_session
 from app.main import app
 from app.models import User
+from app.utils.cache_backend import BoundedMemoryCache
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def client(engine):
 @pytest.fixture
 def public_cache():
     FastAPICache.reset()
-    FastAPICache.init(InMemoryBackend())
+    FastAPICache.init(BoundedMemoryCache())
     yield
     FastAPICache.reset()
 

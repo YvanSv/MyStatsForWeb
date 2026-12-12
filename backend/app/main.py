@@ -3,7 +3,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi_cache import FastAPICache
-from fastapi_cache.backends.inmemory import InMemoryBackend
 from contextlib import asynccontextmanager
 from .database import create_db_and_tables
 from .auth import router as auth_router
@@ -15,13 +14,14 @@ from .data_import.workers.spotify.utils.spotify_token import SpotifyReconnectReq
 from .profile import router as profile_router
 from .utils.progress_manager import router as utils_router
 from .utils.cors import ALLOWED_ORIGINS
+from .utils.cache_backend import BoundedMemoryCache
 from .data_import import router as import_router
 from .admin import router as admin_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
-    FastAPICache.init(InMemoryBackend())
+    FastAPICache.init(BoundedMemoryCache())
     yield
 
 app = FastAPI(title="MyStats Spotify API",lifespan=lifespan)
