@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Timer, Music2, Mic2, Disc, Play, Clock, Zap, CalendarIcon, Percent, CalendarDays } from "lucide-react";
 import { Suspense, useMemo, useState } from "react";
 import { usePeriodInUrl } from "@/app/hooks/usePeriodInUrl";
+import { FRONT_ROUTES } from "@/app/constants/routes";
 import { journalPath } from "@/app/services/explore";
 import {WeeklyChart, MonthlyChart, ClockChart, CumulativeChart, EvolutionChart, AnnualChart, EvolutionStreamsChart} from "@/app/components/dashboard/Charts";
 import { MetricSwitch } from "./MetricSwitch";
@@ -64,6 +65,7 @@ function DashboardContent() {
     id: id ? `${id}` : undefined, ...period,
   });
   const detailQuery = extendedStats.isOwner ? periodQuery : undefined;
+  const compareParams = startDate && endDate ? `?${new URLSearchParams({ start_b: startDate, end_b: endDate })}` : "";
   const [activeTab, setActiveTab] = useState<'activite' | 'diversite' | 'habitudes'>("activite");
   const [metric, setMetric] = useState<'streams' | 'minutes'>('minutes');
 
@@ -177,6 +179,7 @@ function DashboardContent() {
 
         {extendedStats.isOwner && <div className="mb-4 flex flex-wrap gap-2">
           <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={journalPath(startDate, endDate)}>{t.explore.journal}</Link>
+          <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={`${FRONT_ROUTES.MY_COMPARE}${compareParams}`}>{t.explore.comparison}</Link>
         </div>}
 
         {/* --- CONTENU --- */}

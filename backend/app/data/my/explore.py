@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
@@ -94,3 +94,34 @@ def search_library(user_id: UserId, db: Database, q: Annotated[str, Query(min_le
                        .order_by(func.lower(name), model.id).limit(6)).all()
         results.extend({"id": item_id, "name": title, "type": kind} for item_id, title in rows)
     return results
+
+
+@router.get("/compare")
+def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: date, end_b: date):
+    a_start, a_end = day_bounds(start_a, end_a)
+    b_start, b_end = day_bounds(start_b, end_b)
+    if max((end_a - start_a).days, (end_b - start_b).days) >= 3660:
+        raise HTTPException(422, "Chaque période doit durer au maximum 3 660 jours")
+    in_a = and_(TrackHistory.played_at >= a_start, TrackHistory.played_at < a_end)
+    in_b = and_(TrackHistory.played_at >= b_start, TrackHistory.played_at < b_end)
+    filters = [TrackHistory.user_id == user_id, or_(in_a, in_b)]
+    day = func.date(TrackHistory.played_at)
+    rows = db.exec(select(day, func.sum(TrackHistory.ms_played), func.count()).where(*filters).group_by(day)).all()
+    days = {str(day): (ms, count) for day, ms, count in rows}
+
+    def series(start, end):
+        return [{"date": key, "ms": days.get(key, (0, 0))[0], "plays": days.get(key, (0, 0))[1]}
+                for index in range((end - start).days + 1) if (key := (start + timedelta(days=index)).isoformat())]
+
+    plays_a = func.sum(case((in_a, 1), else_=0))
+    plays_b = func.sum(case((in_b, 1), else_=0))
+    delta = plays_b - plays_a
+    artists = (select(Artist.id, Artist.name, plays_a, plays_b, delta)
+               .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
+               .join(Artist, Artist.id == func.coalesce(TrackHistory.artist_id, Track.artist_id))
+               .where(*filters).group_by(Artist.id, Artist.name))
+    def changes(increases: bool):
+        query = artists.having(delta > 0 if increases else delta < 0).order_by(delta.desc() if increases else delta, Artist.id).limit(5)
+        return [{"id": row[0], "name": row[1], "a": row[2], "b": row[3], "delta": row[4]} for row in db.exec(query).all()]
+
+    return {"a": series(start_a, end_a), "b": series(start_b, end_b), "up": changes(True), "down": changes(False)}

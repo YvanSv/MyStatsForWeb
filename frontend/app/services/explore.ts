@@ -15,6 +15,9 @@ export interface JournalPlay {
 }
 export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
 export type LibraryResult = ItemRef & { type: ItemType };
+export interface ComparisonDay { date: string; ms: number; plays: number }
+export type ArtistChange = ItemRef & { a: number; b: number; delta: number };
+export interface Comparison { a: ComparisonDay[]; b: ComparisonDay[]; up: ArtistChange[]; down: ArtistChange[] }
 export interface ImportBatch { id: number; provider: string; created_at: string; undone_at: string | null; added: number; duplicates: number; skipped: number }
 export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | null }
 

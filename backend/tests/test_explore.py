@@ -51,3 +51,14 @@ def test_search_est_prive_et_regroupe_les_types(client, library):
     assert client.get("/data/my/search", params={"q": "autre compte"}).json() == []
     client.cookies.clear()
     assert client.get("/data/my/search", params={"q": "test"}).status_code == 401
+
+
+def test_compare_periodes_et_variation_artiste(client, library):
+    response = client.get("/data/my/compare", params={"start_a": "2026-06-05", "end_a": "2026-06-05",
+                                                       "start_b": "2026-06-06", "end_b": "2026-06-07"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [day["plays"] for day in body["a"]] == [1]
+    assert [day["plays"] for day in body["b"]] == [2, 0]
+    assert body["up"] == [{"id": library[2].id, "name": "Bekar", "a": 1, "b": 2, "delta": 1}]
+    assert body["down"] == []
