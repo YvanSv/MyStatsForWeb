@@ -1,4 +1,4 @@
-import type { ItemRef } from "../hooks/apiTypes";
+import type { ItemRef, ItemType } from "../hooks/apiTypes";
 import { FRONT_ROUTES } from "../constants/routes";
 import { periodParams } from "./period";
 
@@ -14,6 +14,7 @@ export interface JournalPlay {
   album: ItemRef | null;
 }
 export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
+export type LibraryResult = ItemRef & { type: ItemType };
 export interface ImportBatch { id: number; provider: string; created_at: string; undone_at: string | null; added: number; duplicates: number; skipped: number }
 export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | null }
 

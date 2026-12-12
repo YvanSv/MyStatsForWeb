@@ -7,6 +7,7 @@ import { FRONT_ROUTES } from "../constants/routes";
 import { BASE_UI } from "../styles/general";
 import { useAuth } from "../context/authContext";
 import { BadgeQuestionMark, CalendarDays, ChartBar, Disc, Eye, Medal, Mic2, Music2, Settings, User } from "lucide-react";
+import LibrarySearch from "./LibrarySearch";
 import { PrimaryButton, TertiaryButton } from "./Atomic/Buttons";
 import { HeaderLogo, MenuButton, MenuButtonDanger, NavButton, PopoverMenu } from "./Atomic/Nav/Navbar";
 import { useSpotify } from "../context/currentlyPlayingContext";
@@ -126,6 +127,7 @@ export default function Header() {
             className="grid size-9 shrink-0 place-items-center rounded-full border border-white/10 hover:border-vert/50 focus-visible:outline-2 focus-visible:outline-vert">
             <CalendarDays size={17} aria-hidden="true" />
           </Link>
+          <LibrarySearch />
         </>}
         {isLoggedIn && listening.data !== null && (
           <div className={`${HEADER_STYLES.RIGHT_WRAPPER} pt-2`}>

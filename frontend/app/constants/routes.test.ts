@@ -201,6 +201,7 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     TODAY_STATS: "/data/my/today",
     WEEKLY_STATS: "/data/my/weekly",
     JOURNAL: "/data/my/journal",
+    LIBRARY_SEARCH: "/data/my/search",
     CURRENTLY_PLAYING: "/data/my/currently-playing",
     PAUSE: "/data/my/currently-playing/pause",
     RESUME: "/data/my/currently-playing/resume",

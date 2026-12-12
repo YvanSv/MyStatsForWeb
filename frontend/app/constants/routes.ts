@@ -52,6 +52,7 @@ export const API_ENDPOINTS = {
   TODAY_STATS: `${API_MY_DATA}/today`,
   WEEKLY_STATS: `${API_MY_DATA}/weekly`,
   JOURNAL: `${API_MY_DATA}/journal`,
+  LIBRARY_SEARCH: `${API_MY_DATA}/search`,
   CURRENTLY_PLAYING: `${API_MY_DATA}/currently-playing`,
   PAUSE: `${API_MY_DATA}/currently-playing/pause`,
   RESUME: `${API_MY_DATA}/currently-playing/resume`,

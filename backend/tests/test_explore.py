@@ -42,3 +42,12 @@ def test_journal_affiche_le_calendrier_et_filtre_les_ecoutes(client, library):
     assert [row["provider"] for row in body["plays"]] == ["APPLE_MUSIC", "APPLE_MUSIC"]
     assert [row["track"]["id"] for row in body["plays"]] == [library[1].id] * 2
     assert body["plays"][0]["played_at"] > body["plays"][1]["played_at"]
+
+
+def test_search_est_prive_et_regroupe_les_types(client, library):
+    result = client.get("/data/my/search", params={"q": "test"})
+    assert result.status_code == 200, result.text
+    assert {row["type"] for row in result.json()} == {"track", "album"}
+    assert client.get("/data/my/search", params={"q": "autre compte"}).json() == []
+    client.cookies.clear()
+    assert client.get("/data/my/search", params={"q": "test"}).status_code == 401

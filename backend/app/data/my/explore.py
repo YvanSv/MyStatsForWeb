@@ -77,3 +77,20 @@ def journal(user_id: UserId, db: Database, month: date, start: date | None = Non
     return {"calendar": {str(day): count for day, count in calendar},
             "plays": [_play_dict(row) for row in rows[:PAGE_SIZE]],
             "next_cursor": rows[PAGE_SIZE - 1].id if len(rows) > PAGE_SIZE else None}
+
+
+@router.get("/search")
+def search_library(user_id: UserId, db: Database, q: Annotated[str, Query(min_length=2, max_length=100)]):
+    results = []
+    if len(q.strip()) < 2:
+        return results
+    for model, name, history_id, kind in (
+        (Track, Track.title, TrackHistory.track_id, "track"),
+        (Artist, Artist.name, TrackHistory.artist_id, "artist"),
+        (Album, Album.name, TrackHistory.album_id, "album"),
+    ):
+        owned = select(TrackHistory.id).where(TrackHistory.user_id == user_id, history_id == model.id).exists()
+        rows = db.exec(select(model.id, name).where(name.icontains(q.strip(), autoescape=True), owned)
+                       .order_by(func.lower(name), model.id).limit(6)).all()
+        results.extend({"id": item_id, "name": title, "type": kind} for item_id, title in rows)
+    return results
