@@ -316,48 +316,29 @@ class MergeWorker:
             for history, track in results:
                 if not track or not history: continue
 
-                t_dur = track.duration_ms
-                h_dur = history.ms_played
-                
-                # --- NOUVELLE LOGIQUE D'ARRONDI ---
-                # Exemple: 150s / 100s = 1.5 -> On veut 2 écoutes
-                # Exemple: 240s / 100s = 2.4 -> On veut 2 écoutes (la 3ème est trop courte)
-                nb_ecoutes_reel = round(h_dur / t_dur)
-
-                if nb_ecoutes_reel <= 1:
-                    # Si on est entre 110% et 149%, on se contente de 
-                    # "capé" l'écoute à la durée max de la track sans en créer de nouvelle
-                    history.ms_played = t_dur
-                    session.add(history)
-                    continue
-
-                print(f"✂️ Splitting '{track.title}': {h_dur}ms -> {nb_ecoutes_reel} écoutes")
-
-                # 1. On ajuste la première écoute
-                history.ms_played = t_dur
+                duration = track.duration_ms
+                remaining = history.ms_played - duration
+                history.ms_played = duration
                 session.add(history)
 
-                # 2. On crée les N-1 écoutes supplémentaires
-                for i in range(1, nb_ecoutes_reel):
-                    # On répartit le temps restant. 
-                    # Soit on met t_dur partout, soit on divise le reste.
-                    # Le plus propre est de mettre t_dur.
-                    new_played_at = history.played_at + timedelta(milliseconds=t_dur * i)
-                    
-                    new_history = TrackHistory(
+                played_at = history.played_at
+                while remaining > 0:
+                    played_at += timedelta(milliseconds=duration)
+                    segment = min(duration, remaining)
+                    session.add(TrackHistory(
                         track_id=track.id,
                         user_id=history.user_id,
                         import_batch_id=history.import_batch_id,
-                        played_at=new_played_at,
-                        ms_played=t_dur, 
-                        artist_id=track.artist_id,
-                        album_id=track.album_id,
-                        provider = history.provider
-                    )
-                    session.add(new_history)
+                        played_at=played_at,
+                        ms_played=segment,
+                        artist_id=history.artist_id,
+                        album_id=history.album_id,
+                        provider=history.provider,
+                    ))
+                    remaining -= segment
 
             session.commit()
-            print("✅ Réparation des durées (Arrondi) terminée.")
+            print("✅ Réparation des durées terminée.")
 
         except Exception as e:
             session.rollback()

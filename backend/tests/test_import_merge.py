@@ -1,5 +1,7 @@
 import asyncio
+from datetime import datetime, timedelta
 
+import pytest
 from sqlmodel import select
 
 from app.data_import.workers.MergeWorker import (
@@ -44,7 +46,6 @@ def test_chaine_de_tracks_sans_orphelin(db, make_user):
     ar = Artist(name="A"); db.add(ar); db.commit()
     ts = [Track(title="Same", duration_ms=1000, artist_id=ar.id) for _ in range(3)]
     db.add_all(ts); db.commit()
-    from datetime import datetime
     for i, t in enumerate(ts):
         db.add(TrackHistory(played_at=datetime(2026, 1, 1 + i), ms_played=1, provider=MusicProvider.SPOTIFY, user_id=u.id, track_id=t.id))
     db.commit()
@@ -60,3 +61,25 @@ def test_artistes_image_commune_distincts_non_fusionnes(db):
     db.commit()
     asyncio.run(MergeWorker().find_and_merge_artists(db))
     assert len(db.exec(select(Artist)).all()) == 2
+
+
+@pytest.mark.parametrize(("total", "expected"), [
+    (130000, [120000, 10000]),
+    (190000, [120000, 70000]),
+    (240000, [120000, 120000]),
+])
+def test_decoupage_conserve_la_duree_et_est_idempotent(db, make_user, total, expected):
+    user = make_user()
+    track = Track(title="Titre", duration_ms=120000)
+    db.add(track)
+    db.flush()
+    start = datetime(2026, 6, 1)
+    db.add(TrackHistory(user_id=user.id, track_id=track.id, played_at=start, ms_played=total,
+                        provider=MusicProvider.SPOTIFY))
+    db.commit()
+
+    for _ in range(2):
+        asyncio.run(MergeWorker().repair_durations_safe(db))
+        rows = db.exec(select(TrackHistory).order_by(TrackHistory.played_at)).all()
+        assert [row.ms_played for row in rows] == expected
+        assert [row.played_at for row in rows] == [start + timedelta(seconds=index * 120) for index in range(len(expected))]
