@@ -62,3 +62,17 @@ def test_compare_periodes_et_variation_artiste(client, library):
     assert [day["plays"] for day in body["b"]] == [2, 0]
     assert body["up"] == [{"id": library[2].id, "name": "Bekar", "a": 1, "b": 2, "delta": 1}]
     assert body["down"] == []
+
+
+def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch):
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 12, tzinfo=tz)
+
+    monkeypatch.setattr(explore, "datetime", FrozenDatetime)
+    result = client.get("/data/my/memories")
+    assert result.status_code == 200, result.text
+    assert result.json()["anniversary"] == [
+        {"id": library[1].id, "name": "Titre de test", "plays": 2, "last_date": "2025-12-11"},
+    ]

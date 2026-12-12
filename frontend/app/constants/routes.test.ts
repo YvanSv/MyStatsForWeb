@@ -203,6 +203,7 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     JOURNAL: "/data/my/journal",
     LIBRARY_SEARCH: "/data/my/search",
     COMPARISON: "/data/my/compare",
+    MEMORIES: "/data/my/memories",
     CURRENTLY_PLAYING: "/data/my/currently-playing",
     PAUSE: "/data/my/currently-playing/pause",
     RESUME: "/data/my/currently-playing/resume",

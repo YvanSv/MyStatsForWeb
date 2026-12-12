@@ -54,6 +54,7 @@ export const API_ENDPOINTS = {
   JOURNAL: `${API_MY_DATA}/journal`,
   LIBRARY_SEARCH: `${API_MY_DATA}/search`,
   COMPARISON: `${API_MY_DATA}/compare`,
+  MEMORIES: `${API_MY_DATA}/memories`,
   CURRENTLY_PLAYING: `${API_MY_DATA}/currently-playing`,
   PAUSE: `${API_MY_DATA}/currently-playing/pause`,
   RESUME: `${API_MY_DATA}/currently-playing/resume`,

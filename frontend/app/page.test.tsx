@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   refreshUserData: vi.fn(),
   getTodayStats: vi.fn(),
   getWeeklyStats: vi.fn(),
+  getMemories: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
@@ -25,7 +26,7 @@ vi.mock("./context/languageContext", async () => {
 vi.mock("./context/authContext", () => ({ useAuth: () => ({ user: h.user }) }));
 vi.mock("./hooks/useApiAllDatas", () => ({ useApiAllDatas: () => ({ getHomeData: h.getHomeData }) }));
 vi.mock("./hooks/useApiMyDatas", () => ({
-  useApiMyDatas: () => ({ refreshUserData: h.refreshUserData, getTodayStats: h.getTodayStats, getWeeklyStats: h.getWeeklyStats }),
+  useApiMyDatas: () => ({ refreshUserData: h.refreshUserData, getTodayStats: h.getTodayStats, getWeeklyStats: h.getWeeklyStats, getMemories: h.getMemories }),
 }));
 
 const deferred = <T,>() => {
@@ -65,6 +66,7 @@ beforeEach(() => {
   h.refreshUserData.mockReset();
   h.getTodayStats.mockReset();
   h.getWeeklyStats.mockReset();
+  h.getMemories.mockReset().mockResolvedValue(null);
   h.user = null;
   h.getHomeData.mockResolvedValue(GLOBAL);
   h.refreshUserData.mockResolvedValue(undefined);

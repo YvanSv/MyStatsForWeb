@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from "../constants/routes";
 import { useApi } from "./useApi";
 import type { ItemDetail, ItemType, QueryFilters, RankingItem, RankingMetadata, TodayStats, WeeklyStats } from "./apiTypes";
 import { pathSegment } from "../services/url";
+import type { Memories } from "../services/explore";
 import type { DataFormat } from "../resume/interfaces";
 import { DEFAULT_DIRECTION, DEFAULT_PAGE_OFFSET, DEFAULT_PAGE_SIZE, DEFAULT_SORT } from "../constants/ui";
 
@@ -55,6 +56,7 @@ export const useApiMyDatas = () => {
   const refreshUserData = useCallback(() => request(API_ENDPOINTS.REFRESH_USER_DATA), [request]);
   const getTodayStats = useCallback(() => request<TodayStats>(API_ENDPOINTS.TODAY_STATS), [request]);
   const getWeeklyStats = useCallback(() => request<WeeklyStats>(API_ENDPOINTS.WEEKLY_STATS), [request]);
+  const getMemories = useCallback(() => request<Memories>(API_ENDPOINTS.MEMORIES), [request]);
   const getResumeStats = useCallback((filters?: QueryFilters) => request<DataFormat>(`${API_ENDPOINTS.SHARE}?${buildParams(filters)}`), [request, buildParams]);
 
   /** Statistiques détaillées d'un élément de l'utilisateur sur une période (bornes ISO ; absentes = tout l'historique). */
@@ -69,9 +71,9 @@ export const useApiMyDatas = () => {
 
   return useMemo(() => ({
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
-    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats
+    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories
   }), [
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
-    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats
+    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories
   ]);
 };

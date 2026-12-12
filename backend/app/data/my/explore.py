@@ -125,3 +125,29 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         return [{"id": row[0], "name": row[1], "a": row[2], "b": row[3], "delta": row[4]} for row in db.exec(query).all()]
 
     return {"a": series(start_a, end_a), "b": series(start_b, end_b), "up": changes(True), "down": changes(False)}
+
+
+@router.get("/memories")
+def memories(user_id: UserId, db: Database):
+    today = datetime.now(timezone.utc).date()
+    year = today.year - 1
+    anniversary = today.replace(year=year, day=min(today.day, monthrange(year, today.month)[1]))
+    start = anniversary - timedelta(days=6)
+    start_at, end_at = day_bounds(start, anniversary)
+    month_index = today.year * 12 + today.month - 1 - 6
+    cutoff_year, cutoff_month = divmod(month_index, 12)
+    cutoff = today.replace(year=cutoff_year, month=cutoff_month + 1,
+                           day=min(today.day, monthrange(cutoff_year, cutoff_month + 1)[1]))
+    count = func.count(TrackHistory.id)
+    latest = func.max(TrackHistory.played_at)
+    base = (select(Track.id, Track.title, count, latest).select_from(TrackHistory)
+            .join(Track, Track.id == TrackHistory.track_id).where(TrackHistory.user_id == user_id)
+            .group_by(Track.id, Track.title).order_by(count.desc(), latest.desc(), Track.id).limit(3))
+
+    def tracks(query):
+        return [{"id": track_id, "name": title, "plays": plays, "last_date": last.date()}
+                for track_id, title, plays, last in db.exec(query).all()]
+
+    return {"start": start, "end": anniversary,
+            "anniversary": tracks(base.where(TrackHistory.played_at >= start_at, TrackHistory.played_at < end_at)),
+            "forgotten": tracks(base.having(count >= 2, latest < datetime.combine(cutoff, time.min)))}

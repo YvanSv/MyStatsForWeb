@@ -18,6 +18,8 @@ export type LibraryResult = ItemRef & { type: ItemType };
 export interface ComparisonDay { date: string; ms: number; plays: number }
 export type ArtistChange = ItemRef & { a: number; b: number; delta: number };
 export interface Comparison { a: ComparisonDay[]; b: ComparisonDay[]; up: ArtistChange[]; down: ArtistChange[] }
+export type Memory = ItemRef & { plays: number; last_date: string };
+export interface Memories { start: string; end: string; anniversary: Memory[]; forgotten: Memory[] }
 export interface ImportBatch { id: number; provider: string; created_at: string; undone_at: string | null; added: number; duplicates: number; skipped: number }
 export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | null }
 

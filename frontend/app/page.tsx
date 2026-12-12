@@ -4,6 +4,7 @@ import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
 import WeeklyOverview from "./components/WeeklyOverview";
+import MemoriesOverview from "./components/MemoriesOverview";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
@@ -29,7 +30,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const formatter = useMemo(() => new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0}), [t.common.locale]);
-  const { refreshUserData, getTodayStats, getWeeklyStats } = useApiMyDatas();
+  const { refreshUserData, getTodayStats, getWeeklyStats, getMemories } = useApiMyDatas();
   const [userStats, setUserStats] = useState<{ nb_streams: string | number, nb_minutes: string | number }>({nb_streams: '...', nb_minutes: "..."});
   const [weeklyResult, setWeeklyResult] = useState<{ userId: number | undefined; stats: WeeklyStats | null } | null>(null);
   const [stats, setStats] = useState(INITIALS_STATS);
@@ -148,6 +149,7 @@ export default function HomePage() {
           </section>
 
           <WeeklyOverview stats={weeklyResult?.userId === user.id ? weeklyResult?.stats : undefined} />
+          <MemoriesOverview key={user.id} load={getMemories} />
 
           {/* SECTION INTERMÉDIAIRE : PARTAGE DE RÉSUMÉ */}
           <section className="mt-8 flex justify-center px-4 animate-in fade-in zoom-in duration-1000 delay-300">
