@@ -4,12 +4,12 @@ from sqlmodel import Session
 from app.database import get_session
 from app.models import User, TrackHistory, Track, Album, Artist
 from app.response_message import GlobalStatsResponse
-from fastapi_cache.decorator import cache
+from app.utils.public_cache import public_cache
 
 router = APIRouter()
 
 @router.get("", response_model=GlobalStatsResponse)
-@cache(expire=60)
+@public_cache(expire=60)
 async def get_overview(db: Session = Depends(get_session)):
     """
     Fournit un aperçu volumétrique de la base de données.

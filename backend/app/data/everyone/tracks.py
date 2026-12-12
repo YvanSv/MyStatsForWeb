@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends
-from fastapi_cache.decorator import cache
+from app.utils.public_cache import public_cache
 from sqlalchemy import Date, cast
 from sqlmodel import Session
 from app.database import get_session
@@ -16,7 +16,7 @@ router = APIRouter()
     summary="Classement global des musiques",
     response_model=List[TrackStatsResponse]
 )
-@cache(expire=300)
+@public_cache(expire=300)
 async def get_all_musics(
     *,
     db: Session = Depends(get_session),
@@ -64,7 +64,7 @@ async def get_all_musics(
     } for r in results]
 
 @router.get("/metadata", summary="Bornes maximales des musiques", response_model=TrackMetadataResponse)
-@cache(expire=300)
+@public_cache(expire=300)
 async def get_musics_metadata(db: Session = Depends(get_session)):
     """Records (streams, minutes, rating) et plage de dates globale, pour calibrer les filtres."""
     f_track, _, _ = get_formulas()
