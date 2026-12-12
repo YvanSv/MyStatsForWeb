@@ -1,4 +1,34 @@
+import type { ItemRef } from "../hooks/apiTypes";
+import { FRONT_ROUTES } from "../constants/routes";
+import { periodParams } from "./period";
+
 export const SOURCE_NAMES: Record<string, string> = { SPOTIFY: "Spotify", APPLE_MUSIC: "Apple Music", MUSICBRAINZ: "MusicBrainz", ISRC: "ISRC" };
 
+export interface JournalPlay {
+  id: number;
+  played_at: string;
+  ms_played: number;
+  provider: string;
+  track: ItemRef;
+  artist: ItemRef | null;
+  album: ItemRef | null;
+}
+export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
 export interface ImportBatch { id: number; provider: string; created_at: string; undone_at: string | null; added: number; duplicates: number; skipped: number }
 export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | null }
+
+export const todayUtc = () => new Date().toISOString().slice(0, 10);
+export const dateAtUtc = (value: string) => new Date(`${value}T00:00:00Z`);
+
+export function journalPath(start: string, end = start) {
+  const params = new URLSearchParams();
+  if (start) params.set("start", start);
+  if (end) params.set("end", end);
+  return params.size ? `${FRONT_ROUTES.MY_JOURNAL}?${params}` : FRONT_ROUTES.MY_JOURNAL;
+}
+
+export function utcPeriodQuery(start: string, end = start) {
+  if (!start || !end) return "";
+  return periodParams({ range: "custom", offset: 0, customStart: start, customEnd: end,
+    anchor: start, exactStart: `${start}T00:00:00.000Z`, exactEnd: `${end}T23:59:59.999Z` }).toString();
+}

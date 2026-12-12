@@ -1,9 +1,11 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import { Timer, Music2, Mic2, Disc, Play, Clock, Zap, CalendarIcon, Percent, CalendarDays } from "lucide-react";
 import { Suspense, useMemo, useState } from "react";
 import { usePeriodInUrl } from "@/app/hooks/usePeriodInUrl";
+import { journalPath } from "@/app/services/explore";
 import {WeeklyChart, MonthlyChart, ClockChart, CumulativeChart, EvolutionChart, AnnualChart, EvolutionStreamsChart} from "@/app/components/dashboard/Charts";
 import { MetricSwitch } from "./MetricSwitch";
 import CompactStatCard from "./CompactStatCard";
@@ -53,6 +55,7 @@ export default function DashboardPage() {
 
 function DashboardContent() {
   const { id } = useParams();
+  const router = useRouter();
   const { t } = useLanguage();
   const dict = t.dashboard;
   const { period, periodQuery, selectPeriod, movePeriod, changeDate } = usePeriodInUrl();
@@ -172,6 +175,10 @@ function DashboardContent() {
           onIntervalChange={(interval) => selectPeriod(interval, startDate, endDate)} onOffsetChange={movePeriod}
           onCustomDateChange={changeDate} />
 
+        {extendedStats.isOwner && <div className="mb-4 flex flex-wrap gap-2">
+          <Link className="rounded-xl border border-white/15 px-3 py-2 text-sm hover:border-vert/50" href={journalPath(startDate, endDate)}>{t.explore.journal}</Link>
+        </div>}
+
         {/* --- CONTENU --- */}
         <div className={STYLES.grid.container}>
           {/* SECTION 1 : ACTIVITÉ */}
@@ -189,7 +196,7 @@ function DashboardContent() {
             </div>
             {range !== "today" && (
               <>
-                <CumulativeChart data={filledCumlativeData}/>
+                <CumulativeChart data={filledCumlativeData} onDateSelect={extendedStats.isOwner ? (date) => router.push(journalPath(date)) : undefined} />
                 <EvolutionStreamsChart data={filledEvolutionData}/>
               </>
             )}

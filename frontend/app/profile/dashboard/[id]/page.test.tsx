@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("next/navigation", async () => {
   const { useTestSearchParams } = await import("@/test/periodNavigation");
-  return { useParams: () => h.params, useSearchParams: useTestSearchParams };
+  return { useParams: () => h.params, useSearchParams: useTestSearchParams, useRouter: () => ({ push: vi.fn() }) };
 });
 vi.mock("@/app/context/languageContext", async () => {
   const { languages } = await import("@/app/constants/locales/lang");

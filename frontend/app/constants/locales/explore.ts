@@ -1,5 +1,7 @@
 export const frExplore = {
-  previous: "Précédent",
+  journal: "Journal d’écoute", calendar: "Calendrier (UTC)", plays: "Écoutes", title: "Titre", artist: "Artiste", album: "Album",
+  source: "Source", allSources: "Toutes les sources", start: "Début", end: "Fin", apply: "Appliquer", clear: "Réinitialiser",
+  previous: "Précédent", next: "Suivant", loadMore: "Écoutes suivantes", empty: "Aucune écoute pour ces filtres.",
   loading: "Chargement…", retry: "Réessayer",
   failed: "Les données sont indisponibles pour le moment.",
   batches: "Historique des imports", batchEmpty: "Les nouveaux imports apparaîtront ici.", batchOlder: "Imports précédents",
@@ -8,7 +10,9 @@ export const frExplore = {
 };
 
 export const enExplore: typeof frExplore = {
-  previous: "Previous",
+  journal: "Listening journal", calendar: "Calendar (UTC)", plays: "Plays", title: "Track", artist: "Artist", album: "Album",
+  source: "Source", allSources: "All sources", start: "Start", end: "End", apply: "Apply", clear: "Reset",
+  previous: "Previous", next: "Next", loadMore: "Next plays", empty: "No plays match these filters.",
   loading: "Loading…", retry: "Try again",
   failed: "The data is temporarily unavailable.",
   batches: "Import history", batchEmpty: "New imports will appear here.", batchOlder: "Older imports",

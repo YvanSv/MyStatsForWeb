@@ -149,7 +149,7 @@ export function ClockChart({ data, metric = 'streams', daysCount = 0 }: { data: 
   );
 }
 
-export function CumulativeChart({ data }:{ data: CumulativePoint[] }) {
+export function CumulativeChart({ data, onDateSelect }:{ data: CumulativePoint[]; onDateSelect?: (date: string) => void }) {
   const { t } = useLanguage();
   const color1 = COLORS.SPOTIFY_GREEN_LIGHT, color2 = COLORS.SPOTIFY_GREEN_DARK;
   // Ids de dégradé uniques par instance (les « : » de useId sont inutilisables dans url(#...))
@@ -157,7 +157,11 @@ export function CumulativeChart({ data }:{ data: CumulativePoint[] }) {
   const id1 = `colorArea1-${gradientId}`, id2 = `colorArea2-${gradientId}`;
   return (
     <GraphContainer height={CHART_HEIGHT_DESKTOP} title={t.charts.cumulative} empty={hasNoData(data, ['minutes', 'streams'])}>
-      <AreaChart data={data} margin={{ top: 0, right: 0, left: -15, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 0, right: 0, left: -15, bottom: 0 }}
+        onClick={onDateSelect ? ({ activeLabel }) => {
+          if (typeof activeLabel === "string" && /^\d{4}-\d{2}-\d{2}$/.test(activeLabel)) onDateSelect(activeLabel);
+        } : undefined}
+        style={onDateSelect ? { cursor: "pointer" } : undefined}>
         <defs>
           <linearGradient id={id1} x1="0" y1="0" x2="0" y2="1">
             <stop offset="5%" stopColor={color1} stopOpacity={0.3}/>

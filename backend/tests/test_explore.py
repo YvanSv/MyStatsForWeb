@@ -1,0 +1,44 @@
+from datetime import datetime
+
+import pytest
+
+from app.data.my import explore
+from app.models import Album, Artist, MusicProvider, Track, TrackHistory
+
+
+@pytest.fixture
+def library(db, make_user, client):
+    user = make_user(session_id="library-owner")
+    visitor = make_user(session_id="library-visitor")
+    artist = Artist(name="Bekar")
+    private = Artist(name="Artiste d’un autre compte")
+    db.add_all([artist, private])
+    db.flush()
+    album = Album(name="Album de test", artist_id=artist.id)
+    db.add(album)
+    db.flush()
+    song = Track(title="Titre de test", artist_id=artist.id, album_id=album.id)
+    outside = Track(title="Titre d’un autre compte", artist_id=private.id)
+    db.add_all([song, outside])
+    db.flush()
+    for played_at, provider in [("2025-12-10T12:00:00", MusicProvider.SPOTIFY), ("2025-12-11T12:00:00", MusicProvider.SPOTIFY),
+                                ("2026-06-05T12:00:00", MusicProvider.SPOTIFY), ("2026-06-06T12:00:00", MusicProvider.APPLE_MUSIC),
+                                ("2026-06-06T13:00:00", MusicProvider.APPLE_MUSIC)]:
+        db.add(TrackHistory(user_id=user.id, track_id=song.id, artist_id=artist.id, album_id=album.id,
+                            played_at=datetime.fromisoformat(played_at), provider=provider, ms_played=120000))
+    db.add(TrackHistory(user_id=visitor.id, track_id=outside.id, artist_id=private.id, played_at=datetime(2026, 6, 6),
+                        provider=MusicProvider.SPOTIFY, ms_played=60000))
+    db.commit()
+    client.cookies.set("session_id", "library-owner")
+    return user, song, artist
+
+
+def test_journal_affiche_le_calendrier_et_filtre_les_ecoutes(client, library):
+    result = client.get("/data/my/journal", params={"month": "2026-06-01", "start": "2026-06-06", "end": "2026-06-06",
+                                                      "artist": "bekar", "provider": "APPLE_MUSIC"})
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert body["calendar"] == {"2026-06-06": 2}
+    assert [row["provider"] for row in body["plays"]] == ["APPLE_MUSIC", "APPLE_MUSIC"]
+    assert [row["track"]["id"] for row in body["plays"]] == [library[1].id] * 2
+    assert body["plays"][0]["played_at"] > body["plays"][1]["played_at"]

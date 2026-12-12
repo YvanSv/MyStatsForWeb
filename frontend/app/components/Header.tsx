@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FRONT_ROUTES } from "../constants/routes";
 import { BASE_UI } from "../styles/general";
 import { useAuth } from "../context/authContext";
-import { BadgeQuestionMark, ChartBar, Disc, Eye, Medal, Mic2, Music2, Settings, User } from "lucide-react";
+import { BadgeQuestionMark, CalendarDays, ChartBar, Disc, Eye, Medal, Mic2, Music2, Settings, User } from "lucide-react";
 import { PrimaryButton, TertiaryButton } from "./Atomic/Buttons";
 import { HeaderLogo, MenuButton, MenuButtonDanger, NavButton, PopoverMenu } from "./Atomic/Nav/Navbar";
 import { useSpotify } from "../context/currentlyPlayingContext";
@@ -121,6 +121,12 @@ export default function Header() {
 
       {/* DROITE : Toggles + Profil + Burger */}
       <div className={HEADER_STYLES.RIGHT_SECTION}>
+        {isLoggedIn && <>
+          <Link href={FRONT_ROUTES.MY_JOURNAL} title={t.explore.journal} aria-label={t.explore.journal}
+            className="grid size-9 shrink-0 place-items-center rounded-full border border-white/10 hover:border-vert/50 focus-visible:outline-2 focus-visible:outline-vert">
+            <CalendarDays size={17} aria-hidden="true" />
+          </Link>
+        </>}
         {isLoggedIn && listening.data !== null && (
           <div className={`${HEADER_STYLES.RIGHT_WRAPPER} pt-2`}>
             <a
