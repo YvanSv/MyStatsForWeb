@@ -1,68 +1,63 @@
+import { useId, useState, type ReactNode } from "react";
+import { ChevronRight, Infinity, SlidersHorizontal } from "lucide-react";
 import { useLanguage } from "@/app/context/languageContext";
-import { AnimatePresence, motion } from "framer-motion";
-import { Infinity } from "lucide-react";
-import { useState } from "react";
+import styles from "./IntervalSelector.module.css";
 
-const BASE_UI = {
-  flexCenter: "flex items-center justify-center",
-  transition: "transition-all duration-300 ease-in-out",
-};
+const CONTROL = "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg text-sm font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-vert";
 
-const COMPONENT_STYLES = {
-  selector: {
-    container: "inline-flex bg-white/[0.03] border border-white/10 rounded-xl shadow-inner overflow-hidden",
-    btn: (isActive: boolean, isLifetime = false) => `
-      px-2 py-1 text-xs font-medium ${BASE_UI.transition} whitespace-nowrap ${BASE_UI.flexCenter} border-white/[0.05] border-l
-      ${isLifetime ? "row-span-2" : ""}
-      ${isActive 
-        ? "bg-vert text-bg1 shadow-[0_0_15px_rgba(30,215,96,0.2)]" 
-        : "text-gray-400 hover:text-white hover:bg-white/5"}
-    `
-  }
-}
-
-export default function IntervalsSelector({ range, onIntervalChange }: {range:string, onIntervalChange:(interval:string)=>void}) {
+export default function IntervalsSelector({ range, onIntervalChange, children, customDates }: {
+  range: string;
+  onIntervalChange: (interval: string) => void;
+  children?: ReactNode;
+  customDates?: ReactNode;
+}) {
   const [isOpen, setIsOpen] = useState(true);
+  const panelId = useId();
   const { t } = useLanguage();
   const dict = t.dashboard;
+  const optionsPlacement = children
+    ? "col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:justify-end"
+    : "col-start-1 row-start-1 justify-end lg:col-span-2";
 
-  const topRow = [
-    { id: 'today', label: dict.today, span: true },
-    { id: 'week', label: dict.week, span: true },
-    { id: 'month', label: dict.month, span: false },
-    { id: 'season', label: dict.season, span: true },
-    { id: '6m', label: dict.sixMonths, span: true },
-    { id: 'year', label: dict.year, span: true },
-    { id: 'lifetime', label: <Infinity size={16}/>, span: true },
-    { id: '1m', label: dict.lastMonth, span: false },
-    { id: 'custom', label: dict.custom, span: false },
+  const intervals = [
+    { id: "today", label: dict.today },
+    { id: "week", label: dict.week },
+    { id: "month", label: dict.month },
+    { id: "1m", label: dict.lastMonth },
+    { id: "season", label: dict.season },
+    { id: "6m", label: dict.sixMonths },
+    { id: "year", label: dict.year },
+    { id: "lifetime", label: dict.lifetime },
+    { id: "custom", label: dict.custom },
   ];
 
   return (
-    <div className={`${COMPONENT_STYLES.selector.container}`}>
-      {/* BOUTON BASCULE */}
-      <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} aria-label={dict.filtersBtn}
-        className={`${COMPONENT_STYLES.selector.btn(false, true)} z-10`}
-      >{isOpen ? '>' : `< ${dict.filtersBtn}`}</button>
+    <div role="group" aria-label={t.itemDetail.periodTitle}
+      className={`sticky top-0 z-30 mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-2xl border border-transparent p-2.5 sm:p-3 lg:grid-cols-[minmax(0,1fr)_auto_auto] ${isOpen ? "" : "pointer-events-none"}`}>
+      <div aria-hidden="true" data-open={isOpen}
+        className={`${styles.backdrop} pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-white/10 bg-bg1/95 backdrop-blur-md`} />
+      <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} aria-controls={panelId}
+        className={`${CONTROL} pointer-events-auto relative z-10 col-start-2 row-start-1 gap-1 border border-white/10 px-2.5 text-gray-200 hover:border-white/25 focus-visible:outline-offset-2 sm:gap-2 sm:px-3 lg:col-start-3 ${isOpen ? "bg-white/5 hover:bg-white/10" : "bg-bg2"}`}>
+        <SlidersHorizontal size={16} aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only">{dict.filtersBtn}</span>
+        <ChevronRight size={14} className={`text-gray-400 motion-safe:transition-transform ${isOpen ? "" : "rotate-180"}`} aria-hidden="true" />
+      </button>
 
-      {/* CONTENU ANIMÉ */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div initial={{ width: 0, opacity: 0 }} animate={{ width: "auto", opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }} transition={{ duration: 0.4, ease: "circOut" }}
-            className="overflow-hidden whitespace-nowrap"
-          >
-            <div className="grid grid-cols-[repeat(7,auto)] items-stretch">
-              {topRow.map((item) => (
-                <button type="button" key={item.id} onClick={() => onIntervalChange(item.id)}
-                  aria-pressed={range === item.id} aria-label={typeof item.label === 'string' ? undefined : dict.lifetime}
-                  className={`${COMPONENT_STYLES.selector.btn(range === item.id,item.span)} border-b`}
-                >{item.label}</button>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div id={panelId} inert={!isOpen} aria-hidden={!isOpen} className={`${styles.panel} contents`}>
+        {children}
+        <div className={`flex min-w-0 flex-wrap gap-1.5 ${optionsPlacement}`}>
+          {intervals.map(({ id, label }) => (
+            <button type="button" key={id} onClick={() => onIntervalChange(id)} aria-pressed={range === id}
+              aria-label={id === "lifetime" ? label : undefined}
+              className={`${CONTROL} min-w-10 whitespace-nowrap border px-2.5 ${range === id
+                ? "border-vert/40 bg-vert/15 text-vert"
+                : "border-white/10 bg-bg1/50 text-gray-300 hover:bg-white/10 hover:text-white"}`}>
+              {id === "lifetime" ? <Infinity size={17} aria-hidden="true" /> : label}
+            </button>
+          ))}
+        </div>
+        {customDates}
+      </div>
     </div>
   );
-};
+}

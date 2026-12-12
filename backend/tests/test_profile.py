@@ -132,6 +132,29 @@ def test_dashboard_404_403(client, private_user, make_user):
     assert (r.status_code, r.json()["detail"]) == (403, "Ce dashboard est privé")
 
 
+def test_dashboard_identifie_le_proprietaire_et_les_fiches_du_classement(client, db, alice):
+    from datetime import datetime
+    from app.models import Artist, MusicProvider, Track, TrackHistory
+
+    artist = Artist(name="Bekar")
+    db.add(artist)
+    db.flush()
+    track = Track(title="Titre sans album", artist_id=artist.id)
+    db.add(track)
+    db.flush()
+    db.add(TrackHistory(user_id=alice.id, track_id=track.id, artist_id=artist.id,
+                        ms_played=60000, played_at=datetime(2026, 6, 12), provider=MusicProvider.SPOTIFY))
+    db.commit()
+
+    visitor = client.get("/profile/dashboard/alice")
+    assert visitor.status_code == 200 and visitor.json()["isOwner"] is False
+    client.cookies.set("session_id", "sid-alice")
+    owner = client.get("/profile/dashboard/alice")
+    assert owner.status_code == 200 and owner.json()["isOwner"] is True
+    assert owner.json()["topArtist"][0]["id"] == artist.id
+    assert owner.json()["topTrack"][0]["id"] == track.id
+
+
 def test_get_target_user_and_check_perms(db, alice, private_user):
     from app.profile.dashboard.dashboard_data import get_target_user_and_check_perms as f
     u, owner = f("alice", None, db)

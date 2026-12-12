@@ -54,6 +54,7 @@ async def get_dashboard_data(
 
     # 5. Construction de la réponse finale
     return {
+        "isOwner": is_owner,
         "totalTime": (res.total_ms // 60000),
         "totalStreams": res.total_streams,
         "uniqueTracks": res.unique_tracks,
@@ -304,33 +305,34 @@ def get_top_item(session: Session, filters: list, target: Literal['track', 'albu
 
         subq = (
             select(group_id_col.label("sid"), agg_col.label(label))
-            .where(*filters)
+            .where(*filters, group_id_col.is_not(None))
             .group_by(group_id_col)
-            .order_by(desc(label))
+            .order_by(desc(label), group_id_col)
             .limit(1)
             .subquery()
         )
 
         if target_type == 'track':
             columns = [Track.title, Artist.name.label("artist_name"), Album.name.label("album_name"), Album.image_url]
-            stmt = select(*columns, getattr(subq.c, label)).join(Track, Track.id == subq.c.sid)
-            stmt = stmt.join(Album, Track.album_id == Album.id)
-            stmt = stmt.join(Artist, Track.artist_id == Artist.id)
+            stmt = select(subq.c.sid, *columns, getattr(subq.c, label)).join(Track, Track.id == subq.c.sid)
+            stmt = stmt.outerjoin(Album, Track.album_id == Album.id)
+            stmt = stmt.outerjoin(Artist, Track.artist_id == Artist.id)
             
         elif target_type == 'album':
             columns = [Album.name.label("album_name"), Artist.name.label("artist_name"), Album.image_url]
-            stmt = select(*columns, getattr(subq.c, label)).join(Album, Album.id == subq.c.sid)
+            stmt = select(subq.c.sid, *columns, getattr(subq.c, label)).join(Album, Album.id == subq.c.sid)
             stmt = stmt.join(Artist, Album.artist_id == Artist.id)
             
         else: # artist
             columns = [Artist.name.label("artist_name"), Artist.image_url]
-            stmt = select(*columns, getattr(subq.c, label)).join(Artist, Artist.id == subq.c.sid)
+            stmt = select(subq.c.sid, *columns, getattr(subq.c, label)).join(Artist, Artist.id == subq.c.sid)
 
         return session.exec(stmt).first()
 
     def format_item(res, type_item: str):
         if not res: return None
         return {
+            "id": res.sid,
             "name": res.title if type_item == 'track' else (res.album_name if type_item == 'album' else res.artist_name),
             "artist": res.artist_name if type_item != 'artist' else None,
             "album": res.album_name if type_item == 'track' else None,

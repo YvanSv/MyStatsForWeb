@@ -15,7 +15,7 @@ const COL = { streams: "w-20 text-right", minutes: "w-24 text-right hidden sm:bl
 const BTN_COL = { streams: "w-20 flex", minutes: "w-24 hidden sm:flex", rating: "w-12 flex" } as const;
 const SORT_KEYS: ChildSortKey[] = ["streams", "minutes", "rating"];
 
-function ChildList({ title, id, type, items }: { title: string; id: string; type: ItemType; items: DetailChild[] }) {
+function ChildList({ title, id, type, items, periodQuery }: { title: string; id: string; type: ItemType; items: DetailChild[]; periodQuery?: string }) {
   const { t } = useLanguage();
   const dict = t.itemDetail;
   const locale = t.common.locale;
@@ -78,7 +78,7 @@ function ChildList({ title, id, type, items }: { title: string; id: string; type
               <div className={`relative h-10 w-10 flex-shrink-0 overflow-hidden bg-bg2 border border-white/10 ${type === "artist" ? "rounded-full" : "rounded-lg"}`}>
                 {item.image ? <Image src={item.image} alt="" fill sizes="40px" className="object-cover" /> : null}
               </div>
-              <Link href={itemDetailPath(type, item.id)} className="flex-1 min-w-0 truncate font-bold text-sm after:absolute after:inset-0 after:content-[''] outline-none focus-visible:after:ring-2 focus-visible:after:ring-vert focus-visible:after:rounded-[inherit]">
+              <Link href={itemDetailPath(type, item.id, periodQuery)} className="flex-1 min-w-0 truncate font-bold text-sm after:absolute after:inset-0 after:content-[''] outline-none focus-visible:after:ring-2 focus-visible:after:ring-vert focus-visible:after:rounded-[inherit]">
                 {item.name}
               </Link>
               <span className={`text3 text-xs whitespace-nowrap ${COL.streams}`}>{formatStreams(item.streams, locale)} {t.rankingcell.unitStreams}</span>
@@ -155,7 +155,7 @@ function RecentPlays({ plays }: { plays: ItemDetail["recent_plays"] }) {
 }
 
 /** Listes de l'élément : enfants (titres / albums selon le type) puis dernières écoutes. */
-export default function ItemLists({ detail }: { detail: ItemDetail }) {
+export default function ItemLists({ detail, periodQuery }: { detail: ItemDetail; periodQuery?: string }) {
   const { t } = useLanguage();
   const dict = t.itemDetail;
   const { type } = detail.entity;
@@ -165,8 +165,8 @@ export default function ItemLists({ detail }: { detail: ItemDetail }) {
     <div className="flex flex-col gap-6">
       {(tracks || albums) && (
         <div className={`grid gap-6 ${type === "artist" && tracks && albums ? "lg:grid-cols-2" : "grid-cols-1"}`}>
-          {tracks && <ChildList id="item-tracks-title" type="track" items={tracks} title={type === "album" ? dict.albumTracks : dict.topTracks} />}
-          {albums && <ChildList id="item-albums-title" type="album" items={albums} title={dict.topAlbums} />}
+          {tracks && <ChildList id="item-tracks-title" type="track" items={tracks} title={type === "album" ? dict.albumTracks : dict.topTracks} periodQuery={periodQuery} />}
+          {albums && <ChildList id="item-albums-title" type="album" items={albums} title={dict.topAlbums} periodQuery={periodQuery} />}
         </div>
       )}
 

@@ -20,7 +20,8 @@ const DETAIL_BASE: Record<ItemType, string> = {
 };
 
 /** Page de détail d'un élément de l'utilisateur connecté (« /my/tracks/12 »), identifiant encodé comme les autres liens. */
-export const itemDetailPath = (type: ItemType, id: string | number): string => `${DETAIL_BASE[type]}/${pathSegment(id)}`;
+export const itemDetailPath = (type: ItemType, id: string | number, periodQuery?: string): string =>
+  `${DETAIL_BASE[type]}/${pathSegment(id)}${periodQuery ? `?${periodQuery}` : ""}`;
 
 /** Page de classement correspondant au type d'élément. */
 export const itemRankingPath = (type: ItemType): string => DETAIL_BASE[type];

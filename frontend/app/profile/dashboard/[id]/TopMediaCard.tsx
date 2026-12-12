@@ -1,5 +1,7 @@
 import { LoadingSpinner } from "@/app/components/small_elements/CustomSpinner";
 import { useLanguage } from "@/app/context/languageContext";
+import Link from "next/link";
+import { itemDetailPath } from "@/app/services/url";
 import type { TopItem } from "./utils";
 
 const TOP_ITEMS_STYLES = {
@@ -13,8 +15,8 @@ const TOP_ITEMS_STYLES = {
   ALBUM: "text-[11px] text-gray-500 truncate mt-0.5 italic"
 };
 
-export default function TopMediaCard({label,item,loading,type,metric}:
-  {label:string,item:TopItem[]|null|undefined,loading:boolean,type:'track'|'album'|'artist',metric:string})
+export default function TopMediaCard({label,item,loading,type,metric,detailQuery}:
+  {label:string,item:TopItem[]|null|undefined,loading:boolean,type:'track'|'album'|'artist',metric:string,detailQuery?:string})
 {
   const { t } = useLanguage();
   // Selon la métrique, l'élément à afficher est le premier (minutes) ou le second (streams) du couple renvoyé par l'API
@@ -33,7 +35,13 @@ export default function TopMediaCard({label,item,loading,type,metric}:
       <div className={TOP_ITEMS_STYLES.CONTENT}>
         <span className={TOP_ITEMS_STYLES.LABEL}>{label}</span>
         <div className="flex flex-col min-w-0">
-          <h4 className={TOP_ITEMS_STYLES.TITLE}>{loading ? "..." : (shown?.name || t.dashboard.none)}</h4>
+          <h4 className={TOP_ITEMS_STYLES.TITLE}>
+            {!loading && shown?.id && detailQuery !== undefined ? (
+              <Link href={itemDetailPath(type, shown.id, detailQuery)} className="after:absolute after:inset-0 hover:text-vert focus-visible:underline">
+                {shown.name}
+              </Link>
+            ) : loading ? "..." : shown?.name || t.dashboard.none}
+          </h4>
           <p className={TOP_ITEMS_STYLES.SUBTITLE}>
             {loading ? "..." : shown?.artist}
             {!loading && type === 'track' && (

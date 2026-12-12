@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "@/app/constants/locales/lang";
@@ -7,6 +7,7 @@ import { ApiError } from "@/app/services/api";
 import type { ItemDetail, ItemType } from "@/app/hooks/apiTypes";
 import ItemDetailPage from "./ItemDetailPage";
 import { makeDetail } from "./fixtures";
+import { mockPeriodNavigation } from "@/test/periodNavigation";
 
 const fr = languages.fr;
 const dict = fr.itemDetail;
@@ -17,7 +18,10 @@ const h = vi.hoisted(() => ({
   query: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useParams: () => h.params, useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
+vi.mock("next/navigation", async () => {
+  const { useTestSearchParams } = await import("@/test/periodNavigation");
+  return { useParams: () => h.params, useSearchParams: useTestSearchParams, useRouter: () => ({ push: vi.fn(), back: vi.fn() }) };
+});
 vi.mock("next/image", () => ({
   default: ({ fill, alt, ...props }: any) => <img alt={alt} data-fill={fill ? "true" : undefined} {...props} />, // eslint-disable-line @next/next/no-img-element
 }));
@@ -51,10 +55,12 @@ const setData = (data: ItemDetail | null, over: Record<string, unknown> = {}) =>
 };
 
 beforeEach(() => {
+  mockPeriodNavigation();
   h.params = { id: "12" };
   h.query.mockClear();
   setData(makeDetail());
 });
+afterEach(() => vi.restoreAllMocks());
 
 const norm = (n: number) => n.toLocaleString("fr-FR").replace(/\s/g, " ");
 
@@ -311,6 +317,17 @@ describe("ItemDetailPage – listes", () => {
 });
 
 describe("ItemDetailPage – période", () => {
+  it("recharge les bornes exactes de l'URL et les transmet aux fiches liées", () => {
+    const query = new URLSearchParams({ range: "month", at: "2026-06-15",
+      start_date: "2026-06-01T04:00:00.000Z", end_date: "2026-07-01T03:59:59.999Z" });
+    window.history.replaceState(null, "", `/my/tracks/12?${query}`);
+    render(<ItemDetailPage type="track" />);
+
+    expect(screen.getByText("Juin 2026")).toBeInTheDocument();
+    expect(h.query).toHaveBeenCalledWith(expect.objectContaining({ range: "month",
+      exactStart: query.get("start_date"), exactEnd: query.get("end_date") }));
+    expect(screen.getByRole("link", { name: "Artiste Parent" })).toHaveAttribute("href", `/my/artists/3?${query}`);
+  });
   it("masque cumul, semaine, mois et année pour « 24h » et réinterroge avec la période choisie", async () => {
     render(<ItemDetailPage type="track" />);
     await userEvent.click(screen.getByRole("button", { name: fr.dashboard.today }));
@@ -335,6 +352,32 @@ describe("ItemDetailPage – période", () => {
     await userEvent.click(screen.getByRole("button", { name: fr.dashboard.custom }));
     expect(h.query).toHaveBeenLastCalledWith(expect.objectContaining({ range: "custom", customStart: "2026-01-01", customEnd: "2026-01-31" }));
     expect(screen.getByLabelText(dict.dateStart)).toBeInTheDocument();
+  });
+
+  it("replie toute la barre et conserve les dates personnalisées au dépliage", async () => {
+    setData(makeDetail(), { startDate: "2026-01-01", endDate: "2026-01-31" });
+    render(<ItemDetailPage type="track" />);
+    await userEvent.click(screen.getByRole("button", { name: fr.dashboard.custom }));
+    const toolbar = within(screen.getByRole("group", { name: dict.periodTitle }));
+    const toggle = toolbar.getByRole("button", { name: fr.dashboard.filtersBtn });
+    const start = toolbar.getByLabelText(dict.dateStart);
+    const end = toolbar.getByLabelText(dict.dateEnd);
+
+    await userEvent.click(toggle);
+    expect(toolbar.getAllByRole("button")).toEqual([toggle]);
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(panel).toHaveAttribute("inert");
+    expect(panel).toContainElement(start);
+    expect(panel).toContainElement(end);
+    expect(toggle).toHaveFocus();
+
+    await userEvent.click(toggle);
+    expect(panel).not.toHaveAttribute("inert");
+    expect(toolbar.getByRole("button", { name: fr.dashboard.custom })).toHaveAttribute("aria-pressed", "true");
+    expect(toolbar.getByRole("button", { name: dict.prevPeriod })).toBeVisible();
+    expect(start).toBeVisible();
+    expect(start).toHaveValue("2026-01-01");
+    expect(end).toHaveValue("2026-01-31");
   });
 });
 

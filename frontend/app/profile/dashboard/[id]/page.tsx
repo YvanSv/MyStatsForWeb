@@ -1,15 +1,16 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { Timer, Music2, Mic2, Calendar, Disc, Play, Clock, Zap, CalendarIcon, Percent, CalendarDays } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Timer, Music2, Mic2, Disc, Play, Clock, Zap, CalendarIcon, Percent, CalendarDays } from "lucide-react";
+import { Suspense, useMemo, useState } from "react";
+import { usePeriodInUrl } from "@/app/hooks/usePeriodInUrl";
 import {WeeklyChart, MonthlyChart, ClockChart, CumulativeChart, EvolutionChart, AnnualChart, EvolutionStreamsChart} from "@/app/components/dashboard/Charts";
 import { MetricSwitch } from "./MetricSwitch";
 import CompactStatCard from "./CompactStatCard";
 import AccordionItem from "./AccordionItem";
-import IntervalsSelector from "./IntervalSelector";
+import PeriodNav from "./PeriodNav";
 import TopMediaCard from "./TopMediaCard";
-import { getRangeLabel, smoothHourlyData } from "./utils";
+import { smoothHourlyData } from "./utils";
 import { useDashboardData } from "./useDashboardData";
 import AvatarContainer from "./AvatarContainer";
 import { SecondaryButton } from "@/app/components/Atomic/Buttons";
@@ -46,66 +47,24 @@ const STYLES = {
   }
 };
 
-export const FILTER_BAR_STYLES = {
-  // Conteneur des inputs de date
-  DATE_GROUP: `flex items-center gap-1 lg:gap-3`,
-  // Style de l'input date natif
-  DATE_INPUT: `bg-transparent text-sm text-white outline-none [color-scheme:dark] appearance-none appearance-none
-    [&::-webkit-calendar-picker-indicator]:absolute
-    [&::-webkit-calendar-picker-indicator]:inset-0
-    [&::-webkit-calendar-picker-indicator]:opacity-0
-    [&::-webkit-calendar-picker-indicator]:cursor-pointer
-    m-0 p-0 w-[90px]`,
-};
-
 export default function DashboardPage() {
+  return <Suspense><DashboardContent /></Suspense>;
+}
+
+function DashboardContent() {
   const { id } = useParams();
   const { t } = useLanguage();
   const dict = t.dashboard;
-  // Bornes saisies à la main (période personnalisée), au format AAAA-MM-JJ
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
-  const [range, setRange] = useState('lifetime');
-  const [offset, setOffset] = useState(0);
+  const { period, periodQuery, selectPeriod, movePeriod, changeDate } = usePeriodInUrl();
+  const { range, offset, anchor } = period;
   const { profile, profileError, statsError, extendedStats, startDate, endDate, loading, retry } = useDashboardData({
-    id: id ? `${id}` : undefined, range, offset, customStart, customEnd,
+    id: id ? `${id}` : undefined, ...period,
   });
+  const detailQuery = extendedStats.isOwner ? periodQuery : undefined;
   const [activeTab, setActiveTab] = useState<'activite' | 'diversite' | 'habitudes'>("activite");
   const [metric, setMetric] = useState<'streams' | 'minutes'>('minutes');
 
   const formatter = new Intl.NumberFormat(t.common.locale, { maximumFractionDigits: 0 });
-
-  const decreaseInterval = () => setOffset(prev => prev - 1);
-  const increaseInterval = () => setOffset(prev => prev + 1);
-  const onIntervalChange = (interval: string) => {
-    setOffset(0);
-    // La période personnalisée part de la période affichée, pour pouvoir l'ajuster
-    if (interval === 'custom' && range !== 'custom') {
-      setCustomStart(startDate);
-      setCustomEnd(endDate);
-    }
-    setRange(interval);
-  };
-  // Saisie d'une date : la période affichée devient la période personnalisée.
-  // Le début ne peut pas dépasser la fin : la borne qui n'a pas été saisie suit alors la valeur saisie.
-  const onCustomDateChange = (which: 'start' | 'end', value: string) => {
-    if (!value) return;
-    let from = customStart || startDate;
-    let to = customEnd || endDate;
-    if (which === 'start') {
-      from = value;
-      if (to && from > to) to = from;
-    } else {
-      to = value;
-      if (from && from > to) from = to;
-    }
-    setCustomStart(from);
-    setCustomEnd(to);
-    setOffset(0);
-    setRange('custom');
-  };
-  const label = getRangeLabel(range, offset, t);
-  const isCustom = range === 'custom';
 
   const filledEvolutionData = useMemo(() => {
     const rawData = extendedStats.streamsEvolution;
@@ -200,100 +159,18 @@ export default function DashboardPage() {
             <SecondaryButton onClick={retry} additional="px-3 py-1">{dict.retry}</SecondaryButton>
           </div>
         )}
-        {/* --- HEADER --- */}
-        <div className={"flex flex-row justify-between items-end lg:mb-3"}>
+        <div className="mb-4">
           <AvatarContainer url={profile?.avatar} username={profile?.display_name} special={!!profile?.is_special} title={
-            <header className="flex flex-col h-full justify-between">
-              <div>
-                <h1 className={STYLES.nav.title}>{dict.title}</h1>
-                <p className={`${STYLES.nav.sub} truncate`}>{dict.subtitle}</p>
-              </div>
-              <div className="lg:hidden flex items-center justify-center gap-1">
-                <SecondaryButton onClick={decreaseInterval} disabled={range === "lifetime" || isCustom}
-                  additional={`${range !== "lifetime" && !isCustom ? 'hover:text-vert' : ''} text-lg px-1 pb-1`}>
-                  −
-                </SecondaryButton>
-                <div className="w-[1px] h-4 bg-white/10"/>
-                <div className={FILTER_BAR_STYLES.DATE_GROUP}>
-                  <Calendar size={14} className="text-vert flex-shrink-0" />
-                  
-                  <div className="flex items-center justify-center h-6 min-w-[150px]"> 
-                    {label ? (
-                      <span className="text-sm font-medium text-white text-center leading-none">
-                        {label}
-                      </span>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <input 
-                          type="date" aria-label={dict.dateStart}
-                          value={startDate} max={endDate || undefined} 
-                          className={`${FILTER_BAR_STYLES.DATE_INPUT} leading-none py-0 h-6`}
-                          onChange={(e) => onCustomDateChange('start', e.target.value)} 
-                        />
-                        <span className="text-gray-600 leading-none">→</span>
-                        <input 
-                          type="date" aria-label={dict.dateEnd}
-                          value={endDate} min={startDate || undefined} 
-                          className={`${FILTER_BAR_STYLES.DATE_INPUT} leading-none py-0 h-6`}
-                          onChange={(e) => onCustomDateChange('end', e.target.value)} 
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="w-[1px] h-4 bg-white/10"/>
-                <SecondaryButton onClick={increaseInterval} disabled={offset === 0 || isCustom}
-                  additional={`${offset !== 0 && !isCustom ? 'hover:text-vert' : ''} text-lg px-1 pb-1`}>
-                  +
-                </SecondaryButton>
-              </div>
+            <header>
+              <h1 className={STYLES.nav.title}>{dict.title}</h1>
+              <p className={STYLES.nav.sub}>{dict.subtitle}</p>
             </header>
           }/>
-
-          <div className="hidden lg:flex items-center justify-center gap-4">
-            <SecondaryButton onClick={decreaseInterval} disabled={range === "lifetime" || isCustom}
-              additional={`${range !== "lifetime" && !isCustom ? 'hover:text-vert' : ''} text-xl px-2.5 pb-1`}>
-              −
-            </SecondaryButton>
-            <div className="w-[1px] h-4 bg-white/10"/>
-            <div className={FILTER_BAR_STYLES.DATE_GROUP}>
-              <Calendar size={14} className="text-vert flex-shrink-0" />
-              
-              <div className="flex items-center justify-center h-8 min-w-[210px]"> 
-                {label ? (
-                  <span className="text-sm font-medium text-white text-center leading-none">
-                    {label}
-                  </span>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <input 
-                      type="date" aria-label={dict.dateStart}
-                      value={startDate} max={endDate || undefined} 
-                      className={`${FILTER_BAR_STYLES.DATE_INPUT} leading-none py-0 h-6`}
-                      onChange={(e) => onCustomDateChange('start', e.target.value)} 
-                    />
-                    <span className="text-gray-600 leading-none">→</span>
-                    <input 
-                      type="date" aria-label={dict.dateEnd}
-                      value={endDate} min={startDate || undefined} 
-                      className={`${FILTER_BAR_STYLES.DATE_INPUT} leading-none py-0 h-6`}
-                      onChange={(e) => onCustomDateChange('end', e.target.value)} 
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="w-[1px] h-4 bg-white/10"/>
-            <SecondaryButton onClick={increaseInterval} disabled={offset === 0 || isCustom}
-              additional={`${offset !== 0 && !isCustom ? 'hover:text-vert' : ''} text-xl px-2.5 pb-1`}>
-              +
-            </SecondaryButton>
-          </div>
-
-          <div className="hidden lg:flex flex-col items-end min-w-[305px]">
-            <IntervalsSelector range={range} onIntervalChange={onIntervalChange}/>
-          </div>
         </div>
+
+        <PeriodNav range={range} offset={offset} anchor={anchor} startDate={startDate} endDate={endDate}
+          onIntervalChange={(interval) => selectPeriod(interval, startDate, endDate)} onOffsetChange={movePeriod}
+          onCustomDateChange={changeDate} />
 
         {/* --- CONTENU --- */}
         <div className={STYLES.grid.container}>
@@ -337,9 +214,9 @@ export default function DashboardPage() {
             </div>
 
             <div className={STYLES.grid.top_items}>
-              <TopMediaCard type="track" label={dict.topTrack} item={extendedStats.topTrack} loading={loading} metric={metric}/>
-              <TopMediaCard type="album" label={dict.topAlbum} item={extendedStats.topAlbum} loading={loading} metric={metric}/>
-              <TopMediaCard type="artist" label={dict.topArtist} item={extendedStats.topArtist} loading={loading} metric={metric}/>
+              <TopMediaCard type="track" label={dict.topTrack} item={extendedStats.topTrack} loading={loading} metric={metric} detailQuery={detailQuery}/>
+              <TopMediaCard type="album" label={dict.topAlbum} item={extendedStats.topAlbum} loading={loading} metric={metric} detailQuery={detailQuery}/>
+              <TopMediaCard type="artist" label={dict.topArtist} item={extendedStats.topArtist} loading={loading} metric={metric} detailQuery={detailQuery}/>
             </div>
 
             {range !== "today" && <EvolutionChart data={extendedStats.entityEvolution}/>}

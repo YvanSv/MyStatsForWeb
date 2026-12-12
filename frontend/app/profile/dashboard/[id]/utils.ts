@@ -31,6 +31,7 @@ export interface DiscoveryPoint {
 export type PeakLabels = string[];
 
 export interface DashboardStats {
+  isOwner?: boolean;
   totalTime: number;
   avgTimePerDay: number;
   totalStreams: number;
@@ -80,6 +81,7 @@ export const INITIAL_STATS: DashboardStats = {
 
 /** Élément le plus écouté : le backend renvoie le couple [par minutes, par streams]. */
 export interface TopItem {
+  id?: number;
   name: string;
   artist?: string;
   album?: string;
@@ -106,8 +108,7 @@ export const formatToInputDate = (dateISO: string | null) => {
  * de l'utilisateur et non sur les journées UTC. Les dates sont construites par composantes
  * (année, mois, jour) pour rester correctes lors des changements d'heure.
  */
-export const getDateRange = (range: string, offset: number = 0) => {
-  const now = new Date();
+export const getDateRange = (range: string, offset: number = 0, now = new Date()) => {
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
@@ -185,14 +186,15 @@ const formatMonthSpan = (from: Date, to: Date, locale: string) => {
 };
 
 /** Libellé de la période affichée (dans la langue du dictionnaire), ou null pour une période personnalisée (dates éditables). */
-export const getRangeLabel = (range: string, offset: number, t: Dictionary) => {
-  const { start, end } = getDateRange(range, offset);
+export const getRangeLabel = (range: string, offset: number, t: Dictionary, referenceDate?: Date) => {
+  const { start, end } = getDateRange(range, offset, referenceDate);
   if (!start || !end) return range === 'lifetime' ? t.dashboard.lifetime : null;
 
   const locale = t.common.locale;
   const from = new Date(start);
   const to = new Date(end);
   const year = from.getFullYear();
+  const isCurrent = offset === 0 && (!referenceDate || referenceDate.toDateString() === new Date().toDateString());
   const seasons = [t.common.seasonWinter, t.common.seasonSpring, t.common.seasonSummer, t.common.seasonAutumn];
 
   switch (range) {
@@ -204,9 +206,9 @@ export const getRangeLabel = (range: string, offset: number, t: Dictionary) => {
 
     case 'season': return `${seasons[seasonOfMonth(from.getMonth())]} ${year}`;
 
-    case '1m': return offset === 0 ? t.dashboard.last30Days : formatDaySpan(from, to, locale);
+    case '1m': return isCurrent ? t.dashboard.last30Days : formatDaySpan(from, to, locale);
 
-    case '6m': return offset === 0 ? t.dashboard.last6Months : formatMonthSpan(from, to, locale);
+    case '6m': return isCurrent ? t.dashboard.last6Months : formatMonthSpan(from, to, locale);
 
     case 'year': return `${year}`;
 

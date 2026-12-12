@@ -11,28 +11,18 @@ vi.mock("@/app/context/languageContext", async () => {
   const { languages } = await import("@/app/constants/locales/lang");
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
 });
-// Animations remplacées par de simples éléments : pas d'attente de transition de sortie
-vi.mock("framer-motion", () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  motion: {
-    div: ({ children, className }: { children: React.ReactNode; className?: string }) => (
-      <div className={className} data-testid="panel">{children}</div>
-    ),
-  },
-}));
-
 beforeEach(() => {
   onIntervalChange.mockReset();
 });
 
 const labels = [dict.today, dict.week, dict.month, dict.season, dict.sixMonths, dict.year, dict.lastMonth, dict.custom];
-const toggle = () => screen.getAllByRole("button")[0];
+const toggle = () => screen.getByRole("button", { name: dict.filtersBtn });
 
 describe("IntervalsSelector", () => {
   it("est déplié par défaut et affiche tous les intervalles", () => {
     render(<IntervalsSelector range="lifetime" onIntervalChange={onIntervalChange} />);
     for (const label of labels) expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
-    // bascule + 8 intervalles (dont lifetime en icône et la période personnalisée)
+    // Bascule et neuf intervalles, dont l'historique complet et la période personnalisée.
     expect(screen.getAllByRole("button")).toHaveLength(10);
   });
 
@@ -89,18 +79,14 @@ describe("IntervalsSelector", () => {
     expect(screen.getAllByRole("button").filter((b) => b.className.includes("bg-vert"))).toHaveLength(0);
   });
 
-  it("le bouton de bascule affiche '>' quand le panneau est ouvert", () => {
-    render(<IntervalsSelector range="lifetime" onIntervalChange={onIntervalChange} />);
-    expect(toggle()).toHaveTextContent(">");
-  });
-
   it("replier masque les intervalles et affiche le libellé Filtres", async () => {
     const user = userEvent.setup();
     render(<IntervalsSelector range="lifetime" onIntervalChange={onIntervalChange} />);
     await user.click(toggle());
     expect(screen.queryByRole("button", { name: dict.week })).toBeNull();
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(toggle()).toHaveTextContent(`< ${dict.filtersBtn}`);
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(toggle()).toHaveTextContent(dict.filtersBtn);
   });
 
   it("déplier à nouveau réaffiche les intervalles", async () => {
@@ -109,7 +95,7 @@ describe("IntervalsSelector", () => {
     await user.click(toggle());
     await user.click(toggle());
     expect(screen.getByRole("button", { name: dict.week })).toBeInTheDocument();
-    expect(toggle()).toHaveTextContent(">");
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
   });
 
   it("replier ne notifie aucun changement d'intervalle", async () => {

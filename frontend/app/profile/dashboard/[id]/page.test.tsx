@@ -7,6 +7,7 @@ import { renderToString } from "react-dom/server";
 import { languages } from "@/app/constants/locales/lang";
 import DashboardPage from "./page";
 import { getRangeLabel, INITIAL_STATS } from "./utils";
+import { mockPeriodNavigation } from "@/test/periodNavigation";
 
 const dict = languages.fr.dashboard;
 
@@ -16,7 +17,10 @@ const h = vi.hoisted(() => ({
   getProfile: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ useParams: () => h.params }));
+vi.mock("next/navigation", async () => {
+  const { useTestSearchParams } = await import("@/test/periodNavigation");
+  return { useParams: () => h.params, useSearchParams: useTestSearchParams };
+});
 vi.mock("@/app/context/languageContext", async () => {
   const { languages } = await import("@/app/constants/locales/lang");
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
@@ -105,8 +109,8 @@ const clickInterval = async (user: ReturnType<typeof userEvent.setup>, label: st
   await user.click(screen.getByRole("button", { name: label }));
 };
 
-const minusButtons = () => screen.getAllByRole("button", { name: "−" });
-const plusButtons = () => screen.getAllByRole("button", { name: "+" });
+const previousPeriod = () => screen.getByRole("button", { name: languages.fr.itemDetail.prevPeriod });
+const nextPeriod = () => screen.getByRole("button", { name: languages.fr.itemDetail.nextPeriod });
 const switchButtons = (icon: "play" | "clock") =>
   screen.getAllByRole("button", { hidden: true }).filter((b) => b.tagName === "BUTTON" && b.querySelector(`svg.lucide-${icon}`));
 const sectionOf = (title: string) =>
@@ -119,6 +123,7 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { failed: 
 }
 
 beforeEach(() => {
+  mockPeriodNavigation();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(local(2026, 10, 1, 12));
   h.params = { id: "yvan" };
@@ -267,8 +272,9 @@ describe("DashboardPage [id] : chargement et valeurs", () => {
 describe("DashboardPage [id] : premier rendu", () => {
   it("affiche l'état de chargement dès le premier rendu quand un identifiant est présent (pas de flash vide)", () => {
     const html = renderToString(<DashboardPage />);
-    expect(html).toContain("...");
-    expect(html).not.toContain(`0 ${dict.unitMin}`);
+    const body = new DOMParser().parseFromString(html, "text/html").body;
+    expect(within(body).getAllByText("...").length).toBeGreaterThan(0);
+    expect(within(body).queryByText(`0 ${dict.unitMin}`)).toBeNull();
   });
 
   it("n'affiche pas de chargement sans identifiant", () => {
@@ -407,60 +413,79 @@ describe("DashboardPage [id] : erreurs", () => {
 });
 
 describe("DashboardPage [id] : sélection de l'intervalle", () => {
-  it("lifetime est l'intervalle par défaut : libellé de tout l'historique, − désactivé", async () => {
+  it("sélectionne tout l'historique par défaut et masque la navigation", async () => {
     await renderLoaded();
-    expect(screen.getAllByText("Tout l'historique")).toHaveLength(2);
-    for (const b of minusButtons()) expect(b).toBeDisabled();
-    for (const b of plusButtons()) expect(b).toBeDisabled();
+    expect(screen.getByRole("button", { name: dict.lifetime })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: languages.fr.itemDetail.prevPeriod })).toBeNull();
+    expect(screen.queryByRole("button", { name: languages.fr.itemDetail.nextPeriod })).toBeNull();
   });
 
   it("choisir Mois affiche le mois courant et relance les stats avec les bornes ISO", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.month);
-    expect(screen.getAllByText("Octobre 2026")).toHaveLength(2);
+    expect(screen.getByText("Octobre 2026")).toBeInTheDocument();
     await waitFor(() => expect(h.getDashboard).toHaveBeenLastCalledWith("yvan", startOf(2026, 10, 1), endOf(2026, 10, 31)));
   });
 
-  it("« − » recule d'un mois et « + » est alors activé", async () => {
+  it("conserve le mois choisi dans l'URL et dans le lien vers la fiche artiste", async () => {
+    h.getDashboard.mockResolvedValue(makeStats({
+      isOwner: true, topArtist: [{ id: 8, name: "Bekar", image: null }],
+    }));
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.month);
-    expect(plusButtons()[0]).toBeDisabled();
-    await user.click(minusButtons()[0]);
-    expect(screen.getAllByText("Septembre 2026")).toHaveLength(2);
-    expect(plusButtons()[0]).toBeEnabled();
+    await user.click(previousPeriod());
+    const expected = new URLSearchParams(window.location.search);
+    expect(expected.get("range")).toBe("month");
+    expect(expected.get("start_date")).toBe(startOf(2026, 9, 1));
+    expect(expected.get("end_date")).toBe(endOf(2026, 9, 30));
+
+    const library = sectionOf(dict.tabLibrary);
+    await user.click(screen.getByRole("button", { name: dict.tabLibrary }));
+    const link = await within(library).findByRole("link", { name: "Bekar" });
+    expect(link).toHaveAttribute("href", `/my/artists/8?${expected}`);
+  });
+
+  it("la période précédente recule d'un mois et la période suivante devient disponible", async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await clickInterval(user, dict.month);
+    expect(nextPeriod()).toBeDisabled();
+    await user.click(previousPeriod());
+    expect(screen.getByText("Septembre 2026")).toBeInTheDocument();
+    expect(nextPeriod()).toBeEnabled();
     await waitFor(() => expect(h.getDashboard).toHaveBeenLastCalledWith("yvan", startOf(2026, 9, 1), endOf(2026, 9, 30)));
   });
 
-  it("« + » revient au mois suivant", async () => {
+  it("la période suivante revient au mois courant", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.month);
-    await user.click(minusButtons()[1]);
-    await user.click(plusButtons()[1]);
-    expect(screen.getAllByText("Octobre 2026")).toHaveLength(2);
-    expect(plusButtons()[0]).toBeDisabled();
+    await user.click(previousPeriod());
+    await user.click(nextPeriod());
+    expect(screen.getByText("Octobre 2026")).toBeInTheDocument();
+    expect(nextPeriod()).toBeDisabled();
   });
 
   it("changer d'intervalle remet le décalage à zéro", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.month);
-    await user.click(minusButtons()[0]);
-    await user.click(minusButtons()[0]);
-    expect(screen.getAllByText("Août 2026")).toHaveLength(2);
+    await user.click(previousPeriod());
+    await user.click(previousPeriod());
+    expect(screen.getByText("Août 2026")).toBeInTheDocument();
     await clickInterval(user, dict.year);
-    expect(screen.getAllByText("2026")).toHaveLength(2);
+    expect(screen.getByText("2026")).toBeInTheDocument();
   });
 
   it("le libellé d'une saison et d'une année s'affichent", async () => {
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.season);
-    expect(screen.getAllByText("Automne 2026")).toHaveLength(2);
-    await user.click(minusButtons()[0]);
-    expect(screen.getAllByText("Été 2026")).toHaveLength(2);
+    expect(screen.getByText("Automne 2026")).toBeInTheDocument();
+    await user.click(previousPeriod());
+    expect(screen.getByText("Été 2026")).toBeInTheDocument();
   });
 
   it("revenir à lifetime redemande tout l'historique", async () => {
@@ -468,6 +493,7 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
     const { container } = await renderLoaded();
     await clickInterval(user, dict.year);
     await user.click(container.querySelector("svg.lucide-infinity")!.closest("button")!);
+    expect(screen.queryByRole("button", { name: languages.fr.itemDetail.prevPeriod })).toBeNull();
     await waitFor(() => expect(h.getDashboard).toHaveBeenLastCalledWith("yvan", null, null));
   });
 
@@ -480,7 +506,7 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
     const { container } = await renderLoaded();
     await clickInterval(user, (dict as any)[key]);
     expect(container.querySelectorAll('input[type="date"]')).toHaveLength(0);
-    expect(screen.getAllByText(getRangeLabel(rangeId, 0, languages.fr)!)).toHaveLength(2);
+    expect(screen.getByText(getRangeLabel(rangeId, 0, languages.fr)!)).toBeInTheDocument();
   });
 
   it("pour la semaine, le libellé va du lundi au dimanche", async () => {
@@ -488,7 +514,7 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
     const user = userEvent.setup();
     await renderLoaded();
     await clickInterval(user, dict.week);
-    expect(screen.getAllByText("12 oct. – 18 oct. 2026")).toHaveLength(2);
+    expect(screen.getByText("12 oct. – 18 oct. 2026")).toBeInTheDocument();
     await waitFor(() => expect(h.getDashboard).toHaveBeenLastCalledWith("yvan", startOf(2026, 10, 12), endOf(2026, 10, 18)));
   });
 
@@ -501,7 +527,7 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
       const utils = await renderLoaded();
       await clickInterval(user, dict.week);
       await clickInterval(user, dict.custom);
-      await waitFor(() => expect(dateInputs(utils.container)).toHaveLength(4));
+      await waitFor(() => expect(dateInputs(utils.container)).toHaveLength(2));
       return { user, ...utils };
     };
 
@@ -519,9 +545,10 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
       expect(inputs[1]).toHaveAccessibleName(dict.dateEnd);
     });
 
-    it("les boutons − et + sont désactivés", async () => {
+    it("la navigation entre périodes est désactivée", async () => {
       await openCustom();
-      for (const b of [...minusButtons(), ...plusButtons()]) expect(b).toBeDisabled();
+      expect(previousPeriod()).toBeDisabled();
+      expect(nextPeriod()).toBeDisabled();
     });
 
     it("modifier la date de début applique la période choisie", async () => {
@@ -563,7 +590,7 @@ describe("DashboardPage [id] : sélection de l'intervalle", () => {
       const { user, container } = await openCustom();
       await clickInterval(user, dict.month);
       expect(dateInputs(container)).toHaveLength(0);
-      expect(minusButtons()[0]).toBeEnabled();
+      expect(previousPeriod()).toBeEnabled();
     });
   });
 });
@@ -883,7 +910,7 @@ describe("DashboardPage [id] : séries comblées (évolution et cumul)", () => {
     }));
     await renderLoaded();
     await clickInterval(user, dict.month);
-    await user.click(minusButtons()[0]);
+    await user.click(previousPeriod());
     await waitFor(() => {
       const data = chartProps("chart-streams").data;
       expect(data).toHaveLength(30);

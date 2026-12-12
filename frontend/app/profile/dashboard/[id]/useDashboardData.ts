@@ -2,22 +2,18 @@ import { useEffect, useState } from "react";
 import { useProfile } from "@/app/hooks/useProfile";
 import { UserProfile } from "@/app/data/DataInfos";
 import { ApiError } from "@/app/services/api";
-import { DashboardStats, formatToInputDate, getDateRange, INITIAL_STATS } from "./utils";
+import { resolveRange, type PeriodSelection } from "@/app/services/period";
+import { DashboardStats, formatToInputDate, INITIAL_STATS } from "./utils";
 
-interface DashboardQuery {
+interface DashboardQuery extends PeriodSelection {
   id: string | undefined;
-  range: string;
-  offset: number;
-  /** Bornes saisies à la main (AAAA-MM-JJ), utilisées quand range vaut « custom ». */
-  customStart: string;
-  customEnd: string;
 }
 
 /**
  * Charge le profil et les stats du dashboard (annulation des réponses périmées, erreurs séparées, relance).
  * Expose aussi les bornes de la période réellement interrogée (au format des inputs date).
  */
-export function useDashboardData({ id, range, offset, customStart, customEnd }: DashboardQuery) {
+export function useDashboardData({ id, range, offset, customStart, customEnd, anchor, exactStart, exactEnd }: DashboardQuery) {
   const { getDashboard, getProfile } = useProfile();
   const [loadingProfile, setLoadingProfile] = useState(!!id);
   const [loadingStats, setLoadingStats] = useState(!!id);
@@ -63,18 +59,12 @@ export function useDashboardData({ id, range, offset, customStart, customEnd }: 
       setLoadingStats(true);
       setStatsError(null);
 
-      let start: string | null, end: string | null;
-      if (range === 'custom' && customStart && customEnd) {
-        const from = new Date(`${customStart}T00:00:00`);
-        const to = new Date(`${customEnd}T23:59:59.999`);
-        start = isNaN(from.getTime()) ? null : from.toISOString();
-        end = isNaN(to.getTime()) ? null : to.toISOString();
-      } else ({ start, end } = getDateRange(range, offset));
+      const { start, end } = resolveRange(range, offset, customStart, customEnd, anchor);
       setStartDate(formatToInputDate(start));
       setEndDate(formatToInputDate(end));
 
       try {
-        const stats = await getDashboard(`${id}`, start, end);
+        const stats = await getDashboard(`${id}`, exactStart ?? start, exactEnd ?? end);
         if (cancelled) return;
         setExtendedStats(stats);
       } catch (err) {
@@ -92,7 +82,7 @@ export function useDashboardData({ id, range, offset, customStart, customEnd }: 
       if (timer) clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, range, offset, customStart, customEnd, statsAttempt]);
+  }, [id, range, offset, customStart, customEnd, anchor, exactStart, exactEnd, statsAttempt]);
 
   return {
     profile, profileError, statsError, extendedStats, startDate, endDate, retry,
