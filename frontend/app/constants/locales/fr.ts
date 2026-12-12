@@ -1,4 +1,7 @@
+import { frExplore } from "./explore";
+
 export const fr = {
+  explore: frExplore,
   home: {
     titre: "Votre activité du jour",
     hero1: "Votre musique",
@@ -284,6 +287,12 @@ export const fr = {
     errorAppleHour: (value: string) => `Heure invalide dans le fichier : « ${value} ».`,
     errorSession: "Session expirée, reconnectez-vous pour importer vos données.",
     successImport: (count: number) => `${count} écoutes importées !`,
+    receipt: "Bilan de l’import",
+    saved: "Écoutes enregistrées",
+    duplicates: "Doublons ignorés",
+    skipped: "Entrées écartées",
+    skippedHint: "Entrées invalides ou écoutes de moins de 30 secondes.",
+    appleSkippedHint: "Entrées invalides ou écoutes de 30 secondes ou moins.",
     appleProgress: (file: string, current: number, total: number, added: number) => `Traitement du fichier "${file}" (${current}/${total}) (${added} écoutes importées)`,
     appleSent: (added: number) => `Notre serveur a reçu vos données .csv, il est en train de les traiter. ${added} écoutes envoyées.`,
     loadingBtn: "Importation en cours...",

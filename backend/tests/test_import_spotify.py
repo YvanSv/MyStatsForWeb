@@ -60,11 +60,13 @@ def test_import_http(client, make_user, db, monkeypatch):
     data = [OK, {**OK, "ms_played": None}, "n'importe quoi", {**OK, "spotify_track_uri": "spotify:track:def"}, OK]
     u, r = go(json.dumps(data).encode())
     assert r.status_code == 200, r.text
-    assert r.json()["added"] == 2 and "3" in r.json()["info"]
+    assert r.json()["added"] == 2
+    assert r.json()["duplicates"] == 1 and r.json()["skipped"] == 2
     assert get_progress(u.id) == 100
     assert len(db.exec(select(TrackHistory)).all()) == 2
     # ré-import : rien de plus
-    assert go(json.dumps(data).encode())[1].json()["added"] == 0
+    repeat = go(json.dumps(data).encode())[1].json()
+    assert repeat["added"] == 0 and repeat["duplicates"] == 3 and repeat["skipped"] == 2
     # JSON invalide / vide -> 400, progression terminée
     for raw in (b"{oups", b""):
         r = go(raw)[1]

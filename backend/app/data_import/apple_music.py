@@ -1,5 +1,5 @@
 from typing import List
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlmodel import Session
 from app.response_message import UploadSuccessResponse, BaseModel
@@ -11,6 +11,9 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import List
 from datetime import datetime
+from starlette.concurrency import run_in_threadpool
+from uuid import UUID
+from .batches import record_batch, start_batch
 
 class AppleImportSchema(BaseModel):
     apple_track_id: str
@@ -29,10 +32,25 @@ router = APIRouter()
 @router.post("", response_model=UploadSuccessResponse)
 async def upload_apple_json(
     files: List[AppleImportSchema],
+    batch_key: UUID | None = None,
+    skipped_rows: int = Query(0, ge=0),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_session)
 ):
-    if not files: return {"status": "success", "added": 0}
+    if not files and not skipped_rows: return {"status": "success", "added": 0}
+
+    result = await run_in_threadpool(_save_apple, files, batch_key, skipped_rows, user_id, db)
+    if files:
+        await apple_music_worker.repair_metadata()
+    return result
+
+
+def _save_apple(files, batch_key, skipped_rows, user_id, db):
+    batch = start_batch(db, user_id, MusicProvider.APPLE_MUSIC, batch_key)
+    if not files:
+        record_batch(batch, added=0, duplicates=0, skipped=skipped_rows)
+        db.commit()
+        return {"status": "success", "added": 0, "duplicates": 0, "skipped": skipped_rows}
 
     history_raw = db.exec(
         select(TrackHistory.played_at, TrackHistory.track_id)
@@ -53,18 +71,26 @@ async def upload_apple_json(
     }
 
     added_count = 0
+    duplicate_count = 0
+    skipped_count = skipped_rows
     history_to_insert = []
 
     for item in files:
-        if item.ms_played < 30000: continue
+        if item.ms_played < 30000:
+            skipped_count += 1
+            continue
 
         try: dt_obj = datetime.fromisoformat(item.played_at.replace('Z', '+00:00')).replace(tzinfo=None)
-        except (ValueError, TypeError): continue
+        except (ValueError, TypeError):
+            skipped_count += 1
+            continue
 
         track_info = apple_track_info.get(str(item.apple_track_id))
         
         # Vérification doublon
-        if track_info and (dt_obj, track_info["id"]) in existing_history: continue
+        if track_info and (dt_obj, track_info["id"]) in existing_history:
+            duplicate_count += 1
+            continue
 
         if not track_info:
             new_track = Track(title=build_track_title(item.artist_name, item.song_name))
@@ -84,6 +110,7 @@ async def upload_apple_json(
         # TrackHistory
         history_to_insert.append(TrackHistory(
             user_id=user_id,
+            import_batch_id=batch.id,
             track_id=track_info["id"],
             played_at=dt_obj,
             ms_played=item.ms_played,
@@ -97,7 +124,8 @@ async def upload_apple_json(
 
     if history_to_insert:
         db.add_all(history_to_insert)
-        db.commit()
+
+    record_batch(batch, added=added_count, duplicates=duplicate_count, skipped=skipped_count)
+    db.commit()
     
-    await apple_music_worker.repair_metadata()
-    return {"status": "success", "added": added_count}
+    return {"status": "success", "added": added_count, "duplicates": duplicate_count, "skipped": skipped_count}

@@ -167,3 +167,5 @@ class SpotifyStatusResponse(BaseModel):
 class UploadSuccessResponse(BaseResponse):
     added: Optional[int] = 0
     info: Optional[str] = None
+    duplicates: int = 0
+    skipped: int = 0

@@ -267,6 +267,8 @@ class MergeWorker:
                 new_history = TrackHistory(
                     track_id=track.id,
                     user_id=history.user_id, # Important si multi-utilisateurs
+                    import_batch_id=history.import_batch_id,
+                    provider=history.provider,
                     played_at=current_time,
                     ms_played=track_len,
                     artist_id=history.artist_id,
@@ -284,6 +286,8 @@ class MergeWorker:
                 extra_history = TrackHistory(
                     track_id=track.id,
                     user_id=history.user_id,
+                    import_batch_id=history.import_batch_id,
+                    provider=history.provider,
                     played_at=current_time,
                     ms_played=remaining_duration,
                     artist_id=history.artist_id,
@@ -343,6 +347,7 @@ class MergeWorker:
                     new_history = TrackHistory(
                         track_id=track.id,
                         user_id=history.user_id,
+                        import_batch_id=history.import_batch_id,
                         played_at=new_played_at,
                         ms_played=t_dur, 
                         artist_id=track.artist_id,

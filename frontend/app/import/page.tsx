@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { BASE_UI } from "../styles/general";
 import { useApiUploadData } from "../hooks/useApiUploadData";
+import type { UploadResult } from "../hooks/apiTypes";
 import { ApiError } from "../services/api";
 import { errorMessage } from "../services/errors";
 import ProtectedRoute from "../components/auth/ProtectedRoute";
@@ -15,6 +16,9 @@ import { useLanguage } from "../context/languageContext";
 import Papa from 'papaparse';
 import { AppleCSVRow, CleanAppleData } from "../data/DataInfos";
 import { AppleRowError, appleRowToPlays, toBatches } from "./apple";
+import ImportBatchHistory from "./ImportBatchHistory";
+
+type ImportReceipt = { added: number; duplicates: number; skipped: number; source: "spotify" | "apple" };
 
 export default function ImportPage() {
   return (
@@ -68,10 +72,15 @@ export function ImportContent() {
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [receipt, setReceipt] = useState<ImportReceipt | null>(null);
+  const [batchRevision, setBatchRevision] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingMsg, setProcessingMsg] = useState<string | null>("");
-  const { uploadSpotifyJson, uploadAppleJson, loading } = useApiUploadData();
+  const { uploadSpotifyJson, uploadAppleJson, getImportBatches, undoImportBatch, loading } = useApiUploadData();
+  const busy = submitting || processing || loading;
+  const number = new Intl.NumberFormat(t.common.locale);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -88,11 +97,13 @@ export function ImportContent() {
       setFiles(selectedFiles);
       setError("");
       setSuccess("");
+      setReceipt(null);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     if (files.length === 0) return setError(dict.errorNoFile);
     // Sans utilisateur connecté, pas de suivi de progression possible (le serveur refuserait la connexion)
     if (!user?.id) return setError(dict.errorSession);
@@ -102,26 +113,38 @@ export function ImportContent() {
 
     setError("");
     setSuccess("");
+    setReceipt(null);
     setProgress(0);
+    setSubmitting(true);
 
     const ws = new WebSocket(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/${user.id}`);
 
     const startUpload = () => {
-      return new Promise((resolve, reject) => {
+      return new Promise<UploadResult>((resolve, reject) => {
         let opened = false;
         ws.onopen = async () => {
           opened = true;
           try {
             if (isApple) {
+              const batchKey = crypto.randomUUID();
               setProcessing(true);
               let nb = 0;
               let totalAdded = 0;
+              let duplicates = 0;
+              let skipped = 0;
+              let skippedRows = 0;
+              let hasCounters = false;
               for (const file of files) {
                 nb++;
-                await parseAppleCSVInChunks(
+                skippedRows += await parseAppleCSVInChunks(
                   file, 
                   async (chunk) => {
-                    const response = await uploadAppleJson(chunk); 
+                    const response = await uploadAppleJson(chunk, batchKey);
+                    if (typeof response?.duplicates === "number" || typeof response?.skipped === "number") {
+                      duplicates += response.duplicates ?? 0;
+                      skipped += response.skipped ?? 0;
+                      hasCounters = true;
+                    }
         
                     // On incrémente le compteur avec la valeur retournée par le backend
                     if (response && typeof response.added === 'number') {
@@ -136,11 +159,11 @@ export function ImportContent() {
                   }
                 );
               }
+              if (skippedRows && hasCounters) await uploadAppleJson([], batchKey, skippedRows);
+              skipped += skippedRows;
               setProcessing(false);
               setProcessingMsg(null);
-              // Le backend Apple ne pousse pas de progression : on ferme le WebSocket nous-mêmes
-              ws.close();
-              resolve({ message: dict.appleSent(totalAdded), added: totalAdded });
+              resolve({ message: dict.appleSent(totalAdded), added: totalAdded, ...(hasCounters || skipped ? { duplicates, skipped } : {}) });
             } else resolve(await uploadSpotifyJson(files));
           } catch (err) {
             setProcessing(false);
@@ -157,29 +180,38 @@ export function ImportContent() {
           if (data.percentage === 100) ws.close();
         };
         
-        ws.onerror = () => reject(new Error(dict.errorWs));
+        ws.onerror = () => { if (!opened) reject(new Error(dict.errorWs)) };
         // Connexion refusée ou coupée avant l'ouverture : sans cela la promesse ne se terminerait jamais
         ws.onclose = () => { if (!opened) reject(new Error(dict.errorWs)) };
       });
     };
 
     try {
-      const res = await startUpload() as { message?: string; added?: number; count?: number };
-      setSuccess(res.message || dict.successImport(res.added ?? res.count ?? 0));
+      const res = await startUpload();
+      const added = res.added ?? res.count ?? 0;
+      if (typeof res.duplicates === "number" || typeof res.skipped === "number") {
+        setReceipt({ added, duplicates: res.duplicates ?? 0, skipped: res.skipped ?? 0, source: isApple ? "apple" : "spotify" });
+      } else {
+        setSuccess(res.message || dict.successImport(added));
+      }
       setFiles([]);
     } catch (err) {
       if (err instanceof ApiError) setError(errorMessage(err, t));
       else if (err instanceof AppleRowError) setError(err.kind === "date" ? dict.errorAppleDate(err.value) : dict.errorAppleHour(err.value));
       else setError((err as Error)?.message === dict.errorWs ? dict.errorWs : dict.errorGeneric);
+    } finally {
       if (ws.readyState === WebSocket.OPEN) ws.close();
+      setSubmitting(false);
+      setBatchRevision((value) => value + 1);
     }
   };
 
   const parseAppleCSVInChunks = (file: File, onChunk: (data: CleanAppleData[]) => Promise<void>,
     onProgress: (processed: number, total: number) => void
-  ): Promise<void> => {
+  ): Promise<number> => {
     return new Promise((resolve, reject) => {
       const totalSize = file.size; // On utilise la taille du fichier pour la progression globale
+      let skippedRows = 0;
 
       Papa.parse<AppleCSVRow>(file, {
         header: true,
@@ -192,7 +224,11 @@ export function ImportContent() {
           try {
 
           // 1. Filtrage et Mapping (une ligne = autant d'écoutes que de lectures, voir apple.ts)
-          const cleanData = results.data.flatMap(appleRowToPlays);
+          const cleanData = results.data.flatMap((row) => {
+            const plays = appleRowToPlays(row);
+            if (!plays.length) skippedRows++;
+            return plays;
+          });
 
           // 2. Envoi au backend, par lots pour borner la taille de chaque requête
           for (const batch of toBatches(cleanData)) await onChunk(batch);
@@ -211,7 +247,7 @@ export function ImportContent() {
         complete: () => {
           // On force à 100% à la fin pour être sûr
           onProgress(totalSize, totalSize);
-          resolve();
+          resolve(skippedRows);
         },
         error: (err) => reject(err)
       });
@@ -225,7 +261,7 @@ export function ImportContent() {
     content:
     <form className="space-y-6" onSubmit={handleSubmit}>
       <div className="relative group">
-        <input type="file" multiple accept=".json, .csv" aria-label={dict.fileInputLabel} onChange={handleFileChange} className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"/>
+        <input type="file" multiple accept=".json, .csv" disabled={busy} aria-label={dict.fileInputLabel} onChange={handleFileChange} className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"/>
         <div className={`${IMPORT_STYLES.DROPZONE(files.length > 0)} text3`}>
           <FileIcon size={40}/>
           <p className={`text3 text-xs text-center`}>
@@ -244,8 +280,19 @@ export function ImportContent() {
 
       {error && <div className={IMPORT_STYLES.ALERT_ERROR}>{error}</div>}
       {success && <div className={IMPORT_STYLES.ALERT_SUCCESS}>{success}</div>}
+      {receipt && (
+        <section aria-labelledby="import-receipt-title" className="space-y-3 rounded-2xl border border-vert/25 bg-vert/[0.06] p-4 sm:p-5">
+          <h2 id="import-receipt-title" className="text-base font-semibold text-white">{dict.receipt}</h2>
+          <dl className="grid grid-cols-3 gap-2 text-sm">
+            <div className="flex flex-col-reverse"><dt className="text-xs text-gray-300">{dict.saved}</dt><dd className="text-xl font-semibold tabular-nums text-vert">{number.format(receipt.added)}</dd></div>
+            <div className="flex flex-col-reverse"><dt className="text-xs text-gray-300">{dict.duplicates}</dt><dd className="text-xl font-semibold tabular-nums text-white">{number.format(receipt.duplicates)}</dd></div>
+            <div className="flex flex-col-reverse"><dt className="text-xs text-gray-300">{dict.skipped}</dt><dd className="text-xl font-semibold tabular-nums text-white">{number.format(receipt.skipped)}</dd></div>
+          </dl>
+          {receipt.skipped > 0 && <p className="text-xs text-gray-400">{receipt.source === "apple" ? dict.appleSkippedHint : dict.skippedHint}</p>}
+        </section>
+      )}
       {processingMsg && <div className={IMPORT_STYLES.FOOTER_TEXT}>{processingMsg}</div>}
-      {(processing || loading) && (
+      {busy && (
         <div className={IMPORT_STYLES.PROGRESS_CONTAINER}>
           {progress}%
           <div className={IMPORT_STYLES.PROGRESS_BAR}>
@@ -254,9 +301,9 @@ export function ImportContent() {
         </div>
       )}
 
-      {(processing || loading || files.length === 0) ? (
+      {(busy || files.length === 0) ? (
         <button type="submit" disabled={true} className="text3 w-full py-4 rounded-full font-bold bg-white/5 border border-white/5 cursor-not-allowed">
-          {loading ? dict.loadingBtn : dict.submitBtn}
+          {busy ? dict.loadingBtn : dict.submitBtn}
         </button>
       ) : (
         <PrimaryButton type="submit" additional="w-full py-4">
@@ -264,6 +311,8 @@ export function ImportContent() {
         </PrimaryButton>
       )}
       <p className={IMPORT_STYLES.FOOTER_TEXT}>{dict.footerHint}</p>
+      {user?.id && <ImportBatchHistory key={`${user.id}-${batchRevision}`} load={getImportBatches} undo={undoImportBatch}
+        onUndo={() => {}} />}
     </form>
   }
 

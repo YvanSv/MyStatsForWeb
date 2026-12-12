@@ -2,7 +2,12 @@ import { useCallback } from "react";
 import { useApi } from "./useApi";
 import { API_ENDPOINTS } from "../constants/routes";
 import type { UploadResult } from "./apiTypes";
+import { apiRequest } from "../services/api";
+import type { ImportBatches } from "../services/explore";
 import { CleanAppleData } from "../data/DataInfos";
+
+const getImportBatches = (before?: number) => apiRequest<ImportBatches>(`${API_ENDPOINTS.IMPORT_BATCHES}${before ? `?before=${before}` : ""}`, { cache: "no-store" });
+const undoImportBatch = (id: number) => apiRequest<{ removed: number }>(`${API_ENDPOINTS.IMPORT_BATCHES}/${id}`, { method: "DELETE" });
 
 export const useApiUploadData = () => {
   const { request, loading } = useApi();
@@ -15,12 +20,15 @@ export const useApiUploadData = () => {
     });
   }, [request]);
 
-  const uploadAppleJson = useCallback(async (files: CleanAppleData[]) => {
-    return await request<UploadResult>(API_ENDPOINTS.APPLE_IMPORT, {
+  const uploadAppleJson = useCallback(async (files: CleanAppleData[], batchKey?: string, skippedRows?: number) => {
+    const params = new URLSearchParams();
+    if (batchKey) params.set("batch_key", batchKey);
+    if (skippedRows) params.set("skipped_rows", String(skippedRows));
+    return await request<UploadResult>(`${API_ENDPOINTS.APPLE_IMPORT}${params.size ? `?${params}` : ""}`, {
       method: "POST",
       body: files,
     });
   }, [request]);
 
-  return { uploadSpotifyJson, uploadAppleJson, loading };
+  return { uploadSpotifyJson, uploadAppleJson, getImportBatches, undoImportBatch, loading };
 };

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, delete
 from app.database import get_session
-from app.models import User, TrackHistory
+from app.models import ImportBatch, User, TrackHistory
 from app.auth.utils.auth_utils import get_current_user_id
 
 router = APIRouter()
@@ -24,6 +24,7 @@ async def clear_user_data(
         # s'assurer qu'un index existe sur user_id est primordial.
         statement = delete(TrackHistory).where(TrackHistory.user_id == user_id)
         db.exec(statement)
+        db.exec(delete(ImportBatch).where(ImportBatch.user_id == user_id))
 
         # Réinitialiser les champs du profil
         user.perms = {

@@ -35,18 +35,22 @@ async def websocket_progress(websocket: WebSocket, user_id: int):
         return
 
     await websocket.accept()
-    last_sent = -1
+    # Le navigateur ouvre le WebSocket avant le nouvel envoi. Un ancien 100 %
+    # ne doit ni être affiché ni fermer prématurément la connexion suivante.
+    last_sent = get_progress(user_id)
     try:
         while True:
             current_progress = get_progress(user_id)
             if current_progress != last_sent:
                 await websocket.send_json({"percentage": current_progress})
                 last_sent = current_progress
-            
-            if current_progress >= 100:
-                # On attend un peu avant de fermer pour que le front voit le 100%
-                await asyncio.sleep(2)
-                break   
-            
-            await asyncio.sleep(0.5)
+                if current_progress >= 100:
+                    break
+
+            try:
+                message = await asyncio.wait_for(websocket.receive(), timeout=0.5)
+                if message["type"] == "websocket.disconnect":
+                    break
+            except asyncio.TimeoutError:
+                pass
     except WebSocketDisconnect: pass

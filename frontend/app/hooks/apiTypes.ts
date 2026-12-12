@@ -39,6 +39,8 @@ export interface UploadResult {
   message?: string;
   added?: number;
   count?: number;
+  duplicates?: number;
+  skipped?: number;
 }
 
 /** Profil modifiable renvoyé par la route d'édition. */

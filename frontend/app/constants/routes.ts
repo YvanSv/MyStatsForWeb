@@ -21,6 +21,7 @@ export const API_ENDPOINTS = {
 
   SPOTIFY_IMPORT: `${API_IMPORT}/spotify`,
   APPLE_IMPORT:`${API_IMPORT}/apple`,
+  IMPORT_BATCHES: `${API_IMPORT}/batches`,
  
   HOME_DATA: `${API_BASE_URL}/data/overview`,
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
 import { API_ENDPOINTS } from "../constants/routes";
@@ -16,6 +16,8 @@ const dict = languages.fr.importData;
 const h = vi.hoisted(() => ({
   uploadSpotifyJson: vi.fn(),
   uploadAppleJson: vi.fn(),
+  getImportBatches: vi.fn(),
+  undoImportBatch: vi.fn(),
   loading: false,
   user: { id: 7 } as { id: number } | null,
 }));
@@ -24,6 +26,8 @@ vi.mock("../hooks/useApiUploadData", () => ({
   useApiUploadData: () => ({
     uploadSpotifyJson: h.uploadSpotifyJson,
     uploadAppleJson: h.uploadAppleJson,
+    getImportBatches: h.getImportBatches,
+    undoImportBatch: h.undoImportBatch,
     loading: h.loading,
   }),
 }));
@@ -81,6 +85,8 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   h.uploadSpotifyJson.mockReset();
   h.uploadAppleJson.mockReset();
+  h.getImportBatches.mockReset().mockResolvedValue({ batches: [], next_cursor: null });
+  h.undoImportBatch.mockReset();
   h.loading = false;
   h.user = { id: 7 };
 });
@@ -417,6 +423,8 @@ describe("ImportContent (import Apple CSV)", () => {
     await waitFor(() => expect(h.uploadAppleJson).toHaveBeenCalled());
     const plays = h.uploadAppleJson.mock.calls[0][0];
     expect(plays.map((p: { apple_track_id: string }) => p.apple_track_id)).toEqual(["ok"]);
+    const receipt = within(await screen.findByRole("region", { name: dict.receipt }));
+    expect(receipt.getByText(dict.skipped).nextElementSibling).toHaveTextContent("2");
   });
 
   it("gère une description sans artiste et un titre contenant ' - '", async () => {

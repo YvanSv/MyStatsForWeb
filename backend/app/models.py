@@ -100,6 +100,19 @@ class Track(SQLModel, table=True):
 
 # --- HISTORIQUE D'ÉCOUTES ---
 
+class ImportBatch(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_importbatch_user_key"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", ondelete="CASCADE", index=True)
+    key: str
+    provider: MusicProvider
+    created_at: datetime
+    undone_at: Optional[datetime] = None
+    added: int = 0
+    duplicates: int = 0
+    skipped: int = 0
+
+
 class TrackHistory(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     played_at: datetime = Field(index=True)
@@ -107,6 +120,7 @@ class TrackHistory(SQLModel, table=True):
     provider: MusicProvider = Field(index=True) # Pour savoir si ça vient d'Apple ou Spotify
     # --- LES CLÉS ÉTRANGÈRES (Pointent vers les IDs internes int) ---
     user_id: int = Field(foreign_key="user.id", ondelete="CASCADE")
+    import_batch_id: Optional[int] = Field(default=None, foreign_key="importbatch.id", ondelete="SET NULL", index=True)
     track_id: int = Field(foreign_key="track.id", index=True)
     artist_id: Optional[int] = Field(default=None, foreign_key="artist.id", index=True)
     album_id: Optional[int] = Field(default=None, foreign_key="album.id", index=True)

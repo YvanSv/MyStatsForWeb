@@ -1,4 +1,7 @@
+import { enExplore } from "./explore";
+
 export const en = {
+  explore: enExplore,
   home: {
     titre: "Daily activity",
     hero1: "Your music",
@@ -299,6 +302,12 @@ export const en = {
     note1: "1. Streams are injected almost instantly into the MyStats database.",
     note2: "2. Automatic enrichment retrieves images and durations (approx. 2 min / file).",
     note3: "You can leave this page once the import has started.",
+    receipt: "Import summary",
+    saved: "Plays saved",
+    duplicates: "Duplicates skipped",
+    skipped: "Entries discarded",
+    skippedHint: "Invalid entries or plays under 30 seconds.",
+    appleSkippedHint: "Invalid entries or plays of 30 seconds or less.",
   },
   a11y: {
     banner: "Banner",
