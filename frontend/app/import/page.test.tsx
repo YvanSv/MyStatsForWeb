@@ -16,6 +16,7 @@ const dict = languages.fr.importData;
 const h = vi.hoisted(() => ({
   uploadSpotifyJson: vi.fn(),
   uploadAppleJson: vi.fn(),
+  getSpotifyEnrichment: vi.fn(),
   getImportBatches: vi.fn(),
   undoImportBatch: vi.fn(),
   loading: false,
@@ -26,6 +27,7 @@ vi.mock("../hooks/useApiUploadData", () => ({
   useApiUploadData: () => ({
     uploadSpotifyJson: h.uploadSpotifyJson,
     uploadAppleJson: h.uploadAppleJson,
+    getSpotifyEnrichment: h.getSpotifyEnrichment,
     getImportBatches: h.getImportBatches,
     undoImportBatch: h.undoImportBatch,
     loading: h.loading,
@@ -73,6 +75,8 @@ const csvFile = (rows: string[], name = "apple.csv") => new File([[HEADER, ...ro
 
 const getInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
 const submitBtn = () => screen.getByRole("button", { name: new RegExp(`${dict.submitBtn}|${dict.loadingBtn}`) });
+const emptyCounts = { available: 0, pending: 0, unavailable: 0 };
+const emptyEnrichment = { state: "complete", error: null, retry_after_seconds: 0, tracks: emptyCounts, artist_images: emptyCounts };
 
 const selectFiles = async (files: File[]) => {
   const user = userEvent.setup({ applyAccept: false });
@@ -85,6 +89,7 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   h.uploadSpotifyJson.mockReset();
   h.uploadAppleJson.mockReset();
+  h.getSpotifyEnrichment.mockReset().mockResolvedValue(emptyEnrichment);
   h.getImportBatches.mockReset().mockResolvedValue({ batches: [], next_cursor: null });
   h.undoImportBatch.mockReset();
   h.loading = false;
@@ -260,6 +265,46 @@ describe("ImportContent (import Spotify)", () => {
     await submit();
     await openWs();
     await waitFor(() => expect(screen.getByText("Import terminé")).toBeInTheDocument());
+  });
+
+  it("sépare le bilan de l'import du blocage de l'enrichissement Spotify", async () => {
+    h.uploadSpotifyJson.mockResolvedValue({ added: 12, duplicates: 3, skipped: 2 });
+    h.getSpotifyEnrichment.mockResolvedValueOnce(emptyEnrichment).mockResolvedValue({
+      ...emptyEnrichment, state: "blocked", error: "configuration", tracks: { available: 2, pending: 2, unavailable: 0 },
+    });
+    render(<ImportContent />);
+    await submit();
+    await openWs();
+
+    const receipt = within(await screen.findByRole("region", { name: dict.receipt }));
+    expect(receipt.getByText(dict.saved).nextElementSibling).toHaveTextContent("12");
+    expect(receipt.getByText(dict.duplicates).nextElementSibling).toHaveTextContent("3");
+    expect(receipt.getByText(dict.skipped).nextElementSibling).toHaveTextContent("2");
+    expect(await screen.findByText(dict.enrichment.configuration)).toBeVisible();
+    expect(screen.getByText(dict.enrichment.savedHint)).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: dict.enrichment.tracks })).toHaveAttribute("value", "2");
+  });
+
+  it("reprend le suivi d'un ancien import et actualise l'enrichissement jusqu'à la fin", async () => {
+    vi.useFakeTimers();
+    try {
+      h.getSpotifyEnrichment.mockResolvedValueOnce({
+        ...emptyEnrichment, state: "running", tracks: { available: 2, pending: 3, unavailable: 0 },
+      }).mockResolvedValue({
+        ...emptyEnrichment, tracks: { available: 4, pending: 0, unavailable: 1 },
+      });
+      await act(async () => { render(<ImportContent />); });
+      expect(screen.getByText(dict.enrichment.running)).toBeVisible();
+      expect(screen.getByRole("progressbar", { name: dict.enrichment.tracks })).toHaveAttribute("value", "2");
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(screen.getByText(dict.enrichment.ready)).toBeVisible();
+      expect(screen.getByText(dict.enrichment.missingHint)).toBeVisible();
+      expect(screen.getByRole("progressbar", { name: dict.enrichment.tracks })).toHaveAttribute("value", "5");
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(h.getSpotifyEnrichment).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("utilise `added` puis 0 quand le serveur ne donne pas de total", async () => {

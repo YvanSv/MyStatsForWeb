@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from typing import Literal
 from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from sqlmodel import Session, select, update
 from app.database import get_session
@@ -10,9 +11,11 @@ from .utils.api_call import run_spotify_task
 from app.data_import.workers.MergeWorker import merge_worker
 
 logger = logging.getLogger(__name__)
+EnrichmentError = Literal["configuration", "spotify", "worker"]
 
 class SpotifyWorker:
     _instance = None
+    enrichment_error: EnrichmentError | None = None
 
     def __new__(cls):
         if cls._instance is None:
@@ -24,6 +27,7 @@ class SpotifyWorker:
     async def repair_metadata(self):
         if self.is_running:
             return
+        self.enrichment_error = None
         self.is_running = True
         asyncio.create_task(self._process_queue())
 
@@ -32,16 +36,23 @@ class SpotifyWorker:
             await self._enrich_metadata()
             await merge_worker.merge_repair()
         except SpotifyConfigurationError as exc:
+            self.enrichment_error = "configuration"
             logger.error("Enrichissement Spotify suspendu. %s", exc)
         except SpotifyOauthError as exc:
             if exc.error == "invalid_client":
+                self.enrichment_error = "configuration"
                 logger.error(
                     "Enrichissement Spotify suspendu (invalid_client). "
                     "Vérifiez SPOTIFY_CLIENT_ID et SPOTIFY_CLIENT_SECRET sur le backend."
                 )
             else:
+                self.enrichment_error = "spotify"
                 logger.exception("Échec de l'authentification du worker Spotify.")
+        except SpotifyException:
+            self.enrichment_error = "spotify"
+            logger.exception("Échec de l'API Spotify pendant l'enrichissement.")
         except Exception:
+            self.enrichment_error = "worker"
             logger.exception("Échec de l'enrichissement Spotify.")
         finally:
             self.is_running = False
@@ -61,7 +72,6 @@ class SpotifyWorker:
                 try:
                     # --- TRAITEMENT DES TRACKS ---
                     tracks_ended = False
-                    processed = 0
                     while not tracks_ended:
                         # 50 Track dont le duration_ms == NULL ET qui ont un provider SPOTIFY
                         tracks_to_repair = db.exec(
@@ -80,15 +90,13 @@ class SpotifyWorker:
                                     track.duration_ms = (t or {}).get('duration_ms') or 0
                                     db.add(track)
                                     db.flush()
-                                processed += 1
-                            if processed % 500 == 0: db.commit()
+                            db.commit()
                         else:
                             db.commit()
                             tracks_ended = True
                     
                     # --- TRAITEMENT DES ARTISTES ---
                     artists_ended = False
-                    processed = 0
                     while not artists_ended:
                         # 50 Artist dont le image_url == NULL ET qui ont un provider SPOTIFY
                         artists_to_repair = db.exec(
@@ -109,8 +117,7 @@ class SpotifyWorker:
                                     artist.image_url = "none"
                                     db.add(artist)
                                     db.flush()
-                                processed += 1
-                            if processed % 500 == 0 or len(artists_to_repair) < 50: db.commit()
+                            db.commit()
                         else:
                             db.commit()
                             artists_ended = True

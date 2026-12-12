@@ -1,11 +1,15 @@
 import { useCallback } from "react";
 import { useApi } from "./useApi";
 import { API_ENDPOINTS } from "../constants/routes";
-import type { UploadResult } from "./apiTypes";
+import type { SpotifyEnrichment, UploadResult } from "./apiTypes";
 import { apiRequest } from "../services/api";
 import type { ImportBatches } from "../services/explore";
 import { CleanAppleData } from "../data/DataInfos";
 
+// Le suivi en arrière-plan ne doit pas faire passer le bouton d'import en chargement.
+const getSpotifyEnrichment = (signal: AbortSignal) => apiRequest<SpotifyEnrichment>(API_ENDPOINTS.SPOTIFY_ENRICHMENT, {
+  signal, cache: "no-store",
+});
 const getImportBatches = (before?: number) => apiRequest<ImportBatches>(`${API_ENDPOINTS.IMPORT_BATCHES}${before ? `?before=${before}` : ""}`, { cache: "no-store" });
 const undoImportBatch = (id: number) => apiRequest<{ removed: number }>(`${API_ENDPOINTS.IMPORT_BATCHES}/${id}`, { method: "DELETE" });
 
@@ -30,5 +34,5 @@ export const useApiUploadData = () => {
     });
   }, [request]);
 
-  return { uploadSpotifyJson, uploadAppleJson, getImportBatches, undoImportBatch, loading };
+  return { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, loading };
 };

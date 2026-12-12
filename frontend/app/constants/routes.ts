@@ -20,6 +20,7 @@ export const API_ENDPOINTS = {
   SPOTIFY_LOGIN: `${API_AUTH}/spotify-login`,
 
   SPOTIFY_IMPORT: `${API_IMPORT}/spotify`,
+  SPOTIFY_ENRICHMENT: `${API_IMPORT}/spotify/enrichment`,
   APPLE_IMPORT:`${API_IMPORT}/apple`,
   IMPORT_BATCHES: `${API_IMPORT}/batches`,
  

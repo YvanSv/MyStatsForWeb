@@ -173,6 +173,7 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     DELETE_ACCOUNT: "/auth/delete",
     SPOTIFY_LOGIN: "/auth/spotify-login",
     SPOTIFY_IMPORT: "/import/spotify",
+    SPOTIFY_ENRICHMENT: "/import/spotify/enrichment",
     IMPORT_BATCHES: "/import/batches",
     APPLE_IMPORT: "/import/apple",
     HOME_DATA: "/data/overview",

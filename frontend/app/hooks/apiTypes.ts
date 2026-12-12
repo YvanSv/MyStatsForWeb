@@ -43,6 +43,20 @@ export interface UploadResult {
   skipped?: number;
 }
 
+export interface MetadataCounts {
+  available: number;
+  pending: number;
+  unavailable: number;
+}
+
+export interface SpotifyEnrichment {
+  state: "complete" | "running" | "rate_limited" | "blocked" | "pending";
+  error: "configuration" | "spotify" | "worker" | null;
+  retry_after_seconds: number;
+  tracks: MetadataCounts;
+  artist_images: MetadataCounts;
+}
+
 /** Profil modifiable renvoyé par la route d'édition. */
 export interface EditableProfileData {
   display_name?: string | null;

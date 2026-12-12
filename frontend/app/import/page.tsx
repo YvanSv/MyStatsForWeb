@@ -16,6 +16,7 @@ import { useLanguage } from "../context/languageContext";
 import Papa from 'papaparse';
 import { AppleCSVRow, CleanAppleData } from "../data/DataInfos";
 import { AppleRowError, appleRowToPlays, toBatches } from "./apple";
+import SpotifyEnrichmentPanel from "./SpotifyEnrichmentPanel";
 import ImportBatchHistory from "./ImportBatchHistory";
 
 type ImportReceipt = { added: number; duplicates: number; skipped: number; source: "spotify" | "apple" };
@@ -73,12 +74,13 @@ export function ImportContent() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [receipt, setReceipt] = useState<ImportReceipt | null>(null);
+  const [spotifyRevision, setSpotifyRevision] = useState(0);
   const [batchRevision, setBatchRevision] = useState(0);
   const [progress, setProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingMsg, setProcessingMsg] = useState<string | null>("");
-  const { uploadSpotifyJson, uploadAppleJson, getImportBatches, undoImportBatch, loading } = useApiUploadData();
+  const { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, loading } = useApiUploadData();
   const busy = submitting || processing || loading;
   const number = new Intl.NumberFormat(t.common.locale);
 
@@ -194,6 +196,7 @@ export function ImportContent() {
       } else {
         setSuccess(res.message || dict.successImport(added));
       }
+      if (!isApple) setSpotifyRevision((value) => value + 1);
       setFiles([]);
     } catch (err) {
       if (err instanceof ApiError) setError(errorMessage(err, t));
@@ -291,6 +294,7 @@ export function ImportContent() {
           {receipt.skipped > 0 && <p className="text-xs text-gray-400">{receipt.source === "apple" ? dict.appleSkippedHint : dict.skippedHint}</p>}
         </section>
       )}
+      {user?.id && <SpotifyEnrichmentPanel key={user.id} fetchStatus={getSpotifyEnrichment} revision={spotifyRevision} showWhenEmpty={receipt?.source === "spotify"} />}
       {processingMsg && <div className={IMPORT_STYLES.FOOTER_TEXT}>{processingMsg}</div>}
       {busy && (
         <div className={IMPORT_STYLES.PROGRESS_CONTAINER}>
@@ -312,7 +316,7 @@ export function ImportContent() {
       )}
       <p className={IMPORT_STYLES.FOOTER_TEXT}>{dict.footerHint}</p>
       {user?.id && <ImportBatchHistory key={`${user.id}-${batchRevision}`} load={getImportBatches} undo={undoImportBatch}
-        onUndo={() => {}} />}
+        onUndo={() => setSpotifyRevision((value) => value + 1)} />}
     </form>
   }
 

@@ -109,6 +109,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "importData.appleProgress",
       "importData.appleSent",
       "importData.dropzoneActive",
+      "importData.enrichment.rateLimited",
       "importData.errorAppleDate",
       "importData.errorAppleHour",
       "importData.successImport",

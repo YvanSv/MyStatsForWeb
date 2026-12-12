@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.models import MusicProvider, Track, TrackHistory, TrackMapping
 from .workers.spotify.SpotifyWorker import spotify_worker
+from .spotify_enrichment import get_enrichment_status, SpotifyEnrichmentResponse
 from .batches import record_batch, start_batch
 from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
@@ -62,6 +63,11 @@ async def upload_spotify_json(files: List[UploadFile] = File(...),user_id: int =
     finally:
         # La progression se termine toujours (succès ou échec) pour ne pas bloquer le WebSocket
         set_progress(user_id, 100)
+
+
+@router.get("/enrichment", response_model=SpotifyEnrichmentResponse)
+def get_spotify_enrichment(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_session)):
+    return get_enrichment_status(db, user_id)
 
 
 async def _import_spotify(files, user_id, db):
