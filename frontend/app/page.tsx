@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
+import WeeklyOverview from "./components/WeeklyOverview";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
+import type { WeeklyStats } from "./hooks/apiTypes";
 import { Play, Share2, Sparkles } from "lucide-react";
 import { useLanguage } from "./context/languageContext";
 import { FRONT_ROUTES } from "./constants/routes";
@@ -27,8 +29,9 @@ export default function HomePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const formatter = useMemo(() => new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0}), [t.common.locale]);
-  const { refreshUserData, getTodayStats } = useApiMyDatas();
+  const { refreshUserData, getTodayStats, getWeeklyStats } = useApiMyDatas();
   const [userStats, setUserStats] = useState<{ nb_streams: string | number, nb_minutes: string | number }>({nb_streams: '...', nb_minutes: "..."});
+  const [weeklyResult, setWeeklyResult] = useState<{ userId: number | undefined; stats: WeeklyStats | null } | null>(null);
   const [stats, setStats] = useState(INITIALS_STATS);
   // Deux états de chargement indépendants : les stats globales ne repassent pas à « ... »
   // pendant le chargement des stats du jour
@@ -38,6 +41,7 @@ export default function HomePage() {
   // Primitifs : l'effet ne se relance pas à chaque rafraîchissement du même utilisateur
   const isLoggedIn = !!user?.is_logged_in;
   const userId = user?.id;
+  const hasSpotifyAccount = user?.providers?.SPOTIFY?.has === true;
   // Les messages d'erreur utilisent la langue courante sans relancer les chargements quand elle change
   const tRef = useRef(t);
   useEffect(() => { tRef.current = t }, [t]);
@@ -64,10 +68,12 @@ export default function HomePage() {
     if (!isLoggedIn) return;
     let cancelled = false;
     setLoadingToday(true);
+    const sync = hasSpotifyAccount ? refreshUserData() : Promise.resolve();
 
-    const loadData = async () => {
+    const loadToday = async () => {
       try {
-        await refreshUserData();
+        await sync;
+        if (cancelled) return;
         const today = await getTodayStats();
         if (!cancelled) setUserStats({ nb_streams: today?.nb_streams ?? 0, nb_minutes: today?.nb_minutes ?? 0 });
       } catch (e) {
@@ -77,9 +83,24 @@ export default function HomePage() {
         if (!cancelled) setLoadingToday(false);
       }
     };
-    loadData();
+    const loadWeekly = async () => {
+      // L'aperçu reste disponible sur l'historique déjà enregistré si Spotify échoue.
+      await sync.catch(() => undefined);
+      if (cancelled) return;
+      try {
+        const stats = await getWeeklyStats();
+        if (!cancelled) setWeeklyResult({ userId, stats });
+      } catch (e) {
+        if (!cancelled) {
+          console.error("Erreur lors du chargement de l’aperçu de la semaine", e);
+          setWeeklyResult({ userId, stats: null });
+        }
+      }
+    };
+    loadToday();
+    loadWeekly();
     return () => { cancelled = true; };
-  }, [isLoggedIn, userId, refreshUserData, getTodayStats]);
+  }, [isLoggedIn, userId, hasSpotifyAccount, refreshUserData, getTodayStats, getWeeklyStats]);
 
   return (
     <main className={ACCUEIL_STYLES.MAIN}>
@@ -125,6 +146,8 @@ export default function HomePage() {
               </div>
             </section>
           </section>
+
+          <WeeklyOverview stats={weeklyResult?.userId === user.id ? weeklyResult?.stats : undefined} />
 
           {/* SECTION INTERMÉDIAIRE : PARTAGE DE RÉSUMÉ */}
           <section className="mt-8 flex justify-center px-4 animate-in fade-in zoom-in duration-1000 delay-300">

@@ -29,6 +29,15 @@ export interface TodayStats {
   nb_minutes: number;
 }
 
+export interface WeeklyStats {
+  start_date: string;
+  end_date: string;
+  minutes: number;
+  previous_minutes: number;
+  rising_artist: (ItemRef & { extra_streams: number }) | null;
+  discoveries: ItemRef[];
+}
+
 export interface SpotifyStatus {
   is_rate_limited: boolean;
   retry_after_seconds?: number;

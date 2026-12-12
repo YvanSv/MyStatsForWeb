@@ -88,7 +88,8 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
   it.each([[0], [1], [2], [42], [1000]])("fonctions de dictionnaire : le résultat contient %i", (n) => {
     expect(functions.length).toBeGreaterThan(0);
     for (const f of functions) {
-      const out = f.value(n);
+      // Les fonctions à deux paramètres reçoivent aussi le nombre déjà formaté (ex. extraStreams).
+      const out = (f.value as (n: number, formatted?: string) => string)(n, String(n));
       expect(typeof out).toBe("string");
       expect(out.trim().length).toBeGreaterThan(0);
       expect(out).toContain(String(n));
@@ -106,6 +107,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "admin.mergeDetail.via",
       "admin.mergeList.pending",
       "admin.mergeList.priority",
+      "home.weekly.extraStreams",
       "importData.appleProgress",
       "importData.appleSent",
       "importData.dropzoneActive",

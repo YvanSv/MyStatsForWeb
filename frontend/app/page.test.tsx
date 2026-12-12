@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   getHomeData: vi.fn(),
   refreshUserData: vi.fn(),
   getTodayStats: vi.fn(),
+  getWeeklyStats: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
@@ -24,7 +25,7 @@ vi.mock("./context/languageContext", async () => {
 vi.mock("./context/authContext", () => ({ useAuth: () => ({ user: h.user }) }));
 vi.mock("./hooks/useApiAllDatas", () => ({ useApiAllDatas: () => ({ getHomeData: h.getHomeData }) }));
 vi.mock("./hooks/useApiMyDatas", () => ({
-  useApiMyDatas: () => ({ refreshUserData: h.refreshUserData, getTodayStats: h.getTodayStats }),
+  useApiMyDatas: () => ({ refreshUserData: h.refreshUserData, getTodayStats: h.getTodayStats, getWeeklyStats: h.getWeeklyStats }),
 }));
 
 const deferred = <T,>() => {
@@ -35,7 +36,16 @@ const deferred = <T,>() => {
 };
 
 const GLOBAL = { users: 1234, streams: 9876543, tracks: 4200, albums: 310, artists: 55 };
-const loggedIn = () => ({ is_logged_in: true, id: 1 });
+const WEEKLY = {
+  start_date: "2026-12-06", end_date: "2026-12-12", minutes: 90, previous_minutes: 60,
+  rising_artist: { id: 8, name: "Bekar", extra_streams: 4 },
+  discoveries: [{ id: 15, name: "Nouveau groupe" }],
+};
+const loggedIn = (id = 1, spotifyLinked = true) => ({
+  is_logged_in: true,
+  id,
+  providers: { SPOTIFY: { has: spotifyLinked, email: null } },
+});
 
 /** Valeur affichée dans la carte de stat portant ce libellé. */
 const statValue = (label: string) => {
@@ -54,10 +64,12 @@ beforeEach(() => {
   h.getHomeData.mockReset();
   h.refreshUserData.mockReset();
   h.getTodayStats.mockReset();
+  h.getWeeklyStats.mockReset();
   h.user = null;
   h.getHomeData.mockResolvedValue(GLOBAL);
   h.refreshUserData.mockResolvedValue(undefined);
   h.getTodayStats.mockResolvedValue({ nb_streams: 12, nb_minutes: 3456 });
+  h.getWeeklyStats.mockResolvedValue(WEEKLY);
 });
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -90,6 +102,7 @@ describe("HomePage - visiteur déconnecté", () => {
     await renderHome();
     expect(h.refreshUserData).not.toHaveBeenCalled();
     expect(h.getTodayStats).not.toHaveBeenCalled();
+    expect(h.getWeeklyStats).not.toHaveBeenCalled();
   });
 
   it("traite user null et user sans is_logged_in comme déconnecté", async () => {
@@ -208,6 +221,25 @@ describe("HomePage - visiteur connecté", () => {
     expect(order).toEqual(["refresh", "today"]);
   });
 
+  it("affiche les stats du jour sans synchroniser un compte Spotify non lié", async () => {
+    h.user = loggedIn(1, false);
+    await renderHome();
+    expect(h.refreshUserData).not.toHaveBeenCalled();
+    expect(h.getTodayStats).toHaveBeenCalledTimes(1);
+    expect(h.getWeeklyStats).toHaveBeenCalledTimes(1);
+    expect(statValue("Streams")).toBe("12");
+    expect(statValue("Minutes")).toBe((3456).toLocaleString());
+  });
+
+  it("synchronise Spotify quand le même utilisateur vient de lier son compte", async () => {
+    h.user = loggedIn(1, false);
+    const { rerender } = await renderHome();
+    h.user = loggedIn();
+    await act(async () => { rerender(<HomePage />); });
+    expect(h.refreshUserData).toHaveBeenCalledTimes(1);
+    expect(h.getTodayStats).toHaveBeenCalledTimes(2);
+  });
+
   it("n'appelle pas getTodayStats tant que refreshUserData n'a pas terminé", async () => {
     const d = deferred<void>();
     h.refreshUserData.mockReturnValue(d.promise);
@@ -240,6 +272,25 @@ describe("HomePage - visiteur connecté", () => {
     expect(h.getTodayStats).not.toHaveBeenCalled();
     expect(statValue("Streams")).toBe("...");
     expect(statValue("Minutes")).toBe("...");
+    expect(screen.getByRole("link", { name: WEEKLY.rising_artist.name })).toBeVisible();
+  });
+
+  it("affiche la comparaison, l'artiste en hausse et les découvertes avec leurs liens", async () => {
+    await renderHome();
+    const overview = within(screen.getByRole("region", { name: dict.weekly.title }));
+    expect(overview.getByText("90")).toHaveTextContent("90 min");
+    expect(overview.getByText("+30 min")).toBeVisible();
+    expect(overview.getByText(`60 min · ${dict.weekly.previousWeek}`)).toBeVisible();
+    expect(overview.getByRole("link", { name: dict.weekly.viewTracks })).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
+    expect(overview.getByRole("link", { name: "Bekar" })).toHaveAttribute("href", "/my/artists/8");
+    expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
+  });
+
+  it("affiche les états vides si aucun artiste ne se démarque", async () => {
+    h.getWeeklyStats.mockResolvedValue({ ...WEEKLY, minutes: 0, previous_minutes: 0, rising_artist: null, discoveries: [] });
+    await renderHome();
+    expect(screen.getByText(dict.weekly.noRisingArtist)).toBeVisible();
+    expect(screen.getByText(dict.weekly.noDiscoveries)).toBeVisible();
   });
 
   it("garde '...' si getTodayStats échoue, sans planter", async () => {
@@ -278,7 +329,7 @@ describe("HomePage - visiteur connecté", () => {
 
   it("recharge les stats du jour quand un autre utilisateur se connecte", async () => {
     const { rerender } = await renderHome();
-    h.user = { is_logged_in: true, id: 2 };
+    h.user = loggedIn(2);
     await act(async () => { rerender(<HomePage />); });
     expect(h.refreshUserData).toHaveBeenCalledTimes(2);
     expect(h.getTodayStats).toHaveBeenCalledTimes(2);
@@ -347,7 +398,7 @@ describe("HomePage - visiteur connecté", () => {
     const { rerender } = await renderHome();
     const d = deferred<void>();
     h.refreshUserData.mockReturnValue(d.promise);
-    h.user = { is_logged_in: true, id: 2 };
+    h.user = loggedIn(2);
     await act(async () => { rerender(<HomePage />); });
     expect(statValue("Streams")).toBe("...");
     expect(statValue(dict.stats1)).not.toBe("...");
@@ -438,12 +489,12 @@ describe("HomePage - accessibilité", () => {
     expect(screen.getByRole("button", { name: new RegExp(dict.learnMore) })).toHaveFocus();
   });
 
-  it("pour un connecté, le bouton de partage est le premier élément focalisable", async () => {
+  it("pour un connecté, le classement de la semaine est le premier élément focalisable", async () => {
     h.user = loggedIn();
     const user = userEvent.setup();
     await renderHome();
     await user.tab();
-    expect(screen.getByRole("button", { name: new RegExp(dict.btnShare) })).toHaveFocus();
+    expect(screen.getByRole("link", { name: dict.weekly.viewTracks })).toHaveFocus();
   });
 
   it("chaque carte de stat associe valeur et libellé dans le même conteneur", async () => {

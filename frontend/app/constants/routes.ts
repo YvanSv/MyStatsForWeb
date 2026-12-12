@@ -50,6 +50,7 @@ export const API_ENDPOINTS = {
   CLEAR_ACCOUNT: `${API_MY_DATA}/clear`,
   REFRESH_USER_DATA: `${API_MY_DATA}/refresh`,
   TODAY_STATS: `${API_MY_DATA}/today`,
+  WEEKLY_STATS: `${API_MY_DATA}/weekly`,
   CURRENTLY_PLAYING: `${API_MY_DATA}/currently-playing`,
   PAUSE: `${API_MY_DATA}/currently-playing/pause`,
   RESUME: `${API_MY_DATA}/currently-playing/resume`,

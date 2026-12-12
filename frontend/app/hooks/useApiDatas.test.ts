@@ -43,6 +43,7 @@ describe.each([
       getAlbumsMetadata: API_ENDPOINTS.ALBUMS_METADATA,
       refreshUserData: API_ENDPOINTS.REFRESH_USER_DATA,
       getTodayStats: API_ENDPOINTS.TODAY_STATS,
+      getWeeklyStats: API_ENDPOINTS.WEEKLY_STATS,
     },
   },
 ])("$name", ({ use, lists, metas }) => {

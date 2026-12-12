@@ -199,6 +199,7 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     CLEAR_ACCOUNT: "/data/my/clear",
     REFRESH_USER_DATA: "/data/my/refresh",
     TODAY_STATS: "/data/my/today",
+    WEEKLY_STATS: "/data/my/weekly",
     CURRENTLY_PLAYING: "/data/my/currently-playing",
     PAUSE: "/data/my/currently-playing/pause",
     RESUME: "/data/my/currently-playing/resume",
