@@ -38,13 +38,12 @@ async def get_dashboard_data(
     clock, weekly, monthly, day_map, annual_dict = process_temporal_data(session, filters)
 
     # 3. Calcul des Peaks (Pics d'activité)
-    def get_peak_label(dataset, labels, key="value"):
-        if not dataset or not any(d[key] > 0 for d in dataset):
-            return ["N/A", "N/A"]
-        # On trouve l'index de la valeur max pour les minutes (value) et les streams
-        idx_min = max(range(len(dataset)), key=lambda i: dataset[i]["value"])
-        idx_str = max(range(len(dataset)), key=lambda i: dataset[i]["streams"])
-        return [labels[idx_min], labels[idx_str]]
+    def get_peak_label(dataset, labels):
+        def peak(key):
+            index = max(range(len(dataset)), key=lambda i: dataset[i][key], default=None)
+            return labels[index] if index is not None and dataset[index][key] > 0 else "N/A"
+
+        return [peak("value"), peak("streams")]
 
     days_names = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
     months_names = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
@@ -188,19 +187,13 @@ def process_temporal_data(session, filters):
         # Mois : Jan=0, Déc=11
         m_idx = dt_obj.month - 1
         
-        mins = round(r.ms / 60000)
-        
-        # Remplissage Horloge
-        clock[h_int]["value"] += mins
-        clock[h_int]["streams"] += r.streams
-        
-        # Remplissage Hebdomadaire
-        weekly[d_idx]["value"] += mins
-        weekly[d_idx]["streams"] += r.streams
-        
-        # Remplissage Mensuel
-        monthly[m_idx]["value"] += mins
-        monthly[m_idx]["streams"] += r.streams
+        year = dt_obj.year
+        if year not in annual_dict:
+            annual_dict[year] = {"year": str(year), "value": 0, "streams": 0}
+
+        for bucket in (clock[h_int], weekly[d_idx], monthly[m_idx], annual_dict[year]):
+            bucket["value"] += r.ms
+            bucket["streams"] += r.streams
 
         # Cumul par jour (pour heatmap ou graphiques d'évolution)
         day_str = dt_obj.isoformat()
@@ -208,11 +201,10 @@ def process_temporal_data(session, filters):
         current_day_map[day_str]["ms"] += r.ms
         current_day_map[day_str]["streams"] += r.streams
 
-        # Annuel
-        year = dt_obj.year
-        if year not in annual_dict: annual_dict[year] = {"year": str(year), "value": 0, "streams": 0}
-        annual_dict[year]["value"] += mins
-        annual_dict[year]["streams"] += r.streams
+    # Arrondir une seule fois par barre, apr?s avoir cumul? les millisecondes.
+    for series in (clock, weekly, monthly, annual_dict.values()):
+        for bucket in series:
+            bucket["value"] = round(bucket["value"] / 60000)
 
     return clock, weekly, monthly, current_day_map, annual_dict
 
