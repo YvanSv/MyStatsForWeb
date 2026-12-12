@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, Timer } from "lucide-react";
 import Link from "next/link";
 import { useLanguage } from "@/app/context/languageContext";
 import type { DetailChild, ItemDetail, ItemType } from "@/app/hooks/apiTypes";
@@ -98,13 +98,68 @@ const formatDuration = (ms: number) => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
 
+const PLAY_DATE_OPTIONS: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+
+function RecentPlays({ plays }: { plays: ItemDetail["recent_plays"] }) {
+  const { t } = useLanguage();
+  const dict = t.itemDetail;
+  const locale = t.common.locale;
+  const timeFormatter = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+  const playsByDay = new Map<string, ItemDetail["recent_plays"]>();
+
+  for (const play of plays) {
+    const day = formatDate(play.played_at, locale, PLAY_DATE_OPTIONS);
+    const group = playsByDay.get(day);
+    if (group) group.push(play);
+    else playsByDay.set(day, [play]);
+  }
+
+  return (
+    <section aria-labelledby="item-recent-title" className="space-y-3">
+      <h2 id="item-recent-title" className="text-lg font-bold">{dict.recentPlays}</h2>
+      {playsByDay.size === 0 ? (
+        <p role="status" className="rounded-2xl border border-white/10 bg-white/5 px-4 py-6 text-center text-sm text-gray-400">
+          {dict.noRecentPlays}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {Array.from(playsByDay, ([day, dayPlays]) => (
+            <details key={day} open className="group overflow-hidden rounded-2xl border border-white/10 bg-white/[0.025]">
+              <summary className="flex cursor-pointer list-none items-center gap-2.5 bg-white/5 px-4 py-2.5 text-sm font-semibold hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vert sm:px-5 [&::-webkit-details-marker]:hidden">
+                <CalendarDays size={16} className="shrink-0 text-vert" aria-hidden="true" />
+                <span className="flex-1 first-letter:uppercase">{day}</span>
+                <ChevronDown size={16} className="shrink-0 text-gray-400 group-open:rotate-180 motion-safe:transition-transform" aria-hidden="true" />
+              </summary>
+              <ul role="list" aria-label={day} className="divide-y divide-white/5 border-t border-white/10 px-4 sm:px-5">
+                {dayPlays.map((play, index) => {
+                  const date = new Date(play.played_at);
+                  const time = Number.isNaN(date.getTime()) ? "—" : timeFormatter.format(date);
+                  return (
+                    <li key={`${play.played_at}-${index}`} className="flex items-center justify-between gap-4 py-2.5 text-sm tabular-nums">
+                      <time dateTime={play.played_at} className="font-medium text-gray-200">{time}</time>{" "}
+                      <span className="inline-flex min-w-16 shrink-0 items-center justify-end gap-1.5 rounded-full bg-vert/10 px-2.5 py-1 text-xs font-semibold text-vert">
+                        <Timer size={14} aria-hidden="true" />
+                        <span className="sr-only">{dict.duration}{" "}</span>
+                        {formatDuration(play.ms_played)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Listes de l'élément : enfants (titres / albums selon le type) puis dernières écoutes. */
 export default function ItemLists({ detail }: { detail: ItemDetail }) {
   const { t } = useLanguage();
   const dict = t.itemDetail;
   const { type } = detail.entity;
   const { tracks, albums } = detail.children;
-  const dateOptions: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" };
 
   return (
     <div className="flex flex-col gap-6">
@@ -115,21 +170,7 @@ export default function ItemLists({ detail }: { detail: ItemDetail }) {
         </div>
       )}
 
-      <section aria-labelledby="item-recent-title" className="flex flex-col gap-2">
-        <h2 id="item-recent-title" className="text-lg font-bold">{dict.recentPlays}</h2>
-        {detail.recent_plays.length === 0 ? (
-          <p role="status" className="text-sm text-gray-500">{dict.noRecentPlays}</p>
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {detail.recent_plays.map((play, i) => (
-              <li key={`${play.played_at}-${i}`} className="flex items-center justify-between gap-4 px-3 py-1.5 rounded-xl bg-white/[0.02] border border-white/5 text-sm">
-                <time dateTime={play.played_at}>{formatDate(play.played_at, t.common.locale, dateOptions)}</time>
-                <span className="text3 font-mono" aria-label={`${dict.duration} ${formatDuration(play.ms_played)}`}>{formatDuration(play.ms_played)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <RecentPlays plays={detail.recent_plays} />
     </div>
   );
 }

@@ -114,14 +114,23 @@ describe.each(["track", "album", "artist"] as ItemType[])("ItemDetailPage (%s)",
     expect(JSON.parse(screen.getByTestId("chart-clock").dataset.props!).metric).toBe("streams");
   });
 
-  it("liste les dernières écoutes (date et durée)", () => {
-    setData(makeDetail(type));
+  it("regroupe les dernières écoutes par jour et sépare l'heure de la durée", () => {
+    setData(makeDetail(type, { recent_plays: [
+      { played_at: "2026-09-20T18:30:00", ms_played: 185000 },
+      { played_at: "2026-09-20T09:10:00", ms_played: 60000 },
+      { played_at: "2026-09-19T08:00:00", ms_played: 35000 },
+    ] }));
     render(<ItemDetailPage type={type} />);
     const recent = screen.getByRole("region", { name: dict.recentPlays });
-    const items = within(recent).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("3:05");
-    expect(items[1]).toHaveTextContent("1:00");
+    const days = within(recent).getAllByRole("list");
+    expect(days).toHaveLength(2);
+    expect(days[0]).toHaveAccessibleName("dimanche 20 septembre 2026");
+    const plays = within(days[0]).getAllByRole("listitem");
+    expect(plays).toHaveLength(2);
+    expect(within(plays[0]).getByText("18:30")).toHaveAttribute("datetime", "2026-09-20T18:30:00");
+    expect(within(plays[0]).getByText("3:05")).toBeInTheDocument();
+    expect(within(plays[1]).getByText("1:00")).toBeInTheDocument();
+    expect(within(days[1]).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("affiche un état vide pour les dernières écoutes", () => {
@@ -330,6 +339,26 @@ describe("ItemDetailPage – période", () => {
 });
 
 describe("ItemDetailPage – états", () => {
+  it("replie et déplie une journée sans fermer les autres", async () => {
+    setData(makeDetail("track", { recent_plays: [
+      { played_at: "2026-09-20T18:30:00", ms_played: 185000 },
+      { played_at: "2026-09-19T08:00:00", ms_played: 35000 },
+    ] }));
+    render(<ItemDetailPage type="track" />);
+
+    const day = screen.getByText("dimanche 20 septembre 2026");
+    const firstPlay = screen.getByText("18:30");
+    const otherPlay = screen.getByText("08:00");
+    expect(firstPlay).toBeVisible();
+
+    await userEvent.click(day);
+    expect(firstPlay).not.toBeVisible();
+    expect(otherPlay).toBeVisible();
+
+    await userEvent.click(day);
+    expect(firstPlay).toBeVisible();
+  });
+
   it("chargement initial : squelette annoncé, sans titre", () => {
     setData(null, { loading: true });
     render(<ItemDetailPage type="track" />);
