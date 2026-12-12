@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from uuid import uuid4
 
 from sqlmodel import select
@@ -51,3 +52,30 @@ def test_apple_regroupe_les_morceaux_du_meme_envoi(client, make_user, monkeypatc
     assert len(batches) == 1 and batches[0]["added"] == batches[0]["skipped"] == 2
     assert client.delete(f"/import/batches/{batches[0]['id']}").json() == {"removed": 2}
     assert client.post(path, json=[{**play, "played_at": "2026-06-10T10:00:00Z"}]).status_code == 409
+
+
+def test_imports_normalisent_le_meme_instant_avant_deduplication(client, db, make_user, monkeypatch):
+    async def no_worker():
+        pass
+
+    monkeypatch.setattr(spotify_worker, "repair_metadata", no_worker)
+    monkeypatch.setattr(apple_music_worker, "repair_metadata", no_worker)
+    owner = make_user(session_id="timezone-imports")
+    client.cookies.set("session_id", "timezone-imports")
+    timestamps = ["2026-06-15T00:30:00+02:00", "2026-06-14T22:30:00Z", "2026-06-14T22:30:00"]
+
+    for index, timestamp in enumerate(timestamps):
+        spotify = [{"spotify_track_uri": "spotify:track:abc", "ts": timestamp, "ms_played": 60000}]
+        apple = [{"apple_track_id": "apple-id", "song_name": "Titre", "artist_name": "Artiste",
+                  "ms_played": 60000, "played_at": timestamp}]
+        responses = [
+            client.post("/import/spotify", files=[("files", ("export.json", json.dumps(spotify), "application/json"))]),
+            client.post("/import/apple", json=apple),
+        ]
+        for response in responses:
+            assert response.status_code == 200, response.text
+            assert response.json()["added"] == int(index == 0)
+            assert response.json()["duplicates"] == int(index != 0)
+
+    rows = db.exec(select(TrackHistory).where(TrackHistory.user_id == owner.id)).all()
+    assert [row.played_at for row in rows] == [datetime(2026, 6, 14, 22, 30)] * 2

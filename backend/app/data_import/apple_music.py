@@ -1,19 +1,16 @@
 from typing import List
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlmodel import Session
-from app.response_message import UploadSuccessResponse, BaseModel
+from pydantic import BaseModel
+from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
-from app.models import MusicProvider, Track, TrackHistory, TrackMapping, ArtistMapping, AlbumMapping
+from app.models import MusicProvider, Track, TrackHistory, TrackMapping
 from .workers.AppleMusicWorker import apple_music_worker
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
-from typing import List
-from datetime import datetime
 from starlette.concurrency import run_in_threadpool
 from uuid import UUID
 from .batches import record_batch, start_batch
+from .history import existing_plays, mapped_tracks, parse_played_at
 
 class AppleImportSchema(BaseModel):
     apple_track_id: str
@@ -52,79 +49,59 @@ def _save_apple(files, batch_key, skipped_rows, user_id, db):
         db.commit()
         return {"status": "success", "added": 0, "duplicates": 0, "skipped": skipped_rows}
 
-    history_raw = db.exec(
-        select(TrackHistory.played_at, TrackHistory.track_id)
-        .where(TrackHistory.user_id == user_id)
-        .where(TrackHistory.provider == MusicProvider.APPLE_MUSIC)
-    ).all()
-    existing_history = {(row[0].replace(tzinfo=None), row[1]) for row in history_raw if row[0]}
-
-    mapping_data = db.exec(
-        select(TrackMapping.provider_id, Track.id, Track.artist_id, Track.album_id)
-        .join(Track, TrackMapping.track_id == Track.id)
-        .where(TrackMapping.provider == MusicProvider.APPLE_MUSIC)
-    ).all()
-    
-    apple_track_info = {
-        str(m_id): {"id": t_id, "artist_id": art_id, "album_id": alb_id}
-        for m_id, t_id, art_id, alb_id in mapping_data
-    }
-
-    added_count = 0
-    duplicate_count = 0
-    skipped_count = skipped_rows
-    history_to_insert = []
-
+    parsed_entries = []
     for item in files:
         if item.ms_played < 30000:
-            skipped_count += 1
             continue
-
-        try: dt_obj = datetime.fromisoformat(item.played_at.replace('Z', '+00:00')).replace(tzinfo=None)
-        except (ValueError, TypeError):
-            skipped_count += 1
+        try:
+            played_at = parse_played_at(item.played_at)
+        except (ValueError, OverflowError):
             continue
+        parsed_entries.append((item, played_at))
 
-        track_info = apple_track_info.get(str(item.apple_track_id))
-        
-        # Vérification doublon
-        if track_info and (dt_obj, track_info["id"]) in existing_history:
+    tracks = mapped_tracks(db, MusicProvider.APPLE_MUSIC, (item.apple_track_id for item, _ in parsed_entries))
+    known_plays = existing_plays(db, user_id, (
+        (played_at, tracks[item.apple_track_id].id)
+        for item, played_at in parsed_entries if item.apple_track_id in tracks
+    ), provider=MusicProvider.APPLE_MUSIC)
+
+    duplicate_count = 0
+    skipped_count = skipped_rows + len(files) - len(parsed_entries)
+    history_to_insert = []
+
+    for item, played_at in parsed_entries:
+        track = tracks.get(item.apple_track_id)
+        if track is not None and (played_at, track.id) in known_plays:
             duplicate_count += 1
             continue
 
-        if not track_info:
-            new_track = Track(title=build_track_title(item.artist_name, item.song_name))
-            db.add(new_track)
+        if track is None:
+            track = Track(title=build_track_title(item.artist_name, item.song_name))
+            db.add(track)
             db.flush()
-            
-            t_id = new_track.id
+            tracks[item.apple_track_id] = track
             db.add(TrackMapping(
                 provider=MusicProvider.APPLE_MUSIC,
                 provider_id=item.apple_track_id,
-                track_id=t_id
+                track_id=track.id
             ))
-            
-            track_info = {"id": t_id, "artist_id": None, "album_id": None}
-            apple_track_info[str(item.apple_track_id)] = track_info
-        
-        # TrackHistory
+
         history_to_insert.append(TrackHistory(
             user_id=user_id,
             import_batch_id=batch.id,
-            track_id=track_info["id"],
-            played_at=dt_obj,
+            track_id=track.id,
+            played_at=played_at,
             ms_played=item.ms_played,
             provider=MusicProvider.APPLE_MUSIC,
-            artist_id=track_info["artist_id"],
-            album_id=track_info["album_id"]
+            artist_id=track.artist_id,
+            album_id=track.album_id
         ))
-        
-        existing_history.add((dt_obj, track_info["id"]))
-        added_count += 1
+        known_plays.add((played_at, track.id))
 
     if history_to_insert:
         db.add_all(history_to_insert)
 
+    added_count = len(history_to_insert)
     record_batch(batch, added=added_count, duplicates=duplicate_count, skipped=skipped_count)
     db.commit()
     
