@@ -17,7 +17,7 @@ router = APIRouter()
     response_model=List[ArtistStatsResponse]
 )
 @public_cache(expire=300)
-async def get_all_artists(
+def get_all_artists(
     *,
     db: Session = Depends(get_session),
     offset: int = Query(0, ge=0, le=2**63 - 1),
@@ -56,7 +56,7 @@ async def get_all_artists(
 
 @router.get("/metadata", summary="Bornes maximales des artistes", response_model=ArtistMetadataResponse)
 @public_cache(expire=300)
-async def get_artists_metadata(db: Session = Depends(get_session)):
+def get_artists_metadata(db: Session = Depends(get_session)):
     """Records (streams, minutes, rating) et plage de dates globale, pour calibrer les filtres."""
     _, _, f_artist = get_formulas()
     return get_generic_metadata(db, None, Track.artist_id, f_artist)

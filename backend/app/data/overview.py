@@ -10,7 +10,7 @@ router = APIRouter()
 
 @router.get("", response_model=GlobalStatsResponse)
 @public_cache(expire=60)
-async def get_overview(db: Session = Depends(get_session)):
+def get_overview(db: Session = Depends(get_session)):
     """
     Fournit un aperçu volumétrique de la base de données.
     

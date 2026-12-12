@@ -12,7 +12,7 @@ from app.utils.rating import get_formulas
 router = APIRouter()
 
 @router.get("", response_model=List[AlbumStatsResponse])
-async def get_user_albums(
+def get_user_albums(
     *,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_session),
@@ -56,7 +56,7 @@ async def get_user_albums(
     } for r in results]
 
 @router.get('/metadata', response_model=AlbumMetadataResponse)
-async def get_user_albums_metadata(db: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
+def get_user_albums_metadata(db: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     """
     Calcule les limites supérieures pour les filtres de recherche d'albums.
     

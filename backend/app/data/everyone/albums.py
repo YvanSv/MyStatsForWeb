@@ -17,7 +17,7 @@ router = APIRouter()
     response_model=List[AlbumStatsResponse]
 )
 @public_cache(expire=300)
-async def get_all_albums(
+def get_all_albums(
     *,
     db: Session = Depends(get_session),
     offset: int = Query(0, ge=0, le=2**63 - 1),
@@ -59,7 +59,7 @@ async def get_all_albums(
 
 @router.get("/metadata", summary="Bornes maximales des albums", response_model=AlbumMetadataResponse)
 @public_cache(expire=300)
-async def get_albums_metadata(db: Session = Depends(get_session)):
+def get_albums_metadata(db: Session = Depends(get_session)):
     """Records (streams, minutes, rating) et plage de dates globale, pour calibrer les filtres."""
     _, f_album, _ = get_formulas()
     return get_generic_metadata(db, None, Album.id, f_album)

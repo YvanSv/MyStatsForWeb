@@ -12,7 +12,7 @@ from app.utils.rating import get_formulas
 router = APIRouter()
 
 @router.get("", response_model=List[TrackStatsResponse])
-async def get_user_musics(
+def get_user_musics(
     *,
     db: Session = Depends(get_session),
     user_id: int = Depends(get_current_user_id),
@@ -27,7 +27,7 @@ async def get_user_musics(
 ):
     f_track, _, _ = get_formulas()
 
-    # Clauses WHERE (Cast explicite en Date pour la performance)
+    # Filtres textuels
     search_filters = []
     if track: search_filters.append(Track.title.ilike(f"%{track}%"))
     if artist: search_filters.append(Track.artist.has(Artist.name.icontains(artist, autoescape=True)))
@@ -50,6 +50,6 @@ async def get_user_musics(
     } for r in results]
 
 @router.get('/metadata', response_model=TrackMetadataResponse)
-async def get_user_tracks_metadata(db: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
+def get_user_tracks_metadata(db: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     f_track, _, _ = get_formulas()
     return get_generic_metadata(db, user_id, Track.id, f_track)

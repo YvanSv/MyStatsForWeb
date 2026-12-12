@@ -12,7 +12,7 @@ from app.utils.rating import get_formulas
 router = APIRouter()
 
 @router.get("",response_model=List[ArtistStatsResponse])
-async def get_artists(
+def get_artists(
     *,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_session),
@@ -76,6 +76,6 @@ async def get_artists(
     } for r in results]
 
 @router.get('/metadata', response_model=ArtistMetadataResponse)
-async def get_artists_meta(db: Session = Depends(get_session), u_id: int = Depends(get_current_user_id)):
+def get_artists_meta(db: Session = Depends(get_session), u_id: int = Depends(get_current_user_id)):
     _, _, f_artist = get_formulas()
     return get_generic_metadata(db, u_id, Track.artist_id, f_artist)
