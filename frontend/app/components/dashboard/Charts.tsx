@@ -102,7 +102,7 @@ function CustomBarChart({data, type, metric}:{data: BarChartPoint[], type: 'day'
             const formatter = new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0});
             return formatter.format(str);
           }} width={65}/>
-          <Tooltip content={<ChartToolTip/>} cursor={{ fill: COLORS.PURPLE, fillOpacity: 0.05 }}/>
+          <Tooltip content={<ChartToolTip/>} cursor={{ fill: COLORS.PURPLE, fillOpacity: 0.05, stroke: 'none' }}/>
           <Bar dataKey={metric === 'streams' ? 'streams' : 'value'} fill={COLORS.PURPLE} shape={<CustomBar />} barSize={24} animationDuration={1500} animationEasing="ease-out"/>
         </BarChart>
     </GraphContainer>
