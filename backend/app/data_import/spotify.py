@@ -3,6 +3,7 @@ import datetime
 import json
 import math
 from typing import List
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session, select
@@ -50,10 +51,15 @@ def parse_spotify_file(content: bytes):
 
 
 @router.post("", response_model=UploadSuccessResponse)
-async def upload_spotify_json(files: List[UploadFile] = File(...),user_id: int = Depends(get_current_user_id),db: Session = Depends(get_session)):
-    set_progress(user_id, 5)
+async def upload_spotify_json(
+    files: List[UploadFile] = File(...),
+    user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_session),
+    transfer_id: UUID | None = None,
+):
+    set_progress(user_id, 5, transfer_id)
     try:
-        return await _import_spotify(files, user_id, db)
+        return await _import_spotify(files, user_id, db, transfer_id)
     except HTTPException:
         db.rollback()
         raise
@@ -62,7 +68,7 @@ async def upload_spotify_json(files: List[UploadFile] = File(...),user_id: int =
         raise HTTPException(status_code=500, detail="Erreur pendant l'import Spotify")
     finally:
         # La progression se termine toujours (succès ou échec) pour ne pas bloquer le WebSocket
-        set_progress(user_id, 100)
+        set_progress(user_id, 100, transfer_id)
 
 
 @router.get("/enrichment", response_model=SpotifyEnrichmentResponse)
@@ -70,7 +76,7 @@ def get_spotify_enrichment(user_id: int = Depends(get_current_user_id), db: Sess
     return get_enrichment_status(db, user_id)
 
 
-async def _import_spotify(files, user_id, db):
+async def _import_spotify(files, user_id, db, transfer_id=None):
     await asyncio.sleep(0.1)
 
     # Lecture et validation des fichiers d'abord : un fichier invalide rejette la requête sans rien écrire
@@ -83,12 +89,12 @@ async def _import_spotify(files, user_id, db):
         all_files_data.append(data)
         total_entries += len(data)
 
-    result = await run_in_threadpool(_save_spotify, all_files_data, total_entries, user_id, db)
+    result = await run_in_threadpool(_save_spotify, all_files_data, total_entries, user_id, db, transfer_id)
     await spotify_worker.repair_metadata()
     return result
 
 
-def _save_spotify(all_files_data, total_entries, user_id, db):
+def _save_spotify(all_files_data, total_entries, user_id, db, transfer_id=None):
     batch = start_batch(db, user_id, MusicProvider.SPOTIFY)
 
     # Déduplication sur (played_at, track_id), comme refresh_history
@@ -110,7 +116,7 @@ def _save_spotify(all_files_data, total_entries, user_id, db):
     seen = 0
     history_to_insert = []
 
-    set_progress(user_id, 10)
+    set_progress(user_id, 10, transfer_id)
 
     for raw_data in all_files_data:
         for entry in raw_data:
@@ -128,7 +134,7 @@ def _save_spotify(all_files_data, total_entries, user_id, db):
 
             processed_count += 1
             if processed_count % 2500 == 0:
-                set_progress(user_id, min(10 + int((seen / max(total_entries, 1)) * 70), 90))
+                set_progress(user_id, min(10 + int((seen / max(total_entries, 1)) * 70), 90), transfer_id)
 
             # Titre déjà connu : on ajoute une écoute avec ses artiste/album ; sinon on crée le titre (enrichi ensuite par le worker)
             if track_id is not None:

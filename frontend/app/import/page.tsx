@@ -119,7 +119,9 @@ export function ImportContent() {
     setProgress(0);
     setSubmitting(true);
 
-    const ws = new WebSocket(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/${user.id}`);
+    const transferId = crypto.randomUUID?.();
+    const query = transferId ? `?transfer_id=${transferId}` : "";
+    const ws = new WebSocket(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/${user.id}${query}`);
 
     const startUpload = () => {
       return new Promise<UploadResult>((resolve, reject) => {
@@ -166,7 +168,7 @@ export function ImportContent() {
               setProcessing(false);
               setProcessingMsg(null);
               resolve({ message: dict.appleSent(totalAdded), added: totalAdded, ...(hasCounters || skipped ? { duplicates, skipped } : {}) });
-            } else resolve(await uploadSpotifyJson(files));
+            } else resolve(await uploadSpotifyJson(files, transferId));
           } catch (err) {
             setProcessing(false);
             setProcessingMsg(null);

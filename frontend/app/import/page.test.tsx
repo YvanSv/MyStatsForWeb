@@ -244,7 +244,7 @@ describe("ImportContent (import Spotify)", () => {
     render(<ImportContent />);
     await submit();
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(lastWs().url).toBe(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7`);
+    expect(lastWs().url).toContain(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7?transfer_id=`);
     expect(h.uploadSpotifyJson).not.toHaveBeenCalled();
   });
 
@@ -256,6 +256,9 @@ describe("ImportContent (import Spotify)", () => {
     await waitFor(() => expect(screen.getByText(dict.successImport(1234))).toBeInTheDocument());
     expect(h.uploadSpotifyJson).toHaveBeenCalledTimes(1);
     expect(h.uploadSpotifyJson.mock.calls[0][0]).toHaveLength(1);
+    const id = h.uploadSpotifyJson.mock.calls[0][1];
+    expect(id).toBeTruthy();
+    expect(lastWs().url).toBe(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7?transfer_id=${id}`);
     expect(screen.queryByText("Streaming_History_Audio_1.json")).toBeNull();
   });
 

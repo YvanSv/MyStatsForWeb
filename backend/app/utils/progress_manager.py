@@ -1,4 +1,7 @@
-from typing import Dict
+from collections import OrderedDict
+from itertools import count
+from threading import Lock
+from uuid import UUID
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from sqlmodel import Session, select
@@ -6,19 +9,35 @@ from app.database import engine
 from app.models import User
 from .cors import ALLOWED_ORIGINS
 
-# Dictionnaire simple en mémoire : { user_id: percentage }
-_progress_store: Dict[int, int] = {}
+_MAX_TRANSFERS = 1024
+_progress_store: OrderedDict[tuple[int, UUID | None], tuple[int, int]] = OrderedDict()
+_lock = Lock()
+_revisions = count(1)
 
-def set_progress(user_id: int, value: int):
-    _progress_store[user_id] = value
 
-def get_progress(user_id: int) -> int:
-    return _progress_store.get(user_id, 0)
+def set_progress(user_id: int, value: int, transfer_id: UUID | None = None):
+    key = (user_id, transfer_id)
+    with _lock:
+        _progress_store[key] = (next(_revisions), value)
+        _progress_store.move_to_end(key)
+        if len(_progress_store) > _MAX_TRANSFERS:
+            _progress_store.popitem(last=False)
+
+
+def _snapshot(user_id, transfer_id):
+    with _lock:
+        return _progress_store.get((user_id, transfer_id))
+
+
+def get_progress(user_id: int, transfer_id: UUID | None = None) -> int:
+    snapshot = _snapshot(user_id, transfer_id)
+    return snapshot[1] if snapshot else 0
+
 
 router = APIRouter()
 
 @router.websocket("/ws/progress/{user_id}")
-async def websocket_progress(websocket: WebSocket, user_id: int):
+async def websocket_progress(websocket: WebSocket, user_id: int, transfer_id: UUID | None = None):
     # Le navigateur envoie le cookie de session au WebSocket : seul le propriétaire suit sa progression
     origin = websocket.headers.get("origin")
     if origin is not None and origin not in ALLOWED_ORIGINS:
@@ -34,17 +53,18 @@ async def websocket_progress(websocket: WebSocket, user_id: int):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    # Sans identifiant, ignorer l'ancien r?sultat avant que le navigateur lance le POST.
+    # Avec identifiant, une reconnexion peut r?cup?rer le dernier ?tat de cet envoi.
+    last_sent = _snapshot(user_id, None) if transfer_id is None else None
     await websocket.accept()
-    # Le navigateur ouvre le WebSocket avant le nouvel envoi. Un ancien 100 %
-    # ne doit ni être affiché ni fermer prématurément la connexion suivante.
-    last_sent = get_progress(user_id)
     try:
         while True:
-            current_progress = get_progress(user_id)
-            if current_progress != last_sent:
-                await websocket.send_json({"percentage": current_progress})
-                last_sent = current_progress
-                if current_progress >= 100:
+            snapshot = _snapshot(user_id, transfer_id)
+            if snapshot is not None and snapshot != last_sent:
+                _, percentage = snapshot
+                await websocket.send_json({"percentage": percentage})
+                last_sent = snapshot
+                if percentage >= 100:
                     break
 
             try:

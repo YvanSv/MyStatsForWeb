@@ -15,10 +15,11 @@ const undoImportBatch = (id: number) => apiRequest<{ removed: number }>(`${API_E
 
 export const useApiUploadData = () => {
   const { request, loading } = useApi();
-  const uploadSpotifyJson = useCallback(async (files: File[]) => {
+  const uploadSpotifyJson = useCallback(async (files: File[], transferId?: string) => {
     const formData = new FormData();
     files.forEach(file => {formData.append("files", file)});
-    return await request<UploadResult>(API_ENDPOINTS.SPOTIFY_IMPORT, {
+    const query = transferId ? `?transfer_id=${encodeURIComponent(transferId)}` : "";
+    return await request<UploadResult>(API_ENDPOINTS.SPOTIFY_IMPORT + query, {
       method: "POST",
       body: formData,
     });

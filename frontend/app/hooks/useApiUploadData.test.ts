@@ -26,6 +26,13 @@ describe("useApiUploadData", () => {
     expect(options.body.getAll("files")).toEqual([f1, f2]);
   });
 
+  it("associe la requête Spotify au suivi de cet envoi", async () => {
+    const { result } = renderHook(() => useApiUploadData());
+    const id = crypto.randomUUID();
+    await result.current.uploadSpotifyJson([], id);
+    expect(h.request.mock.calls[0][0]).toBe(`${API_ENDPOINTS.SPOTIFY_IMPORT}?transfer_id=${id}`);
+  });
+
   it("uploadSpotifyJson sans fichier envoie un FormData vide", async () => {
     const { result } = renderHook(() => useApiUploadData());
     await result.current.uploadSpotifyJson([]);
