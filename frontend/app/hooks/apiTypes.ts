@@ -95,5 +95,5 @@ export interface ItemDetail {
     cumulative: CumulativePoint[];
   };
   children: { tracks: DetailChild[] | null; albums: DetailChild[] | null };
-  recent_plays: { played_at: string; ms_played: number }[];
+  recent_plays: { played_at: string; ms_played: number; track?: ItemRef | null }[];
 }

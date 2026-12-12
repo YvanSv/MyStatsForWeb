@@ -144,6 +144,25 @@ describe.each(["track", "album", "artist"] as ItemType[])("ItemDetailPage (%s)",
     render(<ItemDetailPage type={type} />);
     expect(screen.getByRole("status")).toHaveTextContent(dict.noRecentPlays);
   });
+
+  it("affiche le titre réellement écouté seulement sur les fiches album et artiste", () => {
+    setData(makeDetail(type, { recent_plays: [{
+      played_at: "2026-06-10T18:30:00", ms_played: 185000, track: { id: 11, name: "Titre réellement écouté" },
+    }] }));
+    const query = new URLSearchParams({ range: "month", at: "2026-06-15",
+      start_date: "2026-06-01T04:00:00.000Z", end_date: "2026-07-01T03:59:59.999Z" });
+    window.history.replaceState(null, "", `/my/${type}s/12?${query}`);
+    render(<ItemDetailPage type={type} />);
+
+    const recent = within(screen.getByRole("region", { name: dict.recentPlays }));
+    expect(recent.getByText("18:30")).toBeVisible();
+    expect(recent.getByText("3:05")).toBeVisible();
+    if (type === "track") {
+      expect(recent.queryByText("Titre réellement écouté")).toBeNull();
+    } else {
+      expect(recent.getByRole("link", { name: "Titre réellement écouté" })).toHaveAttribute("href", `/my/tracks/11?${query}`);
+    }
+  });
 });
 
 describe("ItemDetailPage – parents cliquables", () => {

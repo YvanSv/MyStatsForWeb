@@ -100,7 +100,11 @@ const formatDuration = (ms: number) => {
 
 const PLAY_DATE_OPTIONS: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
 
-function RecentPlays({ plays }: { plays: ItemDetail["recent_plays"] }) {
+function RecentPlays({ plays, showTracks, periodQuery }: {
+  plays: ItemDetail["recent_plays"];
+  showTracks: boolean;
+  periodQuery?: string;
+}) {
   const { t } = useLanguage();
   const dict = t.itemDetail;
   const locale = t.common.locale;
@@ -136,7 +140,13 @@ function RecentPlays({ plays }: { plays: ItemDetail["recent_plays"] }) {
                   const time = Number.isNaN(date.getTime()) ? "—" : timeFormatter.format(date);
                   return (
                     <li key={`${play.played_at}-${index}`} className="flex items-center justify-between gap-4 py-2.5 text-sm tabular-nums">
-                      <time dateTime={play.played_at} className="font-medium text-gray-200">{time}</time>{" "}
+                      <time dateTime={play.played_at} className="shrink-0 font-medium text-gray-200">{time}</time>{" "}
+                      {showTracks && play.track && (
+                        <Link href={itemDetailPath("track", play.track.id, periodQuery)}
+                          className="min-w-0 flex-1 wrap-anywhere rounded-sm font-semibold text-white hover:text-vert focus-visible:outline-2 focus-visible:outline-vert">
+                          {play.track.name.trim() || t.rankingcell.unknown}
+                        </Link>
+                      )}
                       <span className="inline-flex min-w-16 shrink-0 items-center justify-end gap-1.5 rounded-full bg-vert/10 px-2.5 py-1 text-xs font-semibold text-vert">
                         <Timer size={14} aria-hidden="true" />
                         <span className="sr-only">{dict.duration}{" "}</span>
@@ -170,7 +180,7 @@ export default function ItemLists({ detail, periodQuery }: { detail: ItemDetail;
         </div>
       )}
 
-      <RecentPlays plays={detail.recent_plays} />
+      <RecentPlays plays={detail.recent_plays} showTracks={type !== "track"} periodQuery={periodQuery} />
     </div>
   );
 }

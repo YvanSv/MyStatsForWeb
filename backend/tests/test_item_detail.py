@@ -148,6 +148,23 @@ def test_recent_plays_bornes_et_tries(client, setup):
     assert len(rp) == 20
     assert rp[0]["played_at"] == "2026-01-02T00:00:00Z"
     assert [p["played_at"] for p in rp] == sorted((p["played_at"] for p in rp), reverse=True)
+    assert rp[0]["track"] is None
+
+
+@pytest.mark.parametrize("entity, key", [("albums", "al1"), ("artists", "ar1")])
+def test_recent_plays_contiennent_le_titre_reellement_ecoute(client, setup, entity, key):
+    s = setup
+    s["listen"](s["a"], s["t1"], datetime(2026, 6, 10, 9), 60000)
+    s["listen"](s["a"], s["t2"], datetime(2026, 6, 10, 10), 123000)
+    s["listen"](s["b"], s["t2"], datetime(2026, 6, 11, 12))
+    result = get(client, f"{entity}/{s[key].id}")
+    assert result.status_code == 200
+    plays = result.json()["recent_plays"]
+    assert [play["track"] for play in plays] == [
+        {"id": s["t2"].id, "name": "T2"}, {"id": s["t1"].id, "name": "T1"},
+    ]
+    assert plays[0]["played_at"] == "2026-06-10T10:00:00Z"
+    assert plays[0]["ms_played"] == 123000
 
 
 def test_minutes_exactes(client, setup):

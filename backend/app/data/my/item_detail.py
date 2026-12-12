@@ -74,6 +74,7 @@ class Children(BaseModel):
 class RecentPlay(BaseModel):
     played_at: str
     ms_played: int
+    track: Optional[ParentRef] = None
 
 
 class ItemDetailResponse(BaseModel):
@@ -220,10 +221,12 @@ async def get_item_detail(
     days = int(agg.days or 0)
 
     clock, weekly, monthly, day_map, annual = process_temporal_data(db, filters)
-    recent = db.exec(
-        select(TrackHistory.played_at, TrackHistory.ms_played).where(*filters)
-        .order_by(desc(TrackHistory.played_at), desc(TrackHistory.id)).limit(20)
-    ).all()
+    recent_query = select(TrackHistory.played_at, TrackHistory.ms_played).select_from(TrackHistory)
+    if entity != "tracks":
+        recent_query = recent_query.add_columns(Track.id.label("track_id"), Track.title.label("track_title"))
+        recent_query = recent_query.outerjoin(Track, Track.id == TrackHistory.track_id)
+    recent = db.exec(recent_query.where(*filters)
+                     .order_by(desc(TrackHistory.played_at), desc(TrackHistory.id)).limit(20)).all()
 
     return ItemDetailResponse(
         entity=info,
@@ -239,5 +242,12 @@ async def get_item_detail(
         charts={"hourly": clock, "weekly": weekly, "monthly": monthly,
                 "annual": sorted(annual.values(), key=lambda x: x["year"]), "cumulative": build_cumulative(day_map)},
         children=_children(db, entity, item_id, period, f_track, f_album),
-        recent_plays=[RecentPlay(played_at=_iso(r.played_at), ms_played=r.ms_played) for r in recent],
+        recent_plays=[
+            RecentPlay(
+                played_at=_iso(play.played_at), ms_played=play.ms_played,
+                track=ParentRef(id=play.track_id, name=play.track_title)
+                if entity != "tracks" and play.track_id is not None else None,
+            )
+            for play in recent
+        ],
     )
