@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, delete
 from app.database import get_session
+from app.data_import.history import lock_user_history
 from app.models import ImportBatch, User, TrackHistory
 from app.auth.utils.auth_utils import get_current_user_id
 
 router = APIRouter()
 
 @router.delete("")
-async def clear_user_data(
+def clear_user_data(
     db: Session = Depends(get_session),
     user_id: int = Depends(get_current_user_id)
 ):
@@ -19,6 +20,7 @@ async def clear_user_data(
         raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
 
     try:
+        lock_user_history(db, user_id)
         # Supprimer l'historique d'écoute
         # Le delete(TrackHistory) est efficace, mais pour de très gros volumes, 
         # s'assurer qu'un index existe sur user_id est primordial.

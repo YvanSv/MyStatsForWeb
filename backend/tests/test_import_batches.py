@@ -4,9 +4,10 @@ from uuid import uuid4
 
 from sqlmodel import select
 
+from app.data.my import refresh
 from app.data_import.apple_music import apple_music_worker
 from app.data_import.spotify import spotify_worker
-from app.models import TrackHistory
+from app.models import MusicProvider, TrackHistory, UserAccount
 
 
 def test_undo_ne_supprime_que_les_ecoutes_du_lot(client, db, make_user, monkeypatch):
@@ -79,3 +80,33 @@ def test_imports_normalisent_le_meme_instant_avant_deduplication(client, db, mak
 
     rows = db.exec(select(TrackHistory).where(TrackHistory.user_id == owner.id)).all()
     assert [row.played_at for row in rows] == [datetime(2026, 6, 14, 22, 30)] * 2
+
+
+def test_sync_spotify_reconnait_une_ecoute_importee(client, db, make_user, monkeypatch):
+    async def no_worker():
+        pass
+
+    async def access_token(*_):
+        return "test"
+
+    class Spotify:
+        def current_user_recently_played(self, *, limit, before):
+            return {"items": [
+                {"track": {"id": "abc", "duration_ms": 60000}, "played_at": "2026-06-15T00:30:00+02:00"}
+            ]}
+
+    monkeypatch.setattr(spotify_worker, "repair_metadata", no_worker)
+    monkeypatch.setattr(refresh, "get_valid_access_token", access_token)
+    monkeypatch.setattr(refresh, "get_spotify_users_client", lambda _: Spotify())
+    owner = make_user(session_id="timezone-refresh")
+    db.add(UserAccount(provider=MusicProvider.SPOTIFY, provider_user_id="spotify-user", user_id=owner.id))
+    db.commit()
+    client.cookies.set("session_id", "timezone-refresh")
+    rows = [{"spotify_track_uri": "spotify:track:abc", "ts": "2026-06-14T22:30:00Z", "ms_played": 60000}]
+    uploaded = client.post("/import/spotify", files=[("files", ("export.json", json.dumps(rows), "application/json"))])
+    assert uploaded.status_code == 200, uploaded.text
+
+    response = client.get("/data/my/refresh")
+    assert response.status_code == 200, response.text
+    play = db.exec(select(TrackHistory).where(TrackHistory.user_id == owner.id)).one()
+    assert play.import_batch_id is not None

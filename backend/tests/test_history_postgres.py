@@ -1,14 +1,21 @@
 import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
+from threading import Event
+from time import monotonic, sleep
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import inspect, text
+from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import SQLModel, create_engine
+from sqlmodel import SQLModel, Session, create_engine, select
 
 from app import database
+from app.data.my.refresh import _save_recent_plays
+from app.data_import.spotify import _save_spotify
+from app.models import MusicProvider, Track, TrackHistory, TrackMapping, User
 
 
 @pytest.fixture
@@ -113,3 +120,69 @@ def test_script_neon_preserve_les_ecoutes_et_cree_le_schema_actuel(postgres):
         row = connection.exec_driver_sql("SELECT id, ms_played, import_batch_id FROM trackhistory").one()
         assert row == (100, 60000, None)
     _assert_history_schema(postgres)
+
+
+@pytest.mark.parametrize("first_writer", ["import", "refresh"])
+def test_import_et_sync_concurrents_ne_dupliquent_pas_ecoute(postgres, first_writer):
+    SQLModel.metadata.create_all(postgres)
+    with Session(postgres) as db:
+        owner = User(email="owner@test.example", display_name="Test")
+        track = Track(title="Titre")
+        db.add_all([owner, track])
+        db.flush()
+        owner_id = owner.id
+        db.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id="test", track_id=track.id))
+        db.commit()
+
+    before_first_commit = Event()
+    allow_first_commit = Event()
+    second_connected = Event()
+    second_pid = None
+
+    def save(kind, first):
+        nonlocal second_pid
+        with Session(postgres) as db:
+            if first:
+                def hold_commit(_):
+                    before_first_commit.set()
+                    assert allow_first_commit.wait(10)
+
+                event.listen(db, "before_commit", hold_commit, once=True)
+            else:
+                second_pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
+                second_connected.set()
+            if kind == "import":
+                result = _save_spotify([("test", datetime(2026, 6, 14, 22, 30), 60000, "Titre")], 1, owner_id, db)
+                return result["added"], result["duplicates"]
+            known, added = _save_recent_plays(db, owner_id, [
+                {"track": {"id": "test", "duration_ms": 60000}, "played_at": "2026-06-15T00:30:00+02:00"}
+            ])
+            return added, int(known)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(save, first_writer, True)
+        try:
+            assert before_first_commit.wait(10)
+            second = pool.submit(save, "refresh" if first_writer == "import" else "import", False)
+            assert second_connected.wait(10)
+            with postgres.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+                deadline = monotonic() + 5
+                while monotonic() < deadline:
+                    state = connection.execute(
+                        text("SELECT wait_event_type FROM pg_stat_activity WHERE pid = :pid"), {"pid": second_pid}
+                    ).scalar_one()
+                    if state == "Lock":
+                        break
+                    assert not second.done()
+                    sleep(0.02)
+                else:
+                    pytest.fail("La seconde écriture n'a pas attendu le verrou PostgreSQL")
+        finally:
+            allow_first_commit.set()
+        assert first.result(timeout=10) == (1, 0)
+        assert second.result(timeout=10) == (0, 1)
+
+    with Session(postgres) as db:
+        play = db.exec(select(TrackHistory)).one()
+        assert play.played_at == datetime(2026, 6, 14, 22, 30)
+        assert (play.import_batch_id is not None) == (first_writer == "import")

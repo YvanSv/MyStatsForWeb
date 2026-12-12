@@ -6,7 +6,8 @@ from sqlmodel import Session, delete, select
 
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
-from app.models import ImportBatch, MusicProvider, TrackHistory, User
+from app.models import ImportBatch, MusicProvider, TrackHistory
+from .history import lock_user_history
 
 router = APIRouter()
 
@@ -15,12 +16,8 @@ def _now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def lock_user_imports(db: Session, user_id: int):
-    db.exec(select(User.id).where(User.id == user_id).with_for_update()).one()
-
-
 def start_batch(db: Session, user_id: int, provider: MusicProvider, key: UUID | None = None):
-    lock_user_imports(db, user_id)
+    lock_user_history(db, user_id)
     batch_key = str(key or uuid4())
     batch = db.exec(select(ImportBatch).where(ImportBatch.user_id == user_id, ImportBatch.key == batch_key)).first()
     if batch:
@@ -53,7 +50,7 @@ def list_batches(before: int | None = None, user_id: int = Depends(get_current_u
 
 @router.delete("/batches/{batch_id}")
 def undo_batch(batch_id: int, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_session)):
-    lock_user_imports(db, user_id)
+    lock_user_history(db, user_id)
     batch = db.exec(select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.user_id == user_id)).first()
     if batch is None:
         raise HTTPException(404, "Lot introuvable")

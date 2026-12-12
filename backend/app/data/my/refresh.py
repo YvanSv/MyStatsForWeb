@@ -1,8 +1,9 @@
-import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
+from app.data_import.history import existing_plays, lock_user_history, mapped_tracks, parse_played_at
 from app.models import MusicProvider, Track, TrackHistory, TrackMapping, User, UserAccount
 from app.data_import.workers.spotify.SpotifyWorker import spotify_worker
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
@@ -34,11 +35,10 @@ async def refresh_history(user: User, session: Session):
     """
     Récupère l'historique récent Spotify et remonte dans le temps jusqu'à trouver une écoute déjà enregistrée.
     """
+    user_id = user.id
     sp = get_spotify_users_client(await get_valid_access_token(user, session))
-
-    # CHARGEMENT DU CACHE
-    cache_history = set(session.exec(select(TrackHistory.played_at, TrackHistory.track_id).where(TrackHistory.user_id == user.id)).all())
-    spotify_mappings = {m[0]: m[1] for m in session.exec(select(TrackMapping.provider_id, TrackMapping.track_id).where(TrackMapping.provider == MusicProvider.SPOTIFY)).all()}
+    # Libérer la transaction de lecture avant de contacter Spotify.
+    session.rollback()
 
     before = None
     added = 0
@@ -47,54 +47,69 @@ async def refresh_history(user: User, session: Session):
         items = data['items'] if data else []
         if not items: break
 
-        found_known = False
-        for item in items:
-            track = item['track']
-            sid = track.get("id") if track else None
-            played_at = item.get('played_at')
-            if not sid or not played_at: continue
-            try: dt_obj = datetime.datetime.fromisoformat(played_at.replace("Z", "+00:00")).replace(tzinfo=None)
-            except ValueError: continue
-
-            # Création de la track + mappings (artiste / album) si elle est inconnue
-            track_id = spotify_mappings.get(sid)
-            if not track_id:
-                new_track = Track(title=track.get("name") or "")
-                session.add(new_track)
-                session.flush()
-                track_id = new_track.id
-                spotify_mappings[sid] = track_id
-                session.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=sid, track_id=track_id))
-                session.flush()
-                spotify_worker._update_track_metadata(session, track)
-
-            # Vérifier si cette écoute existe déjà en base
-            if (dt_obj, track_id) in cache_history:
-                found_known = True
-                continue
-
-            t_obj = session.get(Track, track_id)
-            session.add(TrackHistory(
-                user_id=user.id,
-                track_id=track_id,
-                artist_id=t_obj.artist_id,
-                album_id=t_obj.album_id,
-                played_at=dt_obj,
-                ms_played=track.get('duration_ms') or 0,
-                provider=MusicProvider.SPOTIFY
-            ))
-            cache_history.add((dt_obj, track_id))
-            added += 1
-
-        session.commit()
+        found_known, page_added = await run_in_threadpool(_save_recent_plays, session, user_id, items)
+        added += page_added
 
         # On s'arrête dès qu'on retombe sur une écoute connue ou qu'il n'y a plus de page précédente
         cursors = data.get("cursors")
         if found_known or not cursors or not cursors.get("before"): break
         before = cursors["before"]
 
-    if added: print(f"Ajout de {added} nouvelles écoutes pour {user.display_name}")
+    if added: print(f"Ajout de {added} nouvelles écoutes pour l’utilisateur {user_id}")
 
     # Enrichissement (images d'artistes, etc.)
     await spotify_worker.repair_metadata()
     return True
+
+
+def _save_recent_plays(session: Session, user_id: int, items: list[dict]) -> tuple[bool, int]:
+    entries = []
+    for item in items:
+        track = item.get("track")
+        spotify_id = track.get("id") if track else None
+        timestamp = item.get("played_at")
+        if not spotify_id or not isinstance(timestamp, str):
+            continue
+        try:
+            played_at = parse_played_at(timestamp)
+        except (ValueError, OverflowError):
+            continue
+        entries.append((spotify_id, played_at, track))
+
+    lock_user_history(session, user_id)
+    tracks = mapped_tracks(session, MusicProvider.SPOTIFY, (spotify_id for spotify_id, *_ in entries))
+    known_plays = existing_plays(session, user_id, (
+        (played_at, tracks[spotify_id].id)
+        for spotify_id, played_at, _ in entries if spotify_id in tracks
+    ))
+
+    found_known = False
+    added = 0
+    for spotify_id, played_at, metadata in entries:
+        track = tracks.get(spotify_id)
+        if track is not None and (played_at, track.id) in known_plays:
+            found_known = True
+            continue
+        if track is None:
+            track = Track(title=metadata.get("name") or "")
+            session.add(track)
+            session.flush()
+            tracks[spotify_id] = track
+            session.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=spotify_id, track_id=track.id))
+            session.flush()
+            spotify_worker._update_track_metadata(session, metadata)
+
+        session.add(TrackHistory(
+            user_id=user_id,
+            track_id=track.id,
+            artist_id=track.artist_id,
+            album_id=track.album_id,
+            played_at=played_at,
+            ms_played=metadata.get("duration_ms") or 0,
+            provider=MusicProvider.SPOTIFY,
+        ))
+        known_plays.add((played_at, track.id))
+        added += 1
+
+    session.commit()
+    return found_known, added
