@@ -13,7 +13,7 @@ def get_merge_requests(
     status: Optional[MergeStatus] = Query(None, description="Filtrer par statut (PENDING, COMPLETED, etc.)"),
     entity_type: Optional[MergeEntityType] = Query(None, description="Filtrer par type (ARTIST, ALBUM, TRACK)"),
     offset: int = 0,
-    limit: int = Query(default=100, lte=100)
+    limit: int = Query(default=100, le=100)
 ):
     """
     Récupère la liste des Merge Requests avec filtres optionnels.

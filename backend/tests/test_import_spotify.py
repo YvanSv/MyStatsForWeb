@@ -40,7 +40,8 @@ def post(client, make_user, payload, raw=None):
 
 def find_route(client):
     from app.main import app
-    return [r.path for r in app.routes if "spotify" in getattr(r, "path", "") and "import" in getattr(r, "path", "")]
+    # Schéma OpenAPI plutôt que app.routes : les FastAPI récents imbriquent les routeurs inclus.
+    return [p for p in app.openapi()["paths"] if "spotify" in p and "import" in p]
 
 
 def test_import_http(client, make_user, db, monkeypatch):

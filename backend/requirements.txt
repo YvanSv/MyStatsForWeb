@@ -1,6 +1,6 @@
 fastapi
 uvicorn
-sqlmodel
+sqlmodel>=0.0.21,<0.0.45
 psycopg2-binary
 spotipy
 httpx
