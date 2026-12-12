@@ -1,4 +1,8 @@
+from datetime import datetime
+
 import pytest
+
+from app.models import Album, Artist, MusicProvider, Track, TrackHistory
 
 DICEBEAR = "https://api.dicebear.com/7.x/avataaars/svg?seed="
 UNSPLASH = "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?q=80&w=2070"
@@ -118,6 +122,34 @@ def test_edit_profile_patch(client, alice):
 
 
 # --- /profile/dashboard/{slug} ---------------------------------------------
+
+def test_dashboard_filtre_les_premieres_ecoutes_sur_la_periode(client, db, alice):
+    artist = Artist(name="Groupe")
+    db.add(artist)
+    db.flush()
+    album = Album(name="Album", artist_id=artist.id)
+    db.add(album)
+    db.flush()
+    old_track = Track(title="Ancien titre", artist_id=artist.id, album_id=album.id)
+    new_track = Track(title="Nouveau titre", artist_id=artist.id, album_id=album.id)
+    db.add_all([old_track, new_track])
+    db.flush()
+    for track, timestamp in (
+        (old_track, datetime(2026, 5, 1)),
+        (old_track, datetime(2026, 6, 1)),
+        (new_track, datetime(2026, 6, 2)),
+    ):
+        db.add(TrackHistory(
+            user_id=alice.id, track_id=track.id, album_id=album.id, artist_id=artist.id,
+            provider=MusicProvider.SPOTIFY, played_at=timestamp, ms_played=60000,
+        ))
+    db.commit()
+
+    response = client.get("/profile/dashboard/alice", params={
+        "start_date": "2026-06-01T00:00:00", "end_date": "2026-06-30T23:59:59",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["entityEvolution"] == [{"date": "2026-06-02", "tracks": 1, "albums": 0, "artists": 0}]
 
 def test_dashboard_404_403(client, private_user, make_user):
     r = client.get("/profile/dashboard/nope")

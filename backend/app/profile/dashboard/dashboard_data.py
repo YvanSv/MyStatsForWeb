@@ -84,7 +84,7 @@ async def get_dashboard_data(
         "topArtist": get_top_item(session, filters, 'artist'),
         
         # Évolutions
-        "entityEvolution": fetch_discovery_evolution(session, target_user.id, filters),
+        "entityEvolution": fetch_discovery_evolution(session, target_user.id, start_date, end_date),
         "streamsEvolution": await get_streams_evolution(target_user.id, start_date, end_date, session)
     }
 
@@ -208,7 +208,9 @@ def process_temporal_data(session, filters):
 
     return clock, weekly, monthly, current_day_map, annual_dict
 
-def fetch_discovery_evolution(session, user_id: int, filters: list) -> List[Dict]:
+def fetch_discovery_evolution(
+    session: Session, user_id: int, start_date: datetime | None, end_date: datetime | None,
+) -> List[Dict]:
     """
     Calcule l'évolution du catalogue : compte quand chaque entité 
     (musique, album, artiste) a été écoutée pour la toute première fois.
@@ -216,15 +218,20 @@ def fetch_discovery_evolution(session, user_id: int, filters: list) -> List[Dict
     def get_discovery_query(id_col):
         # 1. Sous-requête : Trouve la date de PREMIÈRE écoute (fs = first sight) pour chaque ID unique
         # On utilise directement les colonnes présentes dans TrackHistory (plus rapide)
-        subq = (
+        first_play = func.min(TrackHistory.played_at)
+        first_plays = (
             select(
                 id_col.label("id"), 
-                func.min(TrackHistory.played_at).label("fs")
+                first_play.label("fs")
             )
-            .where(TrackHistory.user_id == user_id, *filters)
+            .where(TrackHistory.user_id == user_id, id_col.is_not(None))
             .group_by(id_col)
-            .subquery()
         )
+        if start_date is not None:
+            first_plays = first_plays.having(first_play >= start_date)
+        if end_date is not None:
+            first_plays = first_plays.having(first_play <= end_date)
+        subq = first_plays.subquery()
         
         # 2. Requête principale : Compte combien d'IDs uniques apparaissent pour la première fois par jour
         return session.exec(
