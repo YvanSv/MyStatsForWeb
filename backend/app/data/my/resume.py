@@ -1,6 +1,6 @@
 from calendar import monthrange
-from typing import Optional
-from fastapi import APIRouter, Cookie, Depends, HTTPException
+from typing import Literal, Optional
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
 from sqlalchemy import Integer, cast, func, desc
 from sqlalchemy.orm import Session
 from datetime import date, datetime, timedelta
@@ -12,17 +12,20 @@ from app.utils.rating import get_formulas
 from app.profile.profile_data import get_user_simple_profile
 
 router = APIRouter()
+RangeKind = Literal["lifetime", "day", "month", "season", "year"]
 
 @router.get("", response_model=ResumeDataResponse)
 async def get_resume_data(
-    range: str = "year", 
-    offset: int = 0,
+    range: RangeKind = "year",
+    offset: int = Query(0, ge=0),
     sort: str = "streams",
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_session),
     session_id: Optional[str] = Cookie(None)
 ):
-    start_date, end_date = get_range_dates(range,offset)
+    start_date, end_date = get_range_dates(range, offset)
+    if range != "lifetime" and start_date is None:
+        raise HTTPException(422, "Période hors du calendrier pris en charge.")
     f_track, f_album, f_artist = get_formulas()
 
     # On définit quel critère utiliser pour le desc()
@@ -62,7 +65,15 @@ async def get_resume_data(
         **get_extra_stats(db, user_id, range, offset, start_date, end_date),
     }
 
-def get_range_dates(range,offset,now=None):
+def get_range_dates(range, offset, now=None):
+    """Les dates hors du calendrier Python n'ont pas de bornes valides."""
+    try:
+        return _calculate_range_dates(range, offset, now)
+    except (ValueError, OverflowError):
+        return None, None
+
+
+def _calculate_range_dates(range, offset, now):
     now = now or datetime.utcnow()
     start_date, end_date = None, None
 

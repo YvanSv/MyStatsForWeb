@@ -70,6 +70,26 @@ def get_resume(client, **params):
     return client.get("/data/my/resume", params=params)
 
 
+@pytest.mark.parametrize("params", [
+    {"range": "unknown"}, {"offset": -1},
+    *({"range": period, "offset": 99999999} for period in ("day", "month", "season", "year")),
+])
+def test_periodes_invalides_renvoient_422(client, setup, params):
+    assert get_resume(client, **params).status_code == 422
+
+
+def test_premiere_annee_du_calendrier_sans_periode_precedente(client, setup):
+    response = get_resume(client, range="year", offset=setup["year"] - 1)
+    assert response.status_code == 200
+    assert response.json()["previous_streams"] is None
+
+
+def test_fiche_periode_hors_calendrier_renvoie_422(client, setup):
+    client.cookies.set("session_id", "sid-r")
+    response = client.get(f"/data/my/tracks/{setup['t1'].id}/detail", params={"range": "day", "offset": 99999999})
+    assert response.status_code == 422
+
+
 def test_previous_et_nouveaux_artistes_sur_deux_annees(client, setup):
     y, listen = setup["year"], setup["listen"]
     # année précédente : A1 x2 (2 min)

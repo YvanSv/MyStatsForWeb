@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import case, desc, func
 from sqlmodel import Session, select
 from app.auth.utils.auth_utils import get_current_user_id
-from app.data.my.resume import get_range_dates
+from app.data.my.resume import RangeKind, get_range_dates
 from app.database import get_session
 from app.models import Album, Artist, Track, TrackHistory
 from app.profile.dashboard.dashboard_data import build_cumulative, process_temporal_data
@@ -19,7 +19,6 @@ from app.utils.rating import get_formulas
 router = APIRouter()
 
 EntityKind = Literal["tracks", "albums", "artists"]
-RangeKind = Literal["lifetime", "day", "month", "season", "year"]
 TYPE_NAME = {"tracks": "track", "albums": "album", "artists": "artist"}
 HISTORY_COL = {"tracks": TrackHistory.track_id, "albums": TrackHistory.album_id, "artists": TrackHistory.artist_id}
 
@@ -131,6 +130,8 @@ def _period_filters(user_id, range_, offset, start_date, end_date):
         if end_date: filters.append(TrackHistory.played_at <= end_date)
     elif range_ != "lifetime":
         start, end = get_range_dates(range_, offset)
+        if start is None:
+            raise HTTPException(422, "Période hors du calendrier pris en charge.")
         filters += [TrackHistory.played_at >= start, TrackHistory.played_at < end]
     return filters
 
