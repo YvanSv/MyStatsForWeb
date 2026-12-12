@@ -184,3 +184,8 @@ class CreateRequest(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
     # Raison ou commentaire (ex: "Incertitude de la création")
     reason: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppleTrackEnrichment(SQLModel, table=True):
+    track_id: int = Field(primary_key=True, foreign_key="track.id", ondelete="CASCADE")
+    status: str

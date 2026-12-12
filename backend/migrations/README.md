@@ -26,6 +26,7 @@ BEGIN
     DROP TABLE public.trackhistory, public.trackmapping, public.albummapping, public.artistmapping,
                public.useraccount, public.track, public.album, public.artist, public."user",
                public.mergerequest, public.createrequest CASCADE;
+    DROP TABLE IF EXISTS public.appletrackenrichment;
     DROP TYPE IF EXISTS public.musicprovider, public.mergeentitytype, public.mergestatus;
     DROP TABLE legacy._map_artist, legacy._map_album, legacy._map_track;
     ALTER TABLE legacy."user" SET SCHEMA public;  ALTER TABLE legacy.artist SET SCHEMA public;
@@ -76,6 +77,7 @@ BEGIN;
 DROP TABLE public.trackhistory, public.trackmapping, public.albummapping, public.artistmapping,
            public.useraccount, public.track, public.album, public.artist, public."user",
            public.mergerequest, public.createrequest CASCADE;
+DROP TABLE IF EXISTS public.appletrackenrichment;
 DROP TYPE IF EXISTS public.musicprovider, public.mergeentitytype, public.mergestatus;
 ALTER TABLE legacy."user" SET SCHEMA public;  ALTER TABLE legacy.artist SET SCHEMA public;
 ALTER TABLE legacy.album SET SCHEMA public;   ALTER TABLE legacy.track SET SCHEMA public;

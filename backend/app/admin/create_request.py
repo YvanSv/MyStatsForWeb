@@ -5,7 +5,7 @@ from sqlalchemy import func, update
 from sqlmodel import Session, select
 from sqlalchemy.orm import joinedload
 from app.database import get_session
-from app.models import Album, AlbumMapping, Artist, ArtistMapping, CreateRequest, MusicProvider, Track, TrackHistory, TrackMapping
+from app.models import Album, AlbumMapping, AppleTrackEnrichment, Artist, ArtistMapping, CreateRequest, MusicProvider, Track, TrackHistory, TrackMapping
 
 router = APIRouter(prefix="/create-requests")
 
@@ -69,7 +69,7 @@ def get_create_request_by_id(cr_id: int,session: Session = Depends(get_session))
         
         # Optionnel : Si tu as besoin de l'artiste de la track
         from app.models import Artist
-        track_data["artist"] = session.get(Artist, track.artist_id)
+        track_data["artist"] = session.get(Artist, track.artist_id) if track.artist_id is not None else None
 
     # 4. On renvoie le tout
     return {
@@ -87,8 +87,9 @@ def resolve_create_request(
     cr = session.get(CreateRequest, cr_id)
     if not cr: raise HTTPException(status_code=404, detail="Create Request non trouvée")
 
+    track = session.get(Track, cr.track_id)
+    enrichment = session.get(AppleTrackEnrichment, cr.track_id)
     if approve:
-        track = session.get(Track, cr.track_id)
         if not track:
             raise HTTPException(status_code=404, detail="Track associée introuvable (supprimée ?)")
         suggestions = (cr.match_data or {}).get("suggestions") or []
@@ -97,6 +98,13 @@ def resolve_create_request(
         if master_index >= len(suggestions):
             raise HTTPException(status_code=422, detail=f"master_index hors bornes (0..{len(suggestions) - 1})")
         apply_spotify_metadata(session, track, suggestions[master_index])
+        if enrichment:
+            session.delete(enrichment)
+    elif enrichment:
+        enrichment.status = "unmatched"
+    elif track and track.artist_id == -3:
+        track.artist_id = None
+        session.add(AppleTrackEnrichment(track_id=track.id, status="unmatched"))
 
     # Une fois résolu (approuvé ou non), on supprime la requête
     session.delete(cr)

@@ -1,14 +1,18 @@
 import asyncio
+import logging
 from sqlalchemy import update
 from sqlmodel import Session, select, func
 from app.database import get_session
-from app.models import Album, AlbumMapping, Artist, ArtistMapping, CreateRequest, MergeEntityType, MergeRequest, MergeStatus, MusicProvider, Track, TrackHistory, TrackMapping
+from app.models import Album, AlbumMapping, AppleTrackEnrichment, Artist, ArtistMapping, CreateRequest, MergeEntityType, MergeRequest, MergeStatus, MusicProvider, Track, TrackHistory, TrackMapping
 from .musicbrainz.utils.api_call import run_musicbrainz_task
 from .musicbrainz.MusicBrainzWorker import get_musicbrainz_client
 from .MergeWorker import merge_worker
 from .spotify.utils.spotify_api import get_spotify_client
 from .spotify.utils.api_call import run_spotify_task
 import re
+
+logger = logging.getLogger(__name__)
+
 
 class AppleMusicWorker:
     _instance = None
@@ -25,126 +29,80 @@ class AppleMusicWorker:
         return cls._instance
 
     async def repair_metadata(self):
-        if not self.is_running: asyncio.create_task(self._process_queue())
+        if self.is_running:
+            return
+        self.is_running = True
+        asyncio.create_task(self._process_queue())
 
     async def _process_queue(self):
-        self.is_running = True
-        
-        with next(get_session()) as db:
-            while self.is_running:
-                track_to_repair = None
-                try:
-                    # 1. RÉCUPÉRATION : On cherche les tracks non traitées (None) 
-                    # ou celles en échec MusicBrainz (-1) pour tenter le cache local
-                    track_to_repair = db.exec(
+        try:
+            with next(get_session()) as db:
+                already_processed = select(AppleTrackEnrichment.track_id).where(
+                    AppleTrackEnrichment.track_id == Track.id
+                ).exists()
+                while True:
+                    track = db.exec(
                         select(Track)
                         .join(TrackMapping)
-                        .where(TrackMapping.provider == MusicProvider.APPLE_MUSIC)
-                        .where((Track.artist_id == None) | (Track.artist_id == -1))
-                        .order_by(Track.artist_id.desc()) # Traite les NULL d'abord
+                        .where(TrackMapping.provider == MusicProvider.APPLE_MUSIC, ~already_processed)
+                        .where(Track.artist_id.is_(None) | Track.artist_id.in_((-1, -2, -3)))
+                        .order_by(Track.id)
                         .limit(1)
                     ).first()
-
-                    if not track_to_repair:
-                        print("🏁 Fin du traitement : plus de pistes à réparer.")
-                        self.is_running = False
+                    if track is None:
                         break
 
-                    full_title = track_to_repair.title or "Unknown"
-                    artist_name, song_name = self._get_parts(full_title)
-
-                    # res = await self._search_recording_by_musicbrainz(db, track_to_repair, artist_name, song_name)
-                    suggestions = await self._get_spotify_suggestions(song_name, artist_name, track_to_repair.duration_ms)
-
-                    if not suggestions:
-                        print(f"❌ Aucun match Spotify pour {song_name}")
-                        track_to_repair.artist_id = -2 # Introuvable
-                        db.add(track_to_repair)
+                    legacy_status = {-2: "unmatched", -3: "review"}.get(track.artist_id)
+                    if legacy_status is not None:
+                        track.artist_id = None
+                        db.add(AppleTrackEnrichment(track_id=track.id, status=legacy_status))
                         db.commit()
                         continue
 
-                    # 3. ANALYSE DES RÉSULTATS
-                    # Si on a un seul résultat et qu'il est très proche en durée
-                    if len(suggestions) == 1:
-                        print(f"🚀 Auto-certification Spotify : {song_name}")
-                        self._apply_spotify_metadata(db, track_to_repair, suggestions[0])
-                        db.commit()
+                    artist, title = self._get_parts(track.title or "Unknown")
+                    suggestions = await self._get_spotify_suggestions(title, artist, track.duration_ms)
+                    if not suggestions:
+                        track.artist_id = None
+                        db.add(AppleTrackEnrichment(track_id=track.id, status="unmatched"))
+                    elif len(suggestions) == 1:
+                        self._apply_spotify_metadata(db, track, suggestions[0])
                     else:
-                        # Ambiguité -> Manuel
-                        print(f"📝 Ambiguité Spotify ({len(suggestions)} choix). Création Request.")
-                        self._create_spotify_validation_request(db, track_to_repair, suggestions, reason=f"Ambiguité Spotify ({len(suggestions)} choix) pour {song_name}.")
-                        db.commit()
+                        track.artist_id = None
+                        db.add(AppleTrackEnrichment(track_id=track.id, status="review"))
+                        db.add(CreateRequest(
+                            track_id=track.id,
+                            match_data={"suggestions": suggestions},
+                            reason=f"Ambiguïté Spotify ({len(suggestions)} choix) pour {title}.",
+                        ))
+                    db.commit()
 
-                    db.expire_all()
-
-                except Exception as e:
-                    print(f"⚠️ Erreur worker : {e}")
-                    db.rollback()
-                    await asyncio.sleep(5)
-                
-        # Lancer le MergeWorker pour nettoyer les albums/artistes doublons
-        await merge_worker.merge_repair()
+            await merge_worker.merge_repair()
+        except Exception:
+            logger.exception("Enrichissement Apple Music suspendu. Les titres en attente seront repris au prochain lancement.")
+        finally:
+            self.is_running = False
 
     async def _get_spotify_suggestions(self, song_name, artist_name, target_duration_ms):
         sp = get_spotify_client()
-        # Sans artiste connu, on cherche sur le titre seul plutôt que sur « artist: » vide
         query = f"track:{song_name} artist:{artist_name}" if artist_name else f"track:{song_name}"
-        
-        try:
-            res = await run_spotify_task(sp.search, q=query, limit=1, type='track')
-            items = res['tracks'].get('items', [])
-            
-            valid_suggestions = []
-            for item in items:
-                # Filtre de sécurité : la durée doit être cohérente (+/- 3 secondes)
-                # C'est ce qui évite de confondre un Single avec une version Extended
-                if target_duration_ms and abs(item['duration_ms'] - target_duration_ms) > 3000: continue
-                    
-                # On reformate l'objet pour qu'il soit compatible avec ton Front
-                valid_suggestions.append({
-                    "id": item['id'],
-                    "title": item['name'],
-                    "artist": item['artists'][0]['name'],
-                    "artist_id": item['artists'][0]['id'],
-                    "album": item['album']['name'],
-                    "album_id": item['album']['id'],
-                    "image_url": item['album']['images'][0]['url'] if item['album']['images'] else None,
-                    "duration_ms": item['duration_ms'],
-                    "isrc": item.get('external_ids', {}).get('isrc'),
-                    "release_date": item['album'].get('release_date')
-                })
-                
-            return valid_suggestions
-        except Exception: return []
-
-    def _create_spotify_validation_request(self, db: Session, track: Track, suggestions: list, reason: str):
-        """
-        Crée une CreateRequest basée sur les suggestions Spotify.
-        Le track est marqué artist_id = -3 pour ne pas être re-traité par le worker
-        tant que l'admin n'a pas choisi.
-        """
-        try:
-            # Création de la requête avec le nouveau format de données Spotify
-            new_cr = CreateRequest(
-                track_id=track.id,
-                match_data={"suggestions": suggestions}, 
-                reason=reason
-            )
-            
-            # -3 = "En attente de choix manuel Spotify"
-            track.artist_id = -3
-            
-            db.add(new_cr)
-            db.add(track)
-            
-            # On commit ici pour libérer la ligne en DB et la rendre visible sur l'admin
-            db.commit()
-            print(f"📦 CreateRequest créée pour '{track.title}' (ID: {track.id}) avec {len(suggestions)} suggestions Spotify.")
-            
-        except Exception as e:
-            print(f"⚠️ Erreur lors de la création de la validation request : {e}")
-            db.rollback()
-            raise e
+        response = await run_spotify_task(sp.search, q=query, limit=1, type="track")
+        suggestions = []
+        for item in response["tracks"]["items"]:
+            if target_duration_ms and abs(item["duration_ms"] - target_duration_ms) > 3000:
+                continue
+            suggestions.append({
+                "id": item["id"],
+                "title": item["name"],
+                "artist": item["artists"][0]["name"],
+                "artist_id": item["artists"][0]["id"],
+                "album": item["album"]["name"],
+                "album_id": item["album"]["id"],
+                "image_url": item["album"]["images"][0]["url"] if item["album"]["images"] else None,
+                "duration_ms": item["duration_ms"],
+                "isrc": item.get("external_ids", {}).get("isrc"),
+                "release_date": item["album"].get("release_date"),
+            })
+        return suggestions
 
     def _get_parts(self, full_title: str):
         parts = full_title.split(" - ")
@@ -172,8 +130,7 @@ class AppleMusicWorker:
         active_artist = self._get_or_create_artist(db, artist_name, sp_art_id) 
         
         if not active_artist:
-            print(f"❌ Erreur critique : Impossible de créer l'artiste {artist_name}")
-            return
+            raise RuntimeError(f"Impossible de créer l'artiste {artist_name}")
         print(f"✅ Artiste validé : {active_artist.name}")
 
         # 2. GESTION DE L'ALBUM

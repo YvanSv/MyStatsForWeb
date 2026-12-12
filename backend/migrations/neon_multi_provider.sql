@@ -336,6 +336,13 @@ BEGIN
     END;
     $fn$;
 
+    CREATE TABLE appletrackenrichment (
+        track_id INTEGER NOT NULL,
+        status VARCHAR NOT NULL,
+        PRIMARY KEY (track_id),
+        FOREIGN KEY(track_id) REFERENCES track (id) ON DELETE CASCADE
+    );
+
     -- Statistiques fraîches (sinon plans d'exécution médiocres pour les contrôles dans la même transaction)
     ANALYZE public."user"; ANALYZE public.useraccount; ANALYZE public.artist; ANALYZE public.album; ANALYZE public.track;
     ANALYZE public.trackhistory; ANALYZE public.artistmapping; ANALYZE public.albummapping; ANALYZE public.trackmapping;
