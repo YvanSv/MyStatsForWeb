@@ -2,11 +2,13 @@ import base64
 import binascii
 import re
 from fastapi import APIRouter, Cookie, HTTPException, Depends
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 from app.database import get_session
 from app.models import User
+from app.utils.profile_defaults import profile_permissions
 from app.utils.user_lookup import get_user_by_slug_or_404
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Optional
 from app.response_message import UserSettingsResponse, UserUpdateResponse
 
@@ -28,11 +30,18 @@ def validate_image_url(v: Optional[str]) -> Optional[str]:
 
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
-    bio: Optional[str] = None
+    bio: Optional[str] = Field(default=None, max_length=500)
     slug: Optional[str] = None
     avatar_url: Optional[str] = None
     banner_url: Optional[str] = None
     perms: Optional[Dict[str, bool]] = None
+
+    @field_validator("display_name", "perms")
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Ce champ ne peut pas être nul.")
+        return value
 
     @field_validator("avatar_url", "banner_url")
     @classmethod
@@ -62,6 +71,14 @@ def verify_owner(slug: str, session_id: str, db: Session):
     return target
 
 router = APIRouter()
+
+
+def _settings(user: User) -> UserSettingsResponse:
+    return UserSettingsResponse(
+        display_name=user.display_name, bio=user.bio, slug=user.slug,
+        avatar_url=user.avatar_url, banner_url=user.banner_url, perms=profile_permissions(user),
+    )
+
 
 @router.patch(
     "/{slug}",
@@ -93,33 +110,29 @@ def update_user_profile(
     db_user = verify_owner(slug, session_id, session)
     update_data = user_data.model_dump(exclude_unset=True)
 
-    if "slug" in update_data and update_data["slug"] != db_user.slug:
-        is_taken = session.exec(select(User.id).where(User.slug == update_data["slug"])).first()
+    new_slug = update_data.get("slug")
+    changes_slug = new_slug is not None and new_slug != db_user.slug
+    if changes_slug:
+        is_taken = session.exec(select(User.id).where(User.slug == new_slug)).first()
         if is_taken: raise HTTPException(status_code=400, detail="Cet url personnalisé est déjà pris.")
     if "display_name" in update_data and len(update_data["display_name"]) > 20:
         raise HTTPException(status_code=402, detail="Nom d'affichage trop long.")
 
     for key, value in update_data.items():
         if key == "perms" and isinstance(value, dict):
-            current_perms = getattr(db_user, "perms") or {}
-            setattr(db_user, "perms", {**current_perms, **value})
+            db_user.perms = {**profile_permissions(db_user), **value}
         else: setattr(db_user, key, value)
     session.add(db_user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        if changes_slug and session.exec(select(User.id).where(User.slug == new_slug)).first() is not None:
+            raise HTTPException(status_code=400, detail="Cet url personnalisé est déjà pris.")
+        raise
     session.refresh(db_user)
 
-    return {
-        "status": "success",
-        "message": "Profil mis à jour avec succès",
-        "user": {
-            "display_name": db_user.display_name,
-            "bio": db_user.bio,
-            "slug": db_user.slug,
-            "avatar_url": db_user.avatar_url,
-            "banner_url": db_user.banner_url,
-            "perms": db_user.perms
-        }
-    }
+    return UserUpdateResponse(user=_settings(db_user))
 
 @router.get("/{slug}", response_model=UserSettingsResponse)
 def get_user_settings(
@@ -138,4 +151,4 @@ def get_user_settings(
     **Champs sensibles :**
     Cette route expose l'objet `perms`, qui contient les réglages de confidentialité (ex: `dashboard: private/public`) que seul l'utilisateur doit pouvoir consulter et modifier.
     """
-    return verify_owner(slug, session_id, session)
+    return _settings(verify_owner(slug, session_id, session))

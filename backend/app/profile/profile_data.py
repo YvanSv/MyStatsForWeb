@@ -14,7 +14,7 @@ from app.data_import.workers.spotify.utils.spotify_token import (
 )
 from app.utils.rating import get_formula
 from app.utils.user_lookup import get_user_by_slug_or_404
-from app.utils.profile_defaults import DEFAULT_BANNER, DEFAULT_PROFILE_BANNER, default_artist_image, default_avatar
+from app.utils.profile_defaults import DEFAULT_BANNER, DEFAULT_PROFILE_BANNER, default_artist_image, default_avatar, profile_permissions
 
 def get_optional_user(session_id: Optional[str], db: Session):
     if not session_id: return None
@@ -48,19 +48,20 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
     - **Fallback visuel** : Utilisation de DiceBear (avatars) et Unsplash (bannières) si l'utilisateur n'a pas personnalisé son profil.
     """
     target_user = get_user_by_slug_or_404(session, slug, detail="Profil introuvable")
+    permissions = profile_permissions(target_user)
 
     # Identifier qui regarde (le visiteur)
     visitor = get_optional_user(session_id, session)
     is_owner = visitor is not None and visitor.id == target_user.id
     # On bloque si le profil est privé ET que ce n'est pas le proprio
-    if not target_user.perms.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
+    if not permissions.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
 
     # --- INITIALISATION ---
     top_tracks, top_artists, top_albums = [], [], []
     total_minutes,total_streams = 0,0
 
     # --- TOP 50 TRACKS ---
-    if target_user.perms.get("favorites", True) or is_owner:
+    if permissions.get("favorites", True) or is_owner:
         top_tracks_raw = get_top_entities(session, Track, TrackHistory.track_id,target_user.id,50)
         top_tracks = [{
             "name": t.title,
@@ -95,7 +96,7 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
         } for art, count, m, eng, r in top_artists_raw]
 
     # --- STATS GLOBALES (Minutes & Streams) ---
-    if target_user.perms.get("stats", True) or is_owner:
+    if permissions.get("stats", True) or is_owner:
         stats = get_stats(target_user.id,session)
         total_minutes = stats.get("min", 0)
         total_streams = stats.get("str", 0)
@@ -108,13 +109,13 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
         "total_minutes": total_minutes,
         "total_streams": total_streams,
         # --- HEURE DE POINTE (Peak Hour) ---
-        "peak_hour": get_peak_hour(target_user.id,session) if target_user.perms.get("stats", True) or is_owner else "N/A",
+        "peak_hour": get_peak_hour(target_user.id,session) if permissions.get("stats", True) or is_owner else "N/A",
         "top_50_tracks": top_tracks,
         "top_50_artists": top_artists,
         "top_50_albums": top_albums,
         # --- 50 DERNIÈRES ÉCOUTES ---
-        "recent_tracks": get_historique(target_user,50,session) if target_user.perms.get("history", True) or is_owner else [],
-        "perms": target_user.perms,
+        "recent_tracks": get_historique(target_user,50,session) if permissions.get("history", True) or is_owner else [],
+        "perms": permissions,
         # Style d'avatar réservé : décidé par le serveur (compte administrateur), jamais par le pseudo
         "is_special": bool(target_user.isadmin),
     }
@@ -143,19 +144,20 @@ def get_user_simple_profile(slug: str, session: Session = Depends(get_session), 
     - **Fallback visuel** : Utilisation de DiceBear (avatars) et Unsplash (bannières) si l'utilisateur n'a pas personnalisé son profil.
     """
     target_user = get_user_by_slug_or_404(session, slug, detail="Profil introuvable")
+    permissions = profile_permissions(target_user)
 
     # Identifier qui regarde (le visiteur)
     visitor = get_optional_user(session_id, session)
     is_owner = visitor is not None and visitor.id == target_user.id
     # On bloque si le profil est privé ET que ce n'est pas le proprio
-    if not target_user.perms.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
+    if not permissions.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
 
     return {
         "display_name": target_user.display_name,
         "avatar": target_user.avatar_url or default_avatar(target_user),
         "bio": target_user.bio or "Aucune biographie.",
         "banner": target_user.banner_url or DEFAULT_BANNER,
-        "perms": target_user.perms
+        "perms": permissions
     }
 
 def get_historique(target_user: User, limit: int,session: Session):
@@ -265,14 +267,15 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
     Fonction générique pour récupérer les Tops (Track, Artist) via l'API Spotify.
     """
     target_user = get_user_by_slug_or_404(session, slug, detail="Profil introuvable")
+    permissions = profile_permissions(target_user)
 
     # Identifier qui regarde (le visiteur)
     visitor = get_optional_user(session_id, session)
     is_owner = visitor is not None and visitor.id == target_user.id
     # On bloque si le profil est privé ET que ce n'est pas le proprio
-    if not target_user.perms.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
+    if not permissions.get("profile", True) and not is_owner: raise HTTPException(status_code=403, detail="Profil privé")
     
-    if not is_owner and not target_user.perms.get("stats", True):
+    if not is_owner and not permissions.get("stats", True):
         return UserProfileTopsResponse()
 
     try:

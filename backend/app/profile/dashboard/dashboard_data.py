@@ -5,6 +5,7 @@ import sqlalchemy
 from sqlmodel import Session, col, select, func, desc, distinct, cast, Float, extract
 from app.database import get_session
 from app.models import TrackHistory, Track, Album, Artist, User
+from app.utils.profile_defaults import profile_permissions
 from app.utils.user_lookup import get_user_by_slug_or_404
 
 router = APIRouter()
@@ -116,7 +117,8 @@ def get_target_user_and_check_perms(slug: str, session_id: Optional[str], sessio
     
     # Le dashboard n'est public que si le profil ET le dashboard le sont
     # .get() permet de définir une valeur par défaut si la clé n'existe pas
-    has_public_access = target_user.perms.get("profile", True) and target_user.perms.get("dashboard", True)
+    permissions = profile_permissions(target_user)
+    has_public_access = permissions.get("profile", True) and permissions.get("dashboard", True)
     
     if not is_owner and not has_public_access: raise HTTPException(status_code=403, detail="Ce dashboard est privé")
         
