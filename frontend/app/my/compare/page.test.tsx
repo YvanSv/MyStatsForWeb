@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { frExplore as dict } from "@/app/constants/locales/explore";
+import { API_ENDPOINTS } from "@/app/constants/routes";
+import { apiRequest } from "@/app/services/api";
+import ComparePage from "./page";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock("@/app/context/languageContext", async () => {
+  const { languages } = await import("@/app/constants/locales/lang");
+  return { useLanguage: () => ({ t: languages.fr }) };
+});
+vi.mock("@/app/components/auth/ProtectedRoute", () => ({
+  default: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("@/app/services/api", () => ({ apiRequest: vi.fn() }));
+vi.mock("recharts", () => ({ ResponsiveContainer: () => null, LineChart: () => null, CartesianGrid: () => null, Line: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
+
+const initialQuery = "start_a=2026-06-01&end_a=2026-06-03&start_b=2026-06-10&end_b=2026-06-14";
+const request = vi.mocked(apiRequest);
+const originalUrl = window.location.href;
+
+beforeEach(() => {
+  window.history.replaceState(null, "", `/my/compare?${initialQuery}`);
+  request.mockReset().mockResolvedValue({ a: [], b: [], up: [], down: [] });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.history.replaceState(null, "", originalUrl);
+});
+
+it("actualise le compteur de jours avant de comparer les nouvelles dates", async () => {
+  const consoleError = vi.spyOn(console, "error");
+  const { rerender } = render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  const periodA = within(screen.getByRole("group", { name: dict.periodA }));
+  expect(periodA.getByText("3 jours")).toBeInTheDocument();
+
+  fireEvent.change(periodA.getByLabelText(dict.end), { target: { value: "2026-06-04" } });
+  expect(periodA.getByText("4 jours")).toBeInTheDocument();
+  expect(window.location.search).toBe(`?${initialQuery}`);
+  expect(request).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: dict.apply }));
+  rerender(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  const updatedQuery = initialQuery.replace("end_a=2026-06-03", "end_a=2026-06-04");
+  expect(request).toHaveBeenLastCalledWith(`${API_ENDPOINTS.COMPARISON}?${updatedQuery}`);
+  expect(consoleError.mock.calls.map(([message]) => message)).not.toContainEqual(
+    expect.stringContaining("Encountered two children with the same key"),
+  );
+});
+
+it("signale une période inversée sans modifier la comparaison", async () => {
+  render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  const periodB = within(screen.getByRole("group", { name: dict.periodB }));
+  fireEvent.change(periodB.getByLabelText(dict.end), { target: { value: "2026-06-09" } });
+  fireEvent.click(screen.getByRole("button", { name: dict.apply }));
+
+  expect(screen.getByRole("alert")).toHaveTextContent(dict.periodLimit);
+  expect(window.location.search).toBe(`?${initialQuery}`);
+  expect(request).toHaveBeenCalledTimes(1);
+});

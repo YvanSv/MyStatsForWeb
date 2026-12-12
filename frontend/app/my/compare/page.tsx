@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined } from "lucide-react";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
@@ -14,8 +15,21 @@ import { itemDetailPath } from "@/app/services/url";
 
 const DAY_MS = 86400000;
 const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
+type Selection = Record<typeof KEYS[number], string>;
+
+const PERIODS = ["a", "b"] as const;
+const PERIOD_STYLE = {
+  a: { panel: "border-blue-300/25 bg-blue-300/[0.05]", accent: "text-blue-300", icon: "bg-blue-300/10", stroke: "#93c5fd" },
+  b: { panel: "border-vert/25 bg-vert/[0.05]", accent: "text-vert", icon: "bg-vert/10", stroke: "#1dd05d" },
+};
+
 const shiftDate = (date: string, days: number) => new Date(dateAtUtc(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
-const isDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(dateAtUtc(value).getTime());
+const isDate = (value: string | null): value is string => {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = dateAtUtc(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+const periodDays = (start: string, end: string) => (dateAtUtc(end).getTime() - dateAtUtc(start).getTime()) / DAY_MS + 1;
 
 export default function ComparePage() {
   const skeleton = <div className="mx-auto my-8 h-64 w-full max-w-6xl rounded-2xl bg-white/5 motion-safe:animate-pulse" />;
@@ -24,78 +38,145 @@ export default function ComparePage() {
 
 function CompareContent() {
   const params = useSearchParams();
-  const { t } = useLanguage();
-  const dict = t.explore;
+  const { t: { explore: dict } } = useLanguage();
   const initialEnd = params.get("end_b");
   const endB = isDate(initialEnd) ? initialEnd : todayUtc();
   const initialStart = params.get("start_b");
   const startB = isDate(initialStart) ? initialStart : shiftDate(endB, -6);
-  const span = Math.max(1, Math.round((dateAtUtc(endB).getTime() - dateAtUtc(startB).getTime()) / DAY_MS) + 1);
+  const span = Math.max(1, periodDays(startB, endB));
   const defaults = { start_a: shiftDate(startB, -span), end_a: shiftDate(startB, -1), start_b: startB, end_b: endB };
   const selection = Object.fromEntries(KEYS.map((key) => {
     const date = params.get(key);
     return [key, isDate(date) ? date : defaults[key]];
-  })) as Record<typeof KEYS[number], string>;
+  })) as Selection;
   const query = new URLSearchParams(selection).toString();
-  const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
-  const [formError, setFormError] = useState(false);
-  const number = new Intl.NumberFormat(t.common.locale, { maximumFractionDigits: 1 });
-  const series = data ? Array.from({ length: Math.max(data.a.length, data.b.length) }, (_, index) => ({
-    day: index + 1, a: data.a[index] ? data.a[index].ms / 60000 : null, b: data.b[index] ? data.b[index].ms / 60000 : null,
-  })) : [];
 
-  return <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
+  return <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
     <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{dict.comparison}</h1>
-    <form key={query} className="grid gap-3 rounded-2xl border border-white/10 bg-white/5 p-4 sm:grid-cols-2" onSubmit={(event) => {
+    <PeriodForm key={`form:${query}`} selection={selection} />
+    <ComparisonResults key={`results:${query}`} selection={selection} query={query} />
+  </main>;
+}
+
+function PeriodForm({ selection }: { selection: Selection }) {
+  const { t: { explore: dict, common: { locale } } } = useLanguage();
+  const [draft, setDraft] = useState(selection);
+  const [formError, setFormError] = useState(false);
+  const formatDays = new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "long" });
+
+  return (
+    <form className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3 sm:p-4" onSubmit={(event) => {
       event.preventDefault();
-      const values = new FormData(event.currentTarget);
-      const next = Object.fromEntries(KEYS.map((key) => [key, String(values.get(key))])) as typeof selection;
-      for (const [start, end] of [[next.start_a, next.end_a], [next.start_b, next.end_b]]) {
-        if (start > end || (dateAtUtc(end).getTime() - dateAtUtc(start).getTime()) / DAY_MS >= 3660) {
+      for (const period of PERIODS) {
+        const start = draft[`start_${period}`];
+        const end = draft[`end_${period}`];
+        if (!isDate(start) || !isDate(end) || start > end || periodDays(start, end) > 3660) {
           setFormError(true);
           return;
         }
       }
       setFormError(false);
       const url = new URL(window.location.href);
-      url.search = new URLSearchParams(next).toString();
+      url.search = new URLSearchParams(draft).toString();
       window.history.replaceState(null, "", url);
     }}>
-      {(["a", "b"] as const).map((period) => <fieldset key={period} className="grid min-w-0 grid-cols-2 gap-2">
-        <legend className="pb-2 text-sm font-semibold">{period === "a" ? dict.periodA : dict.periodB}</legend>
-        {(["start", "end"] as const).map((boundary) => {
-          const key = `${boundary}_${period}` as const;
-          return <label key={key} className="grid min-w-0 gap-1 text-xs text-gray-300">{dict[boundary]}
-            <input name={key} type="date" required defaultValue={selection[key]} className="min-h-10 w-full min-w-0 rounded-xl border border-white/15 bg-bg1 px-2 text-sm text-white [color-scheme:dark]" />
-          </label>;
+      <div className="grid gap-3 md:grid-cols-2">
+        {PERIODS.map((period) => {
+          const label = period === "a" ? dict.periodA : dict.periodB;
+          const style = PERIOD_STYLE[period];
+          const days = periodDays(draft[`start_${period}`], draft[`end_${period}`]);
+          return (
+            <fieldset key={period} className={`min-w-0 rounded-xl border p-3 sm:p-4 ${style.panel}`}>
+              <legend className="sr-only">{label}</legend>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className={`flex items-center gap-2.5 font-semibold ${style.accent}`} aria-hidden="true">
+                  <span className={`grid size-8 place-items-center rounded-lg ${style.icon}`}><CalendarDays size={16} /></span>
+                  {label}
+                </div>
+                {days > 0 && <span className="rounded-full bg-black/25 px-2.5 py-1 text-xs tabular-nums text-gray-300">{formatDays.format(days)}</span>}
+              </div>
+              <div className="grid gap-2 min-[380px]:grid-cols-2 sm:gap-3">
+                {(["start", "end"] as const).map((boundary) => {
+                  const key = `${boundary}_${period}` as const;
+                  return (
+                    <label key={key} className="grid min-w-0 gap-1.5 text-xs font-medium text-gray-300">
+                      {dict[boundary]}
+                      <input name={key} type="date" required value={draft[key]}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setDraft((current) => ({ ...current, [key]: value }));
+                        }}
+                        className="block h-11 w-full min-w-0 appearance-none rounded-lg border border-white/15 bg-bg1 px-2 text-sm tabular-nums text-white transition-colors [color-scheme:dark] hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:px-3" />
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
         })}
-      </fieldset>)}
-      {formError && <p role="alert" className="text-sm text-amber-300 sm:col-span-2">{dict.periodLimit}</p>}
-      <button type="submit" className="w-fit rounded-xl bg-vert px-4 py-2 text-sm font-semibold text-bg1 sm:col-span-2">{dict.apply}</button>
+      </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        {formError && <p role="alert" className="text-sm text-amber-300">{dict.periodLimit}</p>}
+        <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-vert px-4 text-sm font-semibold text-bg1 transition-colors hover:bg-vert/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:ml-auto">
+          <ChartNoAxesCombined size={17} aria-hidden="true" />{dict.apply}
+        </button>
+      </div>
     </form>
-    {loading && <p role="status" className="text-sm text-gray-400">{dict.loading}</p>}
-    {!loading && error != null && <p role="status" className="text-sm text-amber-300">{dict.failed} <button type="button" className="underline" onClick={retry}>{dict.retry}</button></p>}
-    {data && !error && <>
-      <section aria-label={dict.comparison} className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-        <div className="grid grid-cols-2 gap-2">
-          {(["a", "b"] as const).map((period) => <Link key={period} className="rounded-xl bg-white/5 p-3 hover:bg-white/10"
-            href={journalPath(selection[`start_${period}`], selection[`end_${period}`])}>
-            <span className={period === "a" ? "text-blue-300" : "text-vert"}>{period === "a" ? dict.periodA : dict.periodB}</span>
-            <p className="text-xl font-semibold tabular-nums">{number.format(data[period].reduce((sum, day) => sum + day.ms, 0) / 60000)} min</p>
-            <p className="text-xs text-gray-400">{number.format(data[period].reduce((sum, day) => sum + day.plays, 0))} {dict.plays.toLowerCase()}</p>
-          </Link>)}
+  );
+}
+
+function ComparisonResults({ selection, query }: { selection: Selection; query: string }) {
+  const { t: { explore: dict, common: { locale } } } = useLanguage();
+  const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+
+  if (loading) return (
+    <div role="status" className="h-96 rounded-2xl border border-white/10 bg-white/[0.035] motion-safe:animate-pulse">
+      <span className="sr-only">{dict.loading}</span>
+    </div>
+  );
+  if (error != null) return <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-300">{dict.failed} <button type="button" className="underline" onClick={retry}>{dict.retry}</button></p>;
+  if (!data) return null;
+
+  const series = Array.from({ length: Math.max(data.a.length, data.b.length) }, (_, index) => ({
+    day: index + 1, a: data.a[index] ? data.a[index].ms / 60000 : null, b: data.b[index] ? data.b[index].ms / 60000 : null,
+  }));
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+
+  return (
+    <>
+      <section aria-labelledby="comparison-chart-title" className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5">
+        <h2 id="comparison-chart-title" className="text-lg font-semibold">{dict.minutesPerDay}</h2>
+        <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
+          {PERIODS.map((period) => {
+            const start = selection[`start_${period}`];
+            const end = selection[`end_${period}`];
+            const style = PERIOD_STYLE[period];
+            return (
+              <Link key={period} title={dict.journal} href={journalPath(start, end)}
+                className={`group relative min-w-0 rounded-xl border p-3 pr-9 transition-colors hover:border-current focus-visible:outline-2 focus-visible:outline-offset-2 ${style.panel} ${style.accent}`}>
+                <span className="text-sm font-semibold">{period === "a" ? dict.periodA : dict.periodB}</span>
+                <ArrowRight size={16} aria-hidden="true" className="absolute right-3 top-3 transition-transform motion-safe:group-hover:translate-x-0.5" />
+                <p className="text-xs text-gray-300">{date.formatRange(dateAtUtc(start), dateAtUtc(end))}</p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <p className="text-xl font-semibold tabular-nums text-white">{number.format(data[period].reduce((sum, day) => sum + day.ms, 0) / 60000)} min</p>
+                  <p className="text-xs tabular-nums text-gray-400">{number.format(data[period].reduce((sum, day) => sum + day.plays, 0))} {dict.plays.toLowerCase()}</p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
-        <div className="h-64 min-w-0" aria-label={`${dict.minutes} · ${dict.day}`}>
+        <div className="h-64 min-w-0 sm:h-72">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={series} margin={{ left: 0, right: 12, top: 8 }}>
               <CartesianGrid stroke="#ffffff14" vertical={false} />
-              <XAxis dataKey="day" stroke="#9ca3af" tickFormatter={(value) => `${dict.day} ${value}`} />
-              <YAxis stroke="#9ca3af" width={45} />
+              <XAxis dataKey="day" stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={10} tickFormatter={(value) => `${dict.day} ${value}`} />
+              <YAxis stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={8} width={45} />
               <Tooltip labelFormatter={(value) => `${dict.day} ${value}`} formatter={(value) => `${number.format(Number(value))} min`}
-                contentStyle={{ background: "#151515", border: "1px solid #444", borderRadius: 12 }} />
-              <Legend />
-              <Line dataKey="a" name={dict.periodA} stroke="#93c5fd" strokeWidth={2} dot={series.length === 1} isAnimationActive={false} />
-              <Line dataKey="b" name={dict.periodB} stroke="#1dd05d" strokeWidth={2} dot={series.length === 1} isAnimationActive={false} />
+                cursor={{ stroke: "#ffffff26", strokeDasharray: "4 4" }}
+                contentStyle={{ background: "#151515", border: "1px solid #ffffff20", borderRadius: 12 }} />
+              {PERIODS.map((period) => <Line key={period} dataKey={period} name={period === "a" ? dict.periodA : dict.periodB}
+                stroke={PERIOD_STYLE[period].stroke} strokeWidth={2.5} dot={series.length === 1} isAnimationActive={false} />)}
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -104,16 +185,24 @@ function CompareContent() {
         <h2 id="artist-changes-title" className="text-xl font-semibold">{dict.changes}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["up", "down"] as const).map((direction) => <div key={direction} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <h3 className="mb-2 font-semibold">{direction === "up" ? dict.rises : dict.falls}</h3>
+            <h3 className="mb-3 flex items-center gap-2 font-semibold">
+              {direction === "up" ? <ArrowUpRight size={17} className="text-vert" aria-hidden="true" /> : <ArrowDownRight size={17} className="text-orange-300" aria-hidden="true" />}
+              {direction === "up" ? dict.rises : dict.falls}
+            </h3>
             {data[direction].length === 0 ? <p className="text-sm text-gray-400">{dict.noChanges}</p> : <ul className="divide-y divide-white/10">
               {data[direction].map((artist) => <li key={artist.id} className="flex justify-between gap-3 py-2 text-sm">
                 <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath("artist", artist.id, utcPeriodQuery(selection.start_b, selection.end_b))}>{artist.name}</Link>
-                <span className="shrink-0 tabular-nums text-gray-300">{artist.a} → {artist.b} ({artist.delta > 0 ? "+" : ""}{artist.delta})</span>
+                <span className="flex shrink-0 items-center gap-2 tabular-nums text-gray-300">
+                  <span>{number.format(artist.a)} → {number.format(artist.b)}</span>
+                  <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${direction === "up" ? "bg-vert/10 text-vert" : "bg-orange-300/10 text-orange-300"}`}>
+                    {artist.delta > 0 ? "+" : ""}{number.format(artist.delta)}
+                  </span>
+                </span>
               </li>)}
             </ul>}
           </div>)}
         </div>
       </section>
-    </>}
-  </main>;
+    </>
+  );
 }
