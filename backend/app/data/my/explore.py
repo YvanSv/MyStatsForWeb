@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, case, func, literal, or_, union_all
 from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
@@ -125,6 +125,26 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         for period in (in_a, in_b) for entity in entities.values()
     ])).one()
 
+    def discovery_counts(kind, entity):
+        first_plays = (select(func.min(TrackHistory.played_at).label("first_play"))
+                       .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
+                       .where(TrackHistory.user_id == user_id, TrackHistory.played_at < max(a_end, b_end),
+                              entity.is_not(None))
+                       .group_by(entity).subquery())
+        first_play = first_plays.c.first_play
+        return select(
+            literal(kind),
+            func.count(case((and_(first_play >= a_start, first_play < a_end), 1))),
+            func.count(case((and_(first_play >= b_start, first_play < b_end), 1))),
+        )
+
+    discoveries = {"a": {}, "b": {}}
+    for kind, count_a, count_b in db.exec(union_all(*[
+        discovery_counts(kind, entity) for kind, entity in entities.items()
+    ])):
+        discoveries["a"][kind] = count_a
+        discoveries["b"][kind] = count_b
+
     def changes(model, name, entity_id):
         ranking = (history.join(model, model.id == entity_id) if model is not Track else history)
         counts = (ranking.with_only_columns(
@@ -152,6 +172,7 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
             "a": dict(zip(entities, distinct_counts[:3])),
             "b": dict(zip(entities, distinct_counts[3:])),
         },
+        "discoveries": discoveries,
         "track_changes": changes(Track, Track.title, Track.id),
         "album_changes": changes(Album, Album.name, album_id),
     }

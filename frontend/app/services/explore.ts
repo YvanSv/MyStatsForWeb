@@ -23,6 +23,7 @@ export interface Comparison extends ListeningChanges {
   a: ComparisonDay[];
   b: ComparisonDay[];
   distinct?: Record<"a" | "b", DistinctCounts>;
+  discoveries?: Record<"a" | "b", DistinctCounts>;
   track_changes?: ListeningChanges;
   album_changes?: ListeningChanges;
 }

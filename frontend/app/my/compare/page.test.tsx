@@ -104,6 +104,7 @@ it("compare les moyennes sur la durée de chaque période et ouvre les fiches fi
     a: [{ date: "2026-06-01", ms: 360000, plays: 6 }],
     b: [{ date: "2026-06-10", ms: 300000, plays: 5 }],
     distinct: { a: { tracks: 3, albums: 2, artists: 2 }, b: { tracks: 4, albums: 3, artists: 3 } },
+    discoveries: { a: { tracks: 1, albums: 1, artists: 0 }, b: { tracks: 3, albums: 2, artists: 1 } },
     up: [], down: [],
     track_changes: { up: [], down: [track] },
     album_changes: { up: [album], down: [] },
@@ -114,6 +115,7 @@ it("compare les moyennes sur la durée de chaque période et ouvre les fiches fi
     .getAllByRole("cell").map(cell => cell.textContent);
   expect(cells(dict.playsPerDay)).toEqual(["2", "1", "-1"]);
   expect(cells(dict.distinctTracks)).toEqual(["3", "4", "+1"]);
+  expect(cells(dict.discoveredTracks)).toEqual(["1", "3", "+2"]);
 
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.album }));
   expect(screen.getByRole("link", { name: album.name })).toHaveAttribute("href", expect.stringContaining("/my/albums/8?"));

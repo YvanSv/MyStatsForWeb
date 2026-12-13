@@ -96,6 +96,26 @@ def test_compare_handles_overlapping_periods_and_an_empty_period(client, library
     assert empty["track_changes"]["up"][0]["delta"] == 2
 
 
+def test_compare_counts_only_first_plays_as_discoveries(client, library, db):
+    user, song, _ = library
+    bonus = Track(title="Nouveau titre sur un ancien album", album_id=song.album_id, artist_id=song.artist_id)
+    db.add(bonus)
+    db.flush()
+    for day in (5, 6):
+        db.add(TrackHistory(user_id=user.id, track_id=bonus.id, played_at=datetime(2026, 6, day), ms_played=60000,
+                            provider=MusicProvider.SPOTIFY))
+    db.commit()
+    response = client.get("/data/my/compare", params={
+        "start_a": "2026-06-05", "end_a": "2026-06-05",
+        "start_b": "2026-06-06", "end_b": "2026-06-06",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["discoveries"] == {
+        "a": {"tracks": 1, "albums": 0, "artists": 0},
+        "b": {"tracks": 0, "albums": 0, "artists": 0},
+    }
+
+
 def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch):
     class FrozenDatetime(datetime):
         @classmethod

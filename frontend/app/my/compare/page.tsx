@@ -203,6 +203,13 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
       metrics.push({ label, a: data.distinct.a[key], b: data.distinct.b[key] });
     }
   }
+  if (data.discoveries) {
+    for (const [key, label] of [
+      ["tracks", dict.discoveredTracks], ["albums", dict.discoveredAlbums], ["artists", dict.discoveredArtists],
+    ] as const) {
+      metrics.push({ label, a: data.discoveries.a[key], b: data.discoveries.b[key] });
+    }
+  }
 
   const changes = { artist: data, track: data.track_changes, album: data.album_changes };
   const currentChanges = changes[itemType] ?? data;
