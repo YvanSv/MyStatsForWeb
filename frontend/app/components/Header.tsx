@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FRONT_ROUTES } from "../constants/routes";
@@ -172,9 +172,12 @@ export default function Header() {
 
             <PopoverMenu additional="-ml-4">
               {dropdown_menu.map(v => (
-                <MenuButton key={v.id} href={v.path} onClick={closeMobileNav}
-                  additional={`transition-all duration-300 ease-out text1`}
-                >{v.icon}{v.label}</MenuButton>
+                <Fragment key={v.id}>
+                  {v.id === "account" && <hr className="mx-2 border-0 border-t border-white/10" />}
+                  <MenuButton href={v.path} onClick={closeMobileNav}
+                    additional={`transition-all duration-300 ease-out text1`}
+                  >{v.icon}{v.label}</MenuButton>
+                </Fragment>
               ))}
               <div className="h-[1px] bg-white/5 mx-2"/>
               <MenuButtonDanger onClick={() => logout()}

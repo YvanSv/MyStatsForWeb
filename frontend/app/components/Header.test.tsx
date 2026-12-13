@@ -360,7 +360,7 @@ describe("Header – menu mobile", () => {
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 
-  it("ferme le menu mobile après un clic sur « Mon compte »", async () => {
+  it("ferme le menu mobile après un clic sur « Compte »", async () => {
     const user = userEvent.setup();
     const { container } = render(<Header />);
     await user.click(burger(container));

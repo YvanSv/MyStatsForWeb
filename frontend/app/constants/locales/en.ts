@@ -189,7 +189,7 @@ export const en = {
     albums: "Albums",
     artists: "Artists",
     import: "Data import",
-    myAccount: "My account",
+    myAccount: "Account",
     logout: "Logout",
     login: "Login",
     live: "Live",
