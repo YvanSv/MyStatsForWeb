@@ -187,6 +187,41 @@ describe("SpotifyProvider – interrogation périodique", () => {
     expect(currentCalls()).toBe(3);
   });
 
+  it("suspend les appels dans un onglet masqué et les reprend dès le retour", async () => {
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    await mount();
+    expect(currentCalls()).toBe(1);
+
+    hidden = true;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(45000);
+    expect(currentCalls()).toBe(1);
+
+    hidden = false;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await tick(0);
+    expect(currentCalls()).toBe(2);
+    await tick(15000);
+    expect(currentCalls()).toBe(3);
+  });
+
+  it("évite les requêtes simultanées et annule une réponse périmée quand l’onglet est masqué", async () => {
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    let resolve!: (value: typeof PLAYING) => void;
+    const pending = new Promise<typeof PLAYING>(done => { resolve = done; });
+    h.request.mockReturnValueOnce(pending);
+    const { result } = await mount();
+    await tick(30000);
+    expect(currentCalls()).toBe(1);
+
+    hidden = true;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => { resolve(PLAYING); await pending; });
+    expect(result.current.listening.data).toBeNull();
+  });
+
   it("arrête l'interrogation au démontage", async () => {
     const { unmount } = await mount();
     unmount();

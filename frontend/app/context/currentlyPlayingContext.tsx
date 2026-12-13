@@ -1,5 +1,5 @@
 "use client";
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useApi } from '../hooks/useApi';
 import { API_ENDPOINTS } from '../constants/routes';
 import { CURRENTLY_PLAYING_POLL_MS, PLAYBACK_TICK_MS, REFRESH_AFTER_ACTION_MS, SPOTIFY_ERROR_TOAST_MS } from '../constants/timing';
@@ -40,11 +40,23 @@ export const SpotifyProvider: React.FC<{ children: React.ReactNode }> = ({ child
         data: null
     });
     const [localProgress, setLocalProgress] = useState(0);
+    const activeRequest = useRef<AbortController | null>(null);
+    const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    const cancelCurrent = useCallback(() => {
+        activeRequest.current?.abort();
+        activeRequest.current = null;
+    }, []);
 
     const fetchCurrent = useCallback(async () => {
-        if (!isLoggedIn) return;
+        if (!isLoggedIn || document.hidden || activeRequest.current) return;
+        const controller = new AbortController();
+        activeRequest.current = controller;
         try {
-            const res = await request<{ is_listening: boolean; data: SpotifyListeningData | null } | null>(API_ENDPOINTS.CURRENTLY_PLAYING);
+            const res = await request<{ is_listening: boolean; data: SpotifyListeningData | null } | null>(
+                API_ENDPOINTS.CURRENTLY_PLAYING, { signal: controller.signal },
+            );
+            if (controller.signal.aborted) return;
             // SI ON REÇOIT DE LA DATA (Lecture ou Pause)
             if (res && res.data) {
                 setListening(res);
@@ -57,39 +69,60 @@ export const SpotifyProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 setPaused(true);
             }
             // On NE met PAS data à null ici pour garder l'affichage de la dernière track
-        } catch (e) {console.error(e)}
+        } catch (e) {
+            if (!controller.signal.aborted) console.error(e);
+        } finally {
+            if (activeRequest.current === controller) activeRequest.current = null;
+        }
     }, [request, isLoggedIn]);
 
     // Polling API toutes les 15 secondes
     useEffect(() => {
-        fetchCurrent();
-        const apiInterval = setInterval(fetchCurrent, CURRENTLY_PLAYING_POLL_MS);
-        return () => clearInterval(apiInterval);
-    }, [fetchCurrent]);
+        if (!isLoggedIn) return;
+        let apiInterval: ReturnType<typeof setInterval> | undefined;
+        const onVisibilityChange = () => {
+            clearInterval(apiInterval);
+            if (document.hidden) {
+                cancelCurrent();
+                return;
+            }
+            void fetchCurrent();
+            apiInterval = setInterval(fetchCurrent, CURRENTLY_PLAYING_POLL_MS);
+        };
+        onVisibilityChange();
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+            clearInterval(apiInterval);
+            clearTimeout(refreshTimer.current);
+            cancelCurrent();
+        };
+    }, [cancelCurrent, fetchCurrent, isLoggedIn]);
 
     // Progression fluide (Toutes les secondes)
+    const duration = listening.data?.duration_ms ?? 0;
     useEffect(() => {
-        if (!listening.is_listening || !listening.data) return;
+        if (!listening.is_listening || paused) return;
 
         const timer = setInterval(() => {
-            setLocalProgress(prev => {
-                const next = prev + PLAYBACK_TICK_MS;
-                // Si on dépasse la durée, on force un refresh API
-                if (!paused && next >= (listening.data?.duration_ms || 0)) {
-                    fetchCurrent();
-                    return prev;
-                }
-                return next;
-            });
+            if (!document.hidden) setLocalProgress(prev => Math.min(prev + PLAYBACK_TICK_MS, duration || Infinity));
         }, PLAYBACK_TICK_MS);
 
         return () => clearInterval(timer);
-    }, [listening.is_listening, listening.data, paused, fetchCurrent]);
+    }, [listening.is_listening, listening.data, paused, duration]);
+
+    useEffect(() => {
+        if (listening.is_listening && !paused && duration > 0 && localProgress >= duration) {
+            void fetchCurrent();
+        }
+    }, [duration, fetchCurrent, listening.is_listening, localProgress, paused]);
 
     // Fonction utilitaire pour rafraîchir après une action
     const refreshAfterAction = useCallback(() => {
-        setTimeout(fetchCurrent, REFRESH_AFTER_ACTION_MS);
-    }, [fetchCurrent]);
+        cancelCurrent();
+        clearTimeout(refreshTimer.current);
+        refreshTimer.current = setTimeout(fetchCurrent, REFRESH_AFTER_ACTION_MS);
+    }, [cancelCurrent, fetchCurrent]);
 
     const handleSpotifyError = useCallback((error: unknown) => {
         const { status, response } = (error ?? {}) as { status?: number; response?: { status?: number } };
