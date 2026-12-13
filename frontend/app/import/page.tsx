@@ -283,6 +283,15 @@ export function ImportContent() {
         </div>
       )}
 
+      {(busy || files.length === 0) ? (
+        <button type="submit" disabled={true} className="text3 w-full py-4 rounded-full font-bold bg-white/5 border border-white/5 cursor-not-allowed">
+          {busy ? dict.loadingBtn : dict.submitBtn}
+        </button>
+      ) : (
+        <PrimaryButton type="submit" additional="w-full py-4">
+          {dict.submitBtn}
+        </PrimaryButton>
+      )}
       {error && <div className={IMPORT_STYLES.ALERT_ERROR}>{error}</div>}
       {success && <div className={IMPORT_STYLES.ALERT_SUCCESS}>{success}</div>}
       {receipt && (
@@ -307,15 +316,6 @@ export function ImportContent() {
         </div>
       )}
 
-      {(busy || files.length === 0) ? (
-        <button type="submit" disabled={true} className="text3 w-full py-4 rounded-full font-bold bg-white/5 border border-white/5 cursor-not-allowed">
-          {busy ? dict.loadingBtn : dict.submitBtn}
-        </button>
-      ) : (
-        <PrimaryButton type="submit" additional="w-full py-4">
-          {dict.submitBtn}
-        </PrimaryButton>
-      )}
       <p className={IMPORT_STYLES.FOOTER_TEXT}>{dict.footerHint}</p>
       {user?.id && <ImportBatchHistory key={`${user.id}-${batchRevision}`} load={getImportBatches} undo={undoImportBatch}
         onUndo={() => setSpotifyRevision((value) => value + 1)} />}
