@@ -116,15 +116,39 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
     plays_a = func.sum(case((in_a, 1), else_=0))
     plays_b = func.sum(case((in_b, 1), else_=0))
     delta = plays_b - plays_a
-    artists = (select(Artist.id, Artist.name, plays_a, plays_b, delta)
-               .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
-               .join(Artist, Artist.id == func.coalesce(TrackHistory.artist_id, Track.artist_id))
-               .where(*filters).group_by(Artist.id, Artist.name))
-    def changes(increases: bool):
-        query = artists.having(delta > 0 if increases else delta < 0).order_by(delta.desc() if increases else delta, Artist.id).limit(5)
-        return [{"id": row[0], "name": row[1], "a": row[2], "b": row[3], "delta": row[4]} for row in db.exec(query).all()]
+    artist_id = func.coalesce(TrackHistory.artist_id, Track.artist_id)
+    album_id = func.coalesce(TrackHistory.album_id, Track.album_id)
+    entities = {"tracks": Track.id, "albums": album_id, "artists": artist_id}
+    history = select().select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id).where(*filters)
+    distinct_counts = db.exec(history.with_only_columns(*[
+        func.count(func.distinct(case((period, entity))))
+        for period in (in_a, in_b) for entity in entities.values()
+    ])).one()
 
-    return {"a": series(start_a, end_a), "b": series(start_b, end_b), "up": changes(True), "down": changes(False)}
+    def changes(model, name, entity_id):
+        ranking = (history.join(model, model.id == entity_id) if model is not Track else history)
+        ranking = ranking.with_only_columns(model.id, name, plays_a, plays_b, delta).group_by(model.id, name)
+
+        def ranked(increases):
+            query = ranking.having(delta > 0 if increases else delta < 0)
+            query = query.order_by(delta.desc() if increases else delta, model.id).limit(5)
+            return [{"id": item_id, "name": label, "a": a, "b": b, "delta": change}
+                    for item_id, label, a, b, change in db.exec(query)]
+
+        return {"up": ranked(True), "down": ranked(False)}
+
+    artists = changes(Artist, Artist.name, artist_id)
+    return {
+        "a": series(start_a, end_a),
+        "b": series(start_b, end_b),
+        **artists,
+        "distinct": {
+            "a": dict(zip(entities, distinct_counts[:3])),
+            "b": dict(zip(entities, distinct_counts[3:])),
+        },
+        "track_changes": changes(Track, Track.title, Track.id),
+        "album_changes": changes(Album, Album.name, album_id),
+    }
 
 
 @router.get("/memories")

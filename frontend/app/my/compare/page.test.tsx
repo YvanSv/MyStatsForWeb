@@ -65,3 +65,27 @@ it("signale une période inversée sans modifier la comparaison", async () => {
   expect(window.location.search).toBe(`?${initialQuery}`);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it("compare les moyennes sur la durée de chaque période et ouvre les fiches filtrées", async () => {
+  const album = { id: 8, name: "Album en hausse", a: 0, b: 3, delta: 3 };
+  const track = { id: 9, name: "Titre en baisse", a: 2, b: 0, delta: -2 };
+  request.mockResolvedValue({
+    a: [{ date: "2026-06-01", ms: 360000, plays: 6 }],
+    b: [{ date: "2026-06-10", ms: 300000, plays: 5 }],
+    distinct: { a: { tracks: 3, albums: 2, artists: 2 }, b: { tracks: 4, albums: 3, artists: 3 } },
+    up: [], down: [],
+    track_changes: { up: [], down: [track] },
+    album_changes: { up: [album], down: [] },
+  });
+  render(<ComparePage />);
+  const table = within(await screen.findByRole("table", { name: dict.comparisonSummary }));
+  const cells = (label: string) => within(table.getByRole("rowheader", { name: label }).closest("tr")!)
+    .getAllByRole("cell").map(cell => cell.textContent);
+  expect(cells(dict.playsPerDay)).toEqual(["2", "1", "-1"]);
+  expect(cells(dict.distinctTracks)).toEqual(["3", "4", "+1"]);
+
+  fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.album }));
+  expect(screen.getByRole("link", { name: album.name })).toHaveAttribute("href", expect.stringContaining("/my/albums/8?"));
+  fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.track }));
+  expect(screen.getByRole("link", { name: track.name })).toHaveAttribute("href", expect.stringContaining("2026-06-01"));
+});

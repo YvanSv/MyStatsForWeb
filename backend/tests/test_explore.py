@@ -63,6 +63,38 @@ def test_compare_periodes_et_variation_artiste(client, library):
     assert body["up"] == [{"id": library[2].id, "name": "Bekar", "a": 1, "b": 2, "delta": 1}]
     assert body["down"] == []
 
+    assert body["distinct"] == {
+        "a": {"tracks": 1, "albums": 1, "artists": 1},
+        "b": {"tracks": 1, "albums": 1, "artists": 1},
+    }
+    assert body["track_changes"] == {
+        "up": [{"id": library[1].id, "name": "Titre de test", "a": 1, "b": 2, "delta": 1}],
+        "down": [],
+    }
+    assert body["album_changes"] == {
+        "up": [{"id": library[1].album_id, "name": "Album de test", "a": 1, "b": 2, "delta": 1}],
+        "down": [],
+    }
+
+
+def test_compare_handles_overlapping_periods_and_an_empty_period(client, library):
+    def compare(start_a, end_a):
+        response = client.get("/data/my/compare", params={
+            "start_a": start_a, "end_a": end_a,
+            "start_b": "2026-06-06", "end_b": "2026-06-06",
+        })
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    overlap = compare("2026-06-05", "2026-06-06")
+    assert overlap["distinct"]["a"] == overlap["distinct"]["b"]
+    assert overlap["track_changes"]["down"][0]["delta"] == -1
+    assert overlap["album_changes"]["down"][0]["delta"] == -1
+
+    empty = compare("2026-06-07", "2026-06-07")
+    assert empty["distinct"]["a"] == {"tracks": 0, "albums": 0, "artists": 0}
+    assert empty["track_changes"]["up"][0]["delta"] == 2
+
 
 def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch):
     class FrozenDatetime(datetime):

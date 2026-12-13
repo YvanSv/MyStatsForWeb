@@ -10,7 +10,7 @@ import { API_ENDPOINTS } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
 import { useAsyncData } from "@/app/hooks/useAsyncData";
 import { apiRequest } from "@/app/services/api";
-import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison } from "@/app/services/explore";
+import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
 
 const DAY_MS = 86400000;
@@ -18,6 +18,13 @@ const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
 type Selection = Record<typeof KEYS[number], string>;
 
 const PERIODS = ["a", "b"] as const;
+const ITEM_TYPES = ["artist", "track", "album"] as const;
+
+function listeningTotals(days: ComparisonDay[]) {
+  const ms = days.reduce((sum, day) => sum + day.ms, 0);
+  const plays = days.reduce((sum, day) => sum + day.plays, 0);
+  return { minutes: ms / 60000, plays, activeDays: days.filter(day => day.plays > 0).length };
+}
 const PERIOD_STYLE = {
   a: { panel: "border-blue-300/25 bg-blue-300/[0.05]", accent: "text-blue-300", icon: "bg-blue-300/10", stroke: "#93c5fd" },
   b: { panel: "border-vert/25 bg-vert/[0.05]", accent: "text-vert", icon: "bg-vert/10", stroke: "#1dd05d" },
@@ -129,6 +136,8 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   const { t: { explore: dict, common: { locale } } } = useLanguage();
   const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("artist");
 
   if (loading) return (
     <div role="status" className="h-96 rounded-2xl border border-white/10 bg-white/[0.035] motion-safe:animate-pulse">
@@ -142,6 +151,25 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
     day: index + 1, a: data.a[index] ? data.a[index].ms / 60000 : null, b: data.b[index] ? data.b[index].ms / 60000 : null,
   }));
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+
+  const totals = { a: listeningTotals(data.a), b: listeningTotals(data.b) };
+  const average = (value: number, period: typeof PERIODS[number]) =>
+    value / periodDays(selection[`start_${period}`], selection[`end_${period}`]);
+  const metrics = [
+    { label: dict.minutesPerDay, a: average(totals.a.minutes, "a"), b: average(totals.b.minutes, "b") },
+    { label: dict.playsPerDay, a: average(totals.a.plays, "a"), b: average(totals.b.plays, "b") },
+    { label: dict.activeDays, a: totals.a.activeDays, b: totals.b.activeDays },
+  ];
+  if (data.distinct) {
+    for (const [key, label] of [
+      ["tracks", dict.distinctTracks], ["albums", dict.distinctAlbums], ["artists", dict.distinctArtists],
+    ] as const) {
+      metrics.push({ label, a: data.distinct.a[key], b: data.distinct.b[key] });
+    }
+  }
+
+  const changes = { artist: data, track: data.track_changes, album: data.album_changes };
+  const currentChanges = changes[itemType] ?? data;
 
   return (
     <>
@@ -159,8 +187,8 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
                 <ArrowRight size={16} aria-hidden="true" className="absolute right-3 top-3 transition-transform motion-safe:group-hover:translate-x-0.5" />
                 <p className="text-xs text-gray-300">{date.formatRange(dateAtUtc(start), dateAtUtc(end))}</p>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="text-xl font-semibold tabular-nums text-white">{number.format(data[period].reduce((sum, day) => sum + day.ms, 0) / 60000)} min</p>
-                  <p className="text-xs tabular-nums text-gray-400">{number.format(data[period].reduce((sum, day) => sum + day.plays, 0))} {dict.plays.toLowerCase()}</p>
+                  <p className="text-xl font-semibold tabular-nums text-white">{number.format(totals[period].minutes)} min</p>
+                  <p className="text-xs tabular-nums text-gray-400">{number.format(totals[period].plays)} {dict.plays.toLowerCase()}</p>
                 </div>
               </Link>
             );
@@ -181,21 +209,56 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
           </ResponsiveContainer>
         </div>
       </section>
-      <section className="space-y-3" aria-labelledby="artist-changes-title">
-        <h2 id="artist-changes-title" className="text-xl font-semibold">{dict.changes}</h2>
+      <section aria-labelledby="comparison-summary-title" className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5">
+        <h2 id="comparison-summary-title" className="text-xl font-semibold">{dict.comparisonSummary}</h2>
+        <table aria-labelledby="comparison-summary-title" className="w-full text-left text-xs sm:text-sm">
+          <thead className="text-gray-300">
+            <tr>
+              <td />
+              <th scope="col" className="px-1 py-2 text-right text-blue-300 sm:px-3"><abbr title={dict.periodA} className="no-underline">A</abbr></th>
+              <th scope="col" className="px-1 py-2 text-right text-vert sm:px-3"><abbr title={dict.periodB} className="no-underline">B</abbr></th>
+              <th scope="col" className="py-2 pl-1 text-right sm:pl-3">{dict.difference}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {metrics.map(({ label, a, b }) => (
+              <tr key={label} className="border-t border-white/10">
+                <th scope="row" className="py-2.5 pr-2 font-medium">{label}</th>
+                <td className="px-1 text-right tabular-nums text-blue-300 sm:px-3">{number.format(a)}</td>
+                <td className="px-1 text-right tabular-nums text-vert sm:px-3">{number.format(b)}</td>
+                <td className="py-2.5 pl-1 text-right tabular-nums text-gray-300 sm:pl-3">{signedNumber.format(b - a)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <section className="space-y-3" aria-labelledby="comparison-changes-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="comparison-changes-title" className="text-xl font-semibold">{dict.changesByType}</h2>
+          <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+            {ITEM_TYPES.filter(type => changes[type]).map(type => (
+              <button key={type} type="button" aria-pressed={type === itemType} onClick={() => setItemType(type)}
+                className="min-h-9 rounded-lg px-3 text-sm text-gray-300 hover:bg-white/10 aria-pressed:bg-vert/15 aria-pressed:text-vert">
+                {dict.searchGroups[type]}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["up", "down"] as const).map((direction) => <div key={direction} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="mb-3 flex items-center gap-2 font-semibold">
               {direction === "up" ? <ArrowUpRight size={17} className="text-vert" aria-hidden="true" /> : <ArrowDownRight size={17} className="text-orange-300" aria-hidden="true" />}
               {direction === "up" ? dict.rises : dict.falls}
             </h3>
-            {data[direction].length === 0 ? <p className="text-sm text-gray-400">{dict.noChanges}</p> : <ul className="divide-y divide-white/10">
-              {data[direction].map((artist) => <li key={artist.id} className="flex justify-between gap-3 py-2 text-sm">
-                <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath("artist", artist.id, utcPeriodQuery(selection.start_b, selection.end_b))}>{artist.name}</Link>
+            {currentChanges[direction].length === 0 ? <p className="text-sm text-gray-400">{dict.noChanges}</p> : <ul className="divide-y divide-white/10">
+              {currentChanges[direction].map((item) => <li key={item.id} className="flex justify-between gap-3 py-2 text-sm">
+                <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(itemType, item.id, direction === "up"
+                  ? utcPeriodQuery(selection.start_b, selection.end_b)
+                  : utcPeriodQuery(selection.start_a, selection.end_a))}>{item.name}</Link>
                 <span className="flex shrink-0 items-center gap-2 tabular-nums text-gray-300">
-                  <span>{number.format(artist.a)} → {number.format(artist.b)}</span>
+                  <span>{number.format(item.a)} → {number.format(item.b)}</span>
                   <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${direction === "up" ? "bg-vert/10 text-vert" : "bg-orange-300/10 text-orange-300"}`}>
-                    {artist.delta > 0 ? "+" : ""}{number.format(artist.delta)}
+                    {item.delta > 0 ? "+" : ""}{number.format(item.delta)}
                   </span>
                 </span>
               </li>)}
