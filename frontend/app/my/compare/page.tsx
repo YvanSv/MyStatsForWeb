@@ -37,6 +37,17 @@ const isDate = (value: string | null): value is string => {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 const periodDays = (start: string, end: string) => (dateAtUtc(end).getTime() - dateAtUtc(start).getTime()) / DAY_MS + 1;
+const validPeriod = (start: string, end: string) =>
+  isDate(start) && isDate(end) && start >= "0001-01-01" && end < "9999-12-31"
+  && start <= end && periodDays(start, end) <= 3660;
+
+function previousYear(value: string) {
+  const date = dateAtUtc(value);
+  const month = date.getUTCMonth();
+  date.setUTCFullYear(date.getUTCFullYear() - 1);
+  if (date.getUTCMonth() !== month) date.setUTCDate(0);
+  return date.toISOString().slice(0, 10);
+}
 
 export default function ComparePage() {
   const skeleton = <div className="mx-auto my-8 h-64 w-full max-w-6xl rounded-2xl bg-white/5 motion-safe:animate-pulse" />;
@@ -71,21 +82,25 @@ function PeriodForm({ selection }: { selection: Selection }) {
   const [formError, setFormError] = useState(false);
   const formatDays = new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "long" });
 
+  function apply(next: Selection) {
+    if (PERIODS.some(period => !validPeriod(next[`start_${period}`], next[`end_${period}`]))) {
+      setFormError(true);
+      return;
+    }
+    setFormError(false);
+    setDraft(next);
+    const url = new URL(window.location.href);
+    url.search = new URLSearchParams(next).toString();
+    window.history.replaceState(null, "", url);
+  }
+
+  const validB = validPeriod(draft.start_b, draft.end_b);
+  const shortcutStyle = "min-h-10 rounded-lg border border-white/10 px-3 text-xs font-medium text-gray-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-vert disabled:opacity-50";
+
   return (
     <form className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3 sm:p-4" onSubmit={(event) => {
       event.preventDefault();
-      for (const period of PERIODS) {
-        const start = draft[`start_${period}`];
-        const end = draft[`end_${period}`];
-        if (!isDate(start) || !isDate(end) || start > end || periodDays(start, end) > 3660) {
-          setFormError(true);
-          return;
-        }
-      }
-      setFormError(false);
-      const url = new URL(window.location.href);
-      url.search = new URLSearchParams(draft).toString();
-      window.history.replaceState(null, "", url);
+      apply(draft);
     }}>
       <div className="grid gap-3 md:grid-cols-2">
         {PERIODS.map((period) => {
@@ -123,11 +138,25 @@ function PeriodForm({ selection }: { selection: Selection }) {
         })}
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        {formError && <p role="alert" className="text-sm text-amber-300">{dict.periodLimit}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={shortcutStyle} disabled={!validB} onClick={() => apply({
+            ...draft,
+            start_a: shiftDate(draft.start_b, -periodDays(draft.start_b, draft.end_b)),
+            end_a: shiftDate(draft.start_b, -1),
+          })}>{dict.previousComparisonPeriod}</button>
+          <button type="button" className={shortcutStyle} disabled={!validB} onClick={() => apply({
+            ...draft, start_a: previousYear(draft.start_b), end_a: previousYear(draft.end_b),
+          })}>{dict.samePeriodLastYear}</button>
+          <button type="button" className={shortcutStyle}
+            disabled={!validB || !validPeriod(draft.start_a, draft.end_a)} onClick={() => apply({
+              start_a: draft.start_b, end_a: draft.end_b, start_b: draft.start_a, end_b: draft.end_a,
+            })}>{dict.swapPeriods}</button>
+        </div>
         <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-vert px-4 text-sm font-semibold text-bg1 transition-colors hover:bg-vert/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:ml-auto">
           <ChartNoAxesCombined size={17} aria-hidden="true" />{dict.apply}
         </button>
       </div>
+      {formError && <p role="alert" className="text-sm text-amber-300">{dict.periodLimit}</p>}
     </form>
   );
 }

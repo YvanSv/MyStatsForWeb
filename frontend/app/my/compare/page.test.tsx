@@ -75,6 +75,28 @@ it("signale une période inversée sans modifier la comparaison", async () => {
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  [dict.previousComparisonPeriod, initialQuery.replace("2026-06-01", "2026-06-05").replace("2026-06-03", "2026-06-09")],
+  [dict.samePeriodLastYear, initialQuery.replace("2026-06-01", "2025-06-10").replace("2026-06-03", "2025-06-14")],
+  [dict.swapPeriods, "start_a=2026-06-10&end_a=2026-06-14&start_b=2026-06-01&end_b=2026-06-03"],
+])("applique le raccourci %s", async (label, query) => {
+  const { rerender } = render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  rerender(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  expect(window.location.search).toBe(`?${query}`);
+  expect(request).toHaveBeenLastCalledWith(`${API_ENDPOINTS.COMPARISON}?${query}`);
+});
+
+it("ramène le 29 février au 28 février pour la comparaison avec l’année précédente", async () => {
+  window.history.replaceState(null, "", "/my/compare?start_b=2024-02-28&end_b=2024-02-29");
+  render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  fireEvent.click(screen.getByRole("button", { name: dict.samePeriodLastYear }));
+  expect(new URLSearchParams(window.location.search).get("end_a")).toBe("2023-02-28");
+});
+
 it("compare les moyennes sur la durée de chaque période et ouvre les fiches filtrées", async () => {
   const album = { id: 8, name: "Album en hausse", a: 0, b: 3, delta: 3 };
   const track = { id: 9, name: "Titre en baisse", a: 2, b: 0, delta: -2 };
