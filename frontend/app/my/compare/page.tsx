@@ -138,6 +138,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("artist");
+  const [chartMetric, setChartMetric] = useState<"minutes" | "plays">("minutes");
 
   if (loading) return (
     <div role="status" className="h-96 rounded-2xl border border-white/10 bg-white/[0.035] motion-safe:animate-pulse">
@@ -147,8 +148,14 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   if (error != null) return <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-300">{dict.failed} <button type="button" className="underline" onClick={retry}>{dict.retry}</button></p>;
   if (!data) return null;
 
+  const chartValue = (point: ComparisonDay | undefined) => {
+    if (!point) return null;
+    return chartMetric === "minutes" ? point.ms / 60000 : point.plays;
+  };
   const series = Array.from({ length: Math.max(data.a.length, data.b.length) }, (_, index) => ({
-    day: index + 1, a: data.a[index] ? data.a[index].ms / 60000 : null, b: data.b[index] ? data.b[index].ms / 60000 : null,
+    day: index + 1,
+    a: chartValue(data.a[index]),
+    b: chartValue(data.b[index]),
   }));
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
@@ -174,7 +181,19 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   return (
     <>
       <section aria-labelledby="comparison-chart-title" className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5">
-        <h2 id="comparison-chart-title" className="text-lg font-semibold">{dict.minutesPerDay}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="comparison-chart-title" className="text-lg font-semibold">
+            {chartMetric === "minutes" ? dict.minutesPerDay : dict.playsPerDay}
+          </h2>
+          <div className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+            {(["minutes", "plays"] as const).map(metric => (
+              <button key={metric} type="button" aria-pressed={metric === chartMetric} onClick={() => setChartMetric(metric)}
+                className="min-h-9 rounded-lg px-3 text-sm text-gray-300 hover:bg-white/10 aria-pressed:bg-vert/15 aria-pressed:text-vert">
+                {dict[metric]}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
           {PERIODS.map((period) => {
             const start = selection[`start_${period}`];
@@ -200,7 +219,13 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="day" stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={10} tickFormatter={(value) => `${dict.day} ${value}`} />
               <YAxis stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={8} width={45} />
-              <Tooltip labelFormatter={(value) => `${dict.day} ${value}`} formatter={(value) => `${number.format(Number(value))} min`}
+              <Tooltip labelFormatter={(value) => `${dict.day} ${value}`} formatter={(value, _, item) => {
+                const period = item.dataKey;
+                const point = period === "a" || period === "b" ? data[period][item.payload.day - 1] : undefined;
+                return point
+                  ? `${number.format(point.ms / 60000)} min · ${number.format(point.plays)} ${dict.plays.toLowerCase()}`
+                  : number.format(Number(value));
+              }}
                 cursor={{ stroke: "#ffffff26", strokeDasharray: "4 4" }}
                 contentStyle={{ background: "#151515", border: "1px solid #ffffff20", borderRadius: 12 }} />
               {PERIODS.map((period) => <Line key={period} dataKey={period} name={period === "a" ? dict.periodA : dict.periodB}

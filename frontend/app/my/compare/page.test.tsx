@@ -16,7 +16,16 @@ vi.mock("@/app/components/auth/ProtectedRoute", () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/app/services/api", () => ({ apiRequest: vi.fn() }));
-vi.mock("recharts", () => ({ ResponsiveContainer: () => null, LineChart: () => null, CartesianGrid: () => null, Line: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
+const chart = vi.hoisted(() => ({ line: vi.fn(), tooltip: vi.fn() }));
+vi.mock("recharts", () => ({
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => children,
+  LineChart: ({ data, children }: { data: unknown; children: React.ReactNode }) => {
+    chart.line(data);
+    return children;
+  },
+  Tooltip: ({ formatter }: { formatter: unknown }) => { chart.tooltip(formatter); return null; },
+  CartesianGrid: () => null, Line: () => null, XAxis: () => null, YAxis: () => null,
+}));
 
 const initialQuery = "start_a=2026-06-01&end_a=2026-06-03&start_b=2026-06-10&end_b=2026-06-14";
 const request = vi.mocked(apiRequest);
@@ -88,4 +97,23 @@ it("compare les moyennes sur la durée de chaque période et ouvre les fiches fi
   expect(screen.getByRole("link", { name: album.name })).toHaveAttribute("href", expect.stringContaining("/my/albums/8?"));
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.track }));
   expect(screen.getByRole("link", { name: track.name })).toHaveAttribute("href", expect.stringContaining("2026-06-01"));
+});
+
+it("affiche les écoutes par jour et conserve les deux mesures dans l’infobulle", async () => {
+  request.mockResolvedValue({
+    a: [{ date: "2026-06-01", ms: 75000, plays: 4 }],
+    b: [{ date: "2026-06-10", ms: 180000, plays: 2 }, { date: "2026-06-11", ms: 0, plays: 0 }],
+    up: [], down: [],
+  });
+  render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  expect(chart.line).toHaveBeenLastCalledWith([{ day: 1, a: 1.25, b: 3 }, { day: 2, a: null, b: 0 }]);
+
+  const plays = screen.getByRole("button", { name: dict.plays });
+  fireEvent.click(plays);
+  expect(plays).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("heading", { name: dict.playsPerDay })).toBeVisible();
+  expect(chart.line).toHaveBeenLastCalledWith([{ day: 1, a: 4, b: 2 }, { day: 2, a: null, b: 0 }]);
+  const formatter = chart.tooltip.mock.lastCall?.[0];
+  expect(formatter(2, dict.periodB, { dataKey: "b", payload: { day: 1 } })).toBe("3 min · 2 écoutes");
 });
