@@ -18,7 +18,7 @@ router = APIRouter()
         404: {"description": "Utilisateur non trouvé"}
     }
 )
-async def get_dashboard_data(
+def get_dashboard_data(
     slug: str, 
     start_date: Optional[datetime] = Query(None), 
     end_date: Optional[datetime] = Query(None),
@@ -85,7 +85,7 @@ async def get_dashboard_data(
         
         # Évolutions
         "entityEvolution": fetch_discovery_evolution(session, target_user.id, start_date, end_date),
-        "streamsEvolution": await get_streams_evolution(target_user.id, start_date, end_date, session)
+        "streamsEvolution": get_streams_evolution(target_user.id, start_date, end_date, session)
     }
 
 def build_cumulative(day_map: Dict) -> List[Dict]:
@@ -346,7 +346,7 @@ def get_top_item(session: Session, filters: list, target: Literal['track', 'albu
         format_item(get_top_stat(target, 'count'), target)
     ]
 
-async def get_streams_evolution(
+def get_streams_evolution(
     user_id: int, 
     start_date: Optional[datetime] = None, 
     end_date: Optional[datetime] = None, 
