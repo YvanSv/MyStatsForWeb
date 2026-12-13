@@ -127,15 +127,21 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
 
     def changes(model, name, entity_id):
         ranking = (history.join(model, model.id == entity_id) if model is not Track else history)
-        ranking = ranking.with_only_columns(model.id, name, plays_a, plays_b, delta).group_by(model.id, name)
-
-        def ranked(increases):
-            query = ranking.having(delta > 0 if increases else delta < 0)
-            query = query.order_by(delta.desc() if increases else delta, model.id).limit(5)
-            return [{"id": item_id, "name": label, "a": a, "b": b, "delta": change}
-                    for item_id, label, a, b, change in db.exec(query)]
-
-        return {"up": ranked(True), "down": ranked(False)}
+        counts = (ranking.with_only_columns(
+            model.id.label("id"), name.label("name"), plays_a.label("a"), plays_b.label("b"), delta.label("delta"),
+        ).group_by(model.id, name).having(delta != 0).subquery())
+        position = func.row_number().over(
+            partition_by=counts.c.delta > 0,
+            order_by=(func.abs(counts.c.delta).desc(), counts.c.id),
+        ).label("position")
+        ranked = select(*counts.c, position).subquery()
+        query = select(*ranked.c).where(ranked.c.position <= 5).order_by(ranked.c.position)
+        results = {"up": [], "down": []}
+        for item_id, label, a, b, change, _ in db.exec(query):
+            results["up" if change > 0 else "down"].append(
+                {"id": item_id, "name": label, "a": a, "b": b, "delta": change},
+            )
+        return results
 
     artists = changes(Artist, Artist.name, artist_id)
     return {
