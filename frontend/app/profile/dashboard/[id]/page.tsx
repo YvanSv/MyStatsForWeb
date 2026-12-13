@@ -50,6 +50,26 @@ const STYLES = {
   }
 };
 
+function fillDailyTotals<T extends { date: string }, V extends Record<string, number>>(
+  points: T[], startDate: string, endDate: string, totals: (point?: T) => V,
+) {
+  if (!points?.length) return [];
+
+  const start = parseISO(startDate || points[0].date);
+  const today = new Date();
+  const end = endDate ? min([parseISO(endDate), today]) : today;
+  if (isNaN(start.getTime()) || isNaN(end.getTime()) || isAfter(start, end)) return [];
+
+  const byDate = new Map(points.map(point => [point.date, point]));
+  let last = totals();
+  return eachDayOfInterval({ start, end }).map(day => {
+    const date = format(day, "yyyy-MM-dd");
+    const point = byDate.get(date);
+    if (point) last = totals(point);
+    return { date, ...last };
+  });
+}
+
 export default function DashboardPage() {
   return <Suspense><DashboardContent /></Suspense>;
 }
@@ -104,47 +124,19 @@ function DashboardContent() {
     }
   }, [extendedStats.streamsEvolution, startDate, endDate]);
 
-  const filledCumlativeData = useMemo(() => {
-    const rawData = extendedStats.cumulativeData;
-    if (!rawData || rawData.length === 0) return [];
+  const filledCumulativeData = useMemo(() => fillDailyTotals(
+    extendedStats.cumulativeData, startDate, endDate,
+    (point) => ({ streams: Number(point?.streams ?? 0), minutes: Number(point?.minutes ?? 0) }),
+  ), [extendedStats.cumulativeData, startDate, endDate]);
 
-    try {
-        const start = startDate 
-            ? parseISO(startDate) 
-            : parseISO(rawData[0].date);
-        const endRequested = endDate ? parseISO(endDate) : new Date();
-        const actualEnd = min([endRequested, new Date()]);
-
-        if (isNaN(start.getTime()) || isNaN(actualEnd.getTime())) return [];
-        if (isAfter(start, actualEnd)) return [];
-
-        const allDays = eachDayOfInterval({ start, end: actualEnd });
-        const dataMap = new Map(rawData.map(item => [item.date, item]));
-        
-        let lastValidStreams = 0;
-        let lastValidMinutes = 0;
-
-        const result = allDays.map((day: Date) => {
-            const dateStr = format(day, 'yyyy-MM-dd');
-            const existing = dataMap.get(dateStr);
-
-            if (existing) {
-                lastValidStreams = Number(existing.streams);
-                lastValidMinutes = Number(existing.minutes);
-            }
-
-            return {
-                date: dateStr,
-                streams: lastValidStreams,
-                minutes: lastValidMinutes,
-            };
-        });
-        return result;
-    } catch (e) {
-        console.error("Erreur format dates Cumulative:", e);
-        return [];
-    }
-  }, [extendedStats.cumulativeData, startDate, endDate]);
+  const filledLibraryData = useMemo(() => fillDailyTotals(
+    extendedStats.entityEvolution, startDate, endDate,
+    (point) => ({
+      tracks: point?.tracks ?? 0,
+      albums: point?.albums ?? 0,
+      artists: point?.artists ?? 0,
+    }),
+  ), [extendedStats.entityEvolution, startDate, endDate]);
 
   const processedData = useMemo(() => {
     if (range === "today") return smoothHourlyData(extendedStats.clockData);
@@ -199,7 +191,7 @@ function DashboardContent() {
             </div>
             {range !== "today" && (
               <>
-                <CumulativeChart data={filledCumlativeData} onDateSelect={extendedStats.isOwner ? (date) => router.push(journalPath(date)) : undefined} />
+                <CumulativeChart data={filledCumulativeData} onDateSelect={extendedStats.isOwner ? (date) => router.push(journalPath(date)) : undefined} />
                 <EvolutionStreamsChart data={filledEvolutionData}/>
               </>
             )}
@@ -229,7 +221,7 @@ function DashboardContent() {
               <TopMediaCard type="artist" label={dict.topArtist} item={extendedStats.topArtist} loading={loading} metric={metric} detailQuery={detailQuery}/>
             </div>
 
-            {range !== "today" && <EvolutionChart data={extendedStats.entityEvolution}/>}
+            {range !== "today" && <EvolutionChart data={filledLibraryData}/>}
           </AccordionItem>
 
           {/* SECTION 3 : HABITUDES */}

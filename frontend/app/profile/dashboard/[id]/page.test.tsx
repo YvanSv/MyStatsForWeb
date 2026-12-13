@@ -730,15 +730,24 @@ describe("DashboardPage [id] : graphiques selon l'intervalle", () => {
     expect(screen.getByText(dict.statPeakMonth)).toBeInTheDocument();
   });
 
-  it("transmet les données brutes aux graphiques hebdo, mensuel, annuel et évolution", async () => {
+  it("transmet les données brutes aux graphiques hebdo, mensuel et annuel", async () => {
     h.getDashboard.mockResolvedValue(makeStats({
-      weeklyData: [{ d: "lun" }], monthlyData: [{ m: "jan" }], annualData: [{ a: 2025 }], entityEvolution: [{ e: 1 }],
+      weeklyData: [{ d: "lun" }], monthlyData: [{ m: "jan" }], annualData: [{ a: 2025 }],
     }));
     await renderLoaded();
     expect(chartProps("chart-weekly").data).toEqual([{ d: "lun" }]);
     expect(chartProps("chart-monthly").data).toEqual([{ m: "jan" }]);
     expect(chartProps("chart-annual").data).toEqual([{ a: 2025 }]);
-    expect(chartProps("chart-evolution").data).toEqual([{ e: 1 }]);
+  });
+
+  it("Bibliothèques conserve les cumuls les jours sans découverte jusqu’à aujourd’hui", async () => {
+    const first = { date: "2026-09-28", tracks: 10, albums: 3, artists: 2 };
+    const next = { date: "2026-09-30", tracks: 12, albums: 4, artists: 2 };
+    h.getDashboard.mockResolvedValue(makeStats({ entityEvolution: [first, next] }));
+    await renderLoaded();
+    expect(chartProps("chart-evolution").data).toEqual([
+      first, { ...first, date: "2026-09-29" }, next, { ...next, date: "2026-10-01" },
+    ]);
   });
 
   it("applique une grille à une colonne pour today et trois colonnes pour lifetime (stats d'habitudes)", async () => {
@@ -906,6 +915,7 @@ describe("DashboardPage [id] : séries comblées (évolution et cumul)", () => {
     const user = userEvent.setup();
     h.getDashboard.mockResolvedValue(makeStats({
       streamsEvolution: [{ date: "2026-09-10", streams: 4, minutes: 8 }],
+      entityEvolution: [{ date: "2026-09-10", tracks: 2, albums: 1, artists: 1 }],
       cumulativeData: [{ date: "2026-09-10", streams: 4, minutes: 8 }],
     }));
     await renderLoaded();
@@ -920,6 +930,10 @@ describe("DashboardPage [id] : séries comblées (évolution et cumul)", () => {
     const evo = chartProps("chart-streams").data;
     expect(evo[9]).toEqual({ date: "2026-09-10", streams: 4, minutes: 8 });
     expect(evo[0]).toEqual({ date: "2026-09-01", streams: 0, minutes: 0 });
+    const library = chartProps("chart-evolution").data;
+    expect(library).toHaveLength(30);
+    expect(library[0]).toEqual({ date: "2026-09-01", tracks: 0, albums: 0, artists: 0 });
+    expect(library[29]).toEqual({ date: "2026-09-30", tracks: 2, albums: 1, artists: 1 });
     const cum = chartProps("chart-cumulative").data;
     expect(cum[8].streams).toBe(0);
     expect(cum[9].streams).toBe(4);
