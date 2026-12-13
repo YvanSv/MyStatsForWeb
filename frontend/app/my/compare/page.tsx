@@ -217,7 +217,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
               <td />
               <th scope="col" className="px-1 py-2 text-right text-blue-300 sm:px-3"><abbr title={dict.periodA} className="no-underline">A</abbr></th>
               <th scope="col" className="px-1 py-2 text-right text-vert sm:px-3"><abbr title={dict.periodB} className="no-underline">B</abbr></th>
-              <th scope="col" className="py-2 pl-1 text-right sm:pl-3">{dict.difference}</th>
+              <th scope="col" className="py-2 pl-1 text-right text-[#a78bfa] sm:pl-3">{dict.difference}</th>
             </tr>
           </thead>
           <tbody>
@@ -226,7 +226,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
                 <th scope="row" className="py-2.5 pr-2 font-medium">{label}</th>
                 <td className="px-1 text-right tabular-nums text-blue-300 sm:px-3">{number.format(a)}</td>
                 <td className="px-1 text-right tabular-nums text-vert sm:px-3">{number.format(b)}</td>
-                <td className="py-2.5 pl-1 text-right tabular-nums text-gray-300 sm:pl-3">{signedNumber.format(b - a)}</td>
+                <td className="py-2.5 pl-1 text-right tabular-nums text-[#a78bfa] sm:pl-3">{signedNumber.format(b - a)}</td>
               </tr>
             ))}
           </tbody>
