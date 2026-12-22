@@ -5,6 +5,7 @@ import { languages } from "../constants/locales/lang";
 import { API_ENDPOINTS } from "../constants/routes";
 import { ApiError } from "../services/api";
 import ImportPage, { ImportContent } from "./page";
+import { makeZip } from "./zipFixture";
 
 // Les écoutes sont envoyées en vrai UTC à partir de l'heure locale du navigateur : les attentes suivent le fuseau de la machine de test
 const local = (y: number, mo: number, d: number, h: number, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
@@ -230,6 +231,50 @@ describe("ImportContent (sélection de fichiers)", () => {
     await selectFiles([jsonFile("a.json"), csvFile([], "b.csv")]);
     expect(screen.getByText(dict.errorJsonOnly)).toBeInTheDocument();
     expect(submitBtn()).toBeDisabled();
+  });
+});
+
+describe("ImportContent (archive .zip Spotify)", () => {
+  const zipFile = (entries: Parameters<typeof makeZip>[0], name = "my_spotify_data.zip") => new File([makeZip(entries)], name);
+  const DIR = "Spotify Extended Streaming History/";
+
+  it("extrait les fichiers Streaming_History_Audio de l'archive et envoie ceux-là", async () => {
+    h.uploadSpotifyJson.mockResolvedValue({ count: 2 });
+    render(<ImportContent />);
+    const user = await selectFiles([zipFile([
+      { name: `${DIR}Streaming_History_Audio_2023_1.json`, text: "[]" },
+      { name: `${DIR}Streaming_History_Video_2023.json`, text: "[]" },
+      { name: `${DIR}Streaming_History_Audio_2022_0.json`, text: "[]" },
+    ])]);
+    expect(await screen.findByText("Streaming_History_Audio_2022_0.json")).toBeInTheDocument();
+    expect(screen.getByText("Streaming_History_Audio_2023_1.json")).toBeInTheDocument();
+    expect(screen.queryByText("Streaming_History_Video_2023.json")).toBeNull();
+    expect(screen.getByText(dict.dropzoneActive(2))).toBeInTheDocument();
+
+    await user.click(submitBtn());
+    await openWs();
+    await waitFor(() => expect(h.uploadSpotifyJson).toHaveBeenCalledTimes(1));
+    expect((h.uploadSpotifyJson.mock.calls[0][0] as File[]).map((file) => file.name))
+      .toEqual(["Streaming_History_Audio_2022_0.json", "Streaming_History_Audio_2023_1.json"]);
+  });
+
+  it("explique qu'il faut l'historique étendu quand l'archive n'en contient pas", async () => {
+    render(<ImportContent />);
+    await selectFiles([zipFile([{ name: "Spotify Account Data/StreamingHistory_music_0.json", text: "[]" }])]);
+    expect(await screen.findByText(dict.errorZipEmpty)).toBeInTheDocument();
+    expect(submitBtn()).toBeDisabled();
+  });
+
+  it("signale une archive illisible", async () => {
+    render(<ImportContent />);
+    await selectFiles([new File(["ceci n'est pas une archive zip"], "export.zip")]);
+    expect(await screen.findByText(dict.errorZipInvalid)).toBeInTheDocument();
+  });
+
+  it("refuse le mélange d'une archive et de fichiers .json", async () => {
+    render(<ImportContent />);
+    await selectFiles([zipFile([]), jsonFile()]);
+    expect(screen.getByText(dict.errorJsonOnly)).toBeInTheDocument();
   });
 });
 

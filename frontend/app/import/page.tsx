@@ -16,6 +16,7 @@ import { useLanguage } from "../context/languageContext";
 import Papa from 'papaparse';
 import { AppleCSVRow, CleanAppleData } from "../data/DataInfos";
 import { AppleRowError, appleRowToPlays, toBatches } from "./apple";
+import { extractSpotifyHistory, SpotifyZipError } from "./spotifyZip";
 import SpotifyEnrichmentPanel from "./SpotifyEnrichmentPanel";
 import ImportBatchHistory from "./ImportBatchHistory";
 
@@ -78,25 +79,42 @@ export function ImportContent() {
   const [batchRevision, setBatchRevision] = useState(0);
   const [progress, setProgress] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [extracting, setExtracting] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingMsg, setProcessingMsg] = useState<string | null>("");
   const { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, loading } = useApiUploadData();
-  const busy = submitting || processing || loading;
+  const busy = submitting || processing || loading || extracting;
   const number = new Intl.NumberFormat(t.common.locale);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const selectedFiles = Array.from(e.target.files);
       // On vide le champ dans tous les cas (même après un refus) : sans cela, re-choisir le même fichier
       // ne déclencherait pas de nouvel événement change. Les File sont déjà copiés dans le tableau.
       e.target.value = "";
 
-      // Tous les fichiers doivent avoir la même extension (.json Spotify ou .csv Apple)
+      // Tous les fichiers doivent avoir la même extension (.zip ou .json Spotify, .csv Apple)
       const extensions = new Set(selectedFiles.map(f => f.name.toLowerCase().split('.').pop()));
-      const valid = extensions.size === 1 && (extensions.has('json') || extensions.has('csv'));
+      const valid = extensions.size === 1 && (extensions.has('json') || extensions.has('csv') || extensions.has('zip'));
       if (!valid) return setError(dict.errorJsonOnly);
 
-      setFiles(selectedFiles);
+      // Archive envoyée par Spotify : on en extrait les fichiers Streaming_History_Audio, envoyés ensuite comme des .json
+      let chosen = selectedFiles;
+      if (extensions.has('zip')) {
+        setError("");
+        setExtracting(true);
+        try {
+          chosen = (await Promise.all(selectedFiles.map(extractSpotifyHistory))).flat();
+        } catch (err) {
+          const kind = err instanceof SpotifyZipError ? err.kind : "invalid";
+          setFiles([]);
+          return setError(kind === "empty" ? dict.errorZipEmpty : kind === "unsupported" ? dict.errorZipUnsupported : dict.errorZipInvalid);
+        } finally {
+          setExtracting(false);
+        }
+      }
+
+      setFiles(chosen);
       setError("");
       setSuccess("");
       setReceipt(null);
@@ -266,11 +284,11 @@ export function ImportContent() {
     content:
     <form className="space-y-6" onSubmit={handleSubmit}>
       <div className="relative group">
-        <input type="file" multiple accept=".json, .csv" disabled={busy} aria-label={dict.fileInputLabel} onChange={handleFileChange} className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"/>
+        <input type="file" multiple accept=".zip, .json, .csv" disabled={busy} aria-label={dict.fileInputLabel} onChange={handleFileChange} className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"/>
         <div className={`${IMPORT_STYLES.DROPZONE(files.length > 0)} text3`}>
           <FileIcon size={40}/>
           <p className={`text3 text-xs text-center`}>
-            {files.length > 0 ? dict.dropzoneActive(files.length) : dict.dropzoneIdle}
+            {extracting ? dict.extracting : files.length > 0 ? dict.dropzoneActive(files.length) : dict.dropzoneIdle}
           </p>
         </div>
       </div>
