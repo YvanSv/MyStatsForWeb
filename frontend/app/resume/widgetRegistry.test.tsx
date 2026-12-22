@@ -22,14 +22,19 @@ describe("registre des widgets", () => {
       expect(WIDGET_TYPES).toContain(id);
   });
 
-  it("contient les 9 nouveaux types", () => {
-    for (const id of ["top_five", "top_one", "period", "free_text", "comparison", "streak", "new_artists", "now_playing", "logo"])
+  it("contient tous les types", () => {
+    for (const id of ["top_five", "top_one", "period", "free_text", "comparison", "streak", "new_artists", "now_playing", "logo",
+      "hours_chart", "weekdays_chart", "activity_curve", "activity_calendar", "artist_share",
+      "cover_mosaic", "artist_gallery", "top_cover", "podium",
+      "peak_hour", "favorite_day", "engagement", "days_listened", "top_share",
+      "divider", "shape", "gradient", "emoji", "qr_code", "quote",
+      "year_ago", "first_play", "longest_repeat"])
       expect(WIDGET_TYPES).toContain(id);
-    expect(WIDGET_TYPES).toHaveLength(18);
+    expect(WIDGET_TYPES).toHaveLength(41);
   });
 
   it("catégorie « top » pour les classements, titre traduit en fr et en", () => {
-    expect(WIDGET_CATEGORIES.map((c) => c.id)).toEqual(["account", "stats", "top", "other"]);
+    expect(WIDGET_CATEGORIES.map((c) => c.id)).toEqual(["account", "stats", "top", "charts", "visuals", "memories", "layout", "other"]);
     expect(widgetsOfCategory("top").map((d) => d.type)).toEqual(["top_five", "top_one"]);
     for (const lang of ["fr", "en"] as const)
       for (const c of WIDGET_CATEGORIES) expect((languages[lang].resume as Record<string, unknown>)[c.titleKey]).toEqual(expect.any(String));

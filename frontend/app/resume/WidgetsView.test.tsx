@@ -55,8 +55,8 @@ describe("WidgetsView – rendu", () => {
       "Top 5", "N°1",
       "Période", "Texte libre", "En écoute", "Logo"]
       .forEach((t) => expect(screen.getByText(t)).toBeInTheDocument());
-    ["Classements", "Divers"].forEach((s) => expect(section(s)).toBeInTheDocument());
-    expect(document.querySelectorAll("[draggable=true]")).toHaveLength(18);
+    ["Classements", "Graphiques", "Visuels", "Souvenirs", "Mise en page", "Divers"].forEach((s) => expect(section(s)).toBeInTheDocument());
+    expect(document.querySelectorAll("[draggable=true]")).toHaveLength(41);
   });
 
   it("affiche les sous-titres calculés à partir des données", () => {
@@ -64,7 +64,7 @@ describe("WidgetsView – rendu", () => {
     expect(screen.getByText("12 MORCEAUX UNIQUES".toLowerCase(), { exact: false })).toBeInTheDocument();
     expect(screen.getByText("3 albums uniques")).toBeInTheDocument();
     expect(screen.getByText("1 artistes uniques")).toBeInTheDocument();
-    expect(screen.getByText(/écoutes$/)).toBeInTheDocument();
+    expect(screen.getByText(/^[\d\s\u202f]+ écoutes$/)).toBeInTheDocument();
     expect(screen.getByText(/ min$/)).toBeInTheDocument();
   });
 

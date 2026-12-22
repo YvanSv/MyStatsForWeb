@@ -11,7 +11,7 @@
  */
 import type { ComponentType } from "react";
 import type { fr } from "../constants/locales/fr";
-import type { AnyWidgetSettings, ResumeData, UserProfile, WidgetSettingsMap, WidgetType } from "./interfaces";
+import type { AnyWidgetSettings, DailyActivity, ItemBrief, PlayMemory, ResumeData, UserProfile, WidgetSettingsMap, WidgetType } from "./interfaces";
 import { ProfilePictureSettings, ProfilePictureWidget } from "./widgets/atomic/ProfilePictureWidget";
 import { UsernameSettings, UsernameWidget } from "./widgets/atomic/UsernameWidget";
 import { BackgroundSettings, BackgroundWidget } from "./widgets/atomic/BackgroundWidget";
@@ -30,13 +30,36 @@ import { StreakSettings, StreakWidget, type StreakData } from "./widgets/extra/S
 import { NewArtistsSettings, NewArtistsWidget } from "./widgets/extra/NewArtistsWidget";
 import { NowPlayingWidget } from "./widgets/extra/NowPlayingWidget";
 import { LogoSettings, LogoWidget } from "./widgets/extra/LogoWidget";
+import {
+  ActivityCalendarSettings, ActivityCalendarWidget, ActivityCurveSettings, ActivityCurveWidget, ArtistShareSettings, ArtistShareWidget,
+  HoursChartSettings, HoursChartWidget, WeekdaysChartSettings, WeekdaysChartWidget, type ArtistShareData,
+} from "./widgets/charts/ChartWidgets";
+import {
+  ArtistGallerySettings, ArtistGalleryWidget, CoverMosaicSettings, CoverMosaicWidget, PodiumSettings, PodiumWidget, TopCoverSettings, TopCoverWidget,
+} from "./widgets/visuals/VisualWidgets";
+import {
+  DaysListenedSettings, DaysListenedWidget, EngagementSettings, EngagementWidget, FavoriteDaySettings, FavoriteDayWidget,
+  PeakHourSettings, PeakHourWidget, TopShareSettings, TopShareWidget, type TopShareData,
+} from "./widgets/stats/MoreStatWidgets";
+import {
+  DividerSettings, DividerWidget, EmojiSettings, EmojiWidget, GradientSettings, GradientWidget, QrCodeSettings, QrCodeWidget,
+  QuoteSettings, QuoteWidget, ShapeSettings, ShapeWidget,
+} from "./widgets/layout/LayoutWidgets";
+import {
+  FirstPlaySettings, FirstPlayWidget, LongestRepeatSettings, LongestRepeatWidget, YearAgoSettings, YearAgoWidget,
+} from "./widgets/memories/MemoryWidgets";
+import type { TopsData } from "./widgets/kit";
 
-export type WidgetCategory = "account" | "stats" | "top" | "other";
+export type WidgetCategory = "account" | "stats" | "top" | "charts" | "visuals" | "memories" | "layout" | "other";
 /** Ordre d'affichage des catégories dans la liste « Widgets » et clé de leur titre (t.resume). */
 export const WIDGET_CATEGORIES: { id: WidgetCategory; titleKey: ResumeKey }[] = [
   { id: "account", titleKey: "sectionAccount" },
   { id: "stats", titleKey: "sectionStats" },
   { id: "top", titleKey: "sectionTop" },
+  { id: "charts", titleKey: "sectionCharts" },
+  { id: "visuals", titleKey: "sectionVisuals" },
+  { id: "memories", titleKey: "sectionMemories" },
+  { id: "layout", titleKey: "sectionLayout" },
   { id: "other", titleKey: "sectionOther" },
 ];
 
@@ -86,6 +109,13 @@ const defineWidget = <K extends WidgetType, D>(def: WidgetDefinition<K, D>): Any
   def as unknown as AnyWidgetDefinition<K>;
 
 const stat = (n: (v: number) => string, v: number, unit: string) => `${n(v)} ${unit}`;
+
+/** Classements triés par streams, quel que soit le tri demandé au chargement du résumé. */
+const topsByStreams = (d: ResumeData): TopsData => ({
+  tracks: d.tops_by_sort?.tracks?.streams ?? d.topTracks ?? [],
+  albums: d.tops_by_sort?.albums?.streams ?? d.topAlbums ?? [],
+  artists: d.tops_by_sort?.artists?.streams ?? d.topArtists ?? [],
+});
 
 /** Typage mappé : toute entrée de WidgetSettingsMap doit avoir sa définition ici (et inversement). */
 export const WIDGET_REGISTRY: { [K in WidgetType]: AnyWidgetDefinition<K> } = {
@@ -222,6 +252,144 @@ export const WIDGET_REGISTRY: { [K in WidgetType]: AnyWidgetDefinition<K> } = {
     defaultSettings: {}, defaultSize: { w: 1, h: 1 },
     Component: ({ w, h, settings }) => <LogoWidget w={w} h={h} settings={settings} />,
     Settings: LogoSettings,
+    select: () => null,
+  }),
+  hours_chart: defineWidget<"hours_chart", number[]>({
+    type: "hours_chart", category: "charts", labelKey: "widgetHoursChart", subtitle: "subtitleHoursChart", icon: "🕒",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: HoursChartWidget, Settings: HoursChartSettings,
+    select: (d) => d.hourly ?? [],
+  }),
+  weekdays_chart: defineWidget<"weekdays_chart", number[]>({
+    type: "weekdays_chart", category: "charts", labelKey: "widgetWeekdaysChart", subtitle: "subtitleWeekdaysChart", icon: "📆",
+    defaultSettings: {}, defaultSize: { w: 2, h: 1 },
+    Component: WeekdaysChartWidget, Settings: WeekdaysChartSettings,
+    select: (d) => d.weekdays ?? [],
+  }),
+  activity_curve: defineWidget<"activity_curve", DailyActivity[]>({
+    type: "activity_curve", category: "charts", labelKey: "widgetActivityCurve", subtitle: "subtitleActivityCurve", icon: "📉",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: ActivityCurveWidget, Settings: ActivityCurveSettings,
+    select: (d) => d.daily ?? [],
+  }),
+  activity_calendar: defineWidget<"activity_calendar", DailyActivity[]>({
+    type: "activity_calendar", category: "charts", labelKey: "widgetActivityCalendar", subtitle: "subtitleActivityCalendar", icon: "🟩",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: ActivityCalendarWidget, Settings: ActivityCalendarSettings,
+    select: (d) => d.daily ?? [],
+  }),
+  artist_share: defineWidget<"artist_share", ArtistShareData>({
+    type: "artist_share", category: "charts", labelKey: "widgetArtistShare", subtitle: "subtitleArtistShare", icon: "🍩",
+    defaultSettings: {}, defaultSize: { w: 2, h: 2 },
+    Component: ArtistShareWidget, Settings: ArtistShareSettings,
+    select: (d) => ({ artists: topsByStreams(d).artists, streams: d.streams }),
+  }),
+  cover_mosaic: defineWidget<"cover_mosaic", ItemBrief[]>({
+    type: "cover_mosaic", category: "visuals", labelKey: "widgetCoverMosaic", subtitle: "subtitleCoverMosaic", icon: "🧩",
+    defaultSettings: {}, defaultSize: { w: 2, h: 2 },
+    Component: CoverMosaicWidget, Settings: CoverMosaicSettings,
+    select: (d) => d.gallery_albums ?? [],
+  }),
+  artist_gallery: defineWidget<"artist_gallery", ItemBrief[]>({
+    type: "artist_gallery", category: "visuals", labelKey: "widgetArtistGallery", subtitle: "subtitleArtistGallery", icon: "🧑‍🎤",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: ArtistGalleryWidget, Settings: ArtistGallerySettings,
+    select: (d) => d.gallery_artists ?? [],
+  }),
+  top_cover: defineWidget<"top_cover", TopsData>({
+    type: "top_cover", category: "visuals", labelKey: "widgetTopCover", subtitle: "subtitleTopCover", icon: "💿",
+    defaultSettings: {}, defaultSize: { w: 2, h: 2 },
+    Component: TopCoverWidget, Settings: TopCoverSettings,
+    select: topsByStreams,
+  }),
+  podium: defineWidget<"podium", TopsData>({
+    type: "podium", category: "visuals", labelKey: "widgetPodium", subtitle: "subtitlePodium", icon: "🏅",
+    defaultSettings: {}, defaultSize: { w: 3, h: 2 },
+    Component: PodiumWidget, Settings: PodiumSettings,
+    select: topsByStreams,
+  }),
+  peak_hour: defineWidget<"peak_hour", number[]>({
+    type: "peak_hour", category: "stats", labelKey: "widgetPeakHour", subtitle: "subtitlePeakHour", icon: "⏰",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: PeakHourWidget, Settings: PeakHourSettings,
+    select: (d) => d.hourly ?? [],
+  }),
+  favorite_day: defineWidget<"favorite_day", number[]>({
+    type: "favorite_day", category: "stats", labelKey: "widgetFavoriteDay", subtitle: "subtitleFavoriteDay", icon: "🗓️",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: FavoriteDayWidget, Settings: FavoriteDaySettings,
+    select: (d) => d.weekdays ?? [],
+  }),
+  engagement: defineWidget<"engagement", number | null>({
+    type: "engagement", category: "stats", labelKey: "widgetEngagement", subtitle: "subtitleEngagement", icon: "🎯",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: EngagementWidget, Settings: EngagementSettings,
+    select: (d) => d.engagement ?? null,
+  }),
+  days_listened: defineWidget<"days_listened", number>({
+    type: "days_listened", category: "stats", labelKey: "widgetDaysListened", subtitle: "subtitleDaysListened", icon: "🌙",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: DaysListenedWidget, Settings: DaysListenedSettings,
+    select: (d) => d.minutes ?? 0,
+  }),
+  top_share: defineWidget<"top_share", TopShareData>({
+    type: "top_share", category: "stats", labelKey: "widgetTopShare", subtitle: "subtitleTopShare", icon: "🥧",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: TopShareWidget, Settings: TopShareSettings,
+    select: (d) => ({ tops: topsByStreams(d), streams: d.streams }),
+  }),
+  year_ago: defineWidget<"year_ago", ItemBrief | null>({
+    type: "year_ago", category: "memories", labelKey: "widgetYearAgo", subtitle: "subtitleYearAgo", icon: "⏪",
+    defaultSettings: {}, defaultSize: { w: 2, h: 1 },
+    Component: YearAgoWidget, Settings: YearAgoSettings,
+    select: (d) => d.year_ago_top ?? null,
+  }),
+  first_play: defineWidget<"first_play", PlayMemory | null>({
+    type: "first_play", category: "memories", labelKey: "widgetFirstPlay", subtitle: "subtitleFirstPlay", icon: "🌱",
+    defaultSettings: {}, defaultSize: { w: 2, h: 1 },
+    Component: FirstPlayWidget, Settings: FirstPlaySettings,
+    select: (d) => d.first_play ?? null,
+  }),
+  longest_repeat: defineWidget<"longest_repeat", PlayMemory | null>({
+    type: "longest_repeat", category: "memories", labelKey: "widgetLongestRepeat", subtitle: "subtitleLongestRepeat", icon: "🔁",
+    defaultSettings: {}, defaultSize: { w: 2, h: 1 },
+    Component: LongestRepeatWidget, Settings: LongestRepeatSettings,
+    select: (d) => d.longest_repeat ?? null,
+  }),
+  divider: defineWidget<"divider", null>({
+    type: "divider", category: "layout", labelKey: "widgetDivider", subtitle: "subtitleDivider", icon: "➖",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: DividerWidget, Settings: DividerSettings,
+    select: () => null,
+  }),
+  shape: defineWidget<"shape", null>({
+    type: "shape", category: "layout", labelKey: "widgetShape", subtitle: "subtitleShape", icon: "🟦",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: ShapeWidget, Settings: ShapeSettings,
+    select: () => null,
+  }),
+  gradient: defineWidget<"gradient", null>({
+    type: "gradient", category: "layout", labelKey: "widgetGradient", subtitle: "subtitleGradient", icon: "🌈",
+    defaultSettings: {}, defaultSize: { w: 3, h: 2 },
+    Component: GradientWidget, Settings: GradientSettings,
+    select: () => null,
+  }),
+  emoji: defineWidget<"emoji", null>({
+    type: "emoji", category: "layout", labelKey: "widgetEmoji", subtitle: "subtitleEmoji", icon: "😎",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: EmojiWidget, Settings: EmojiSettings,
+    select: () => null,
+  }),
+  qr_code: defineWidget<"qr_code", null>({
+    type: "qr_code", category: "layout", labelKey: "widgetQrCode", subtitle: "subtitleQrCode", icon: "🔳",
+    defaultSettings: {}, defaultSize: { w: 1, h: 1 },
+    Component: QrCodeWidget, Settings: QrCodeSettings,
+    select: () => null,
+  }),
+  quote: defineWidget<"quote", null>({
+    type: "quote", category: "layout", labelKey: "widgetQuote", subtitle: "subtitleQuote", icon: "💬",
+    defaultSettings: {}, defaultSize: { w: 3, h: 1 },
+    Component: QuoteWidget, Settings: QuoteSettings,
     select: () => null,
   }),
 };

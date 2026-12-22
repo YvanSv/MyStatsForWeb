@@ -19,6 +19,21 @@ export interface ItemBrief {
   image?: string;
 }
 
+export interface DailyActivity {
+  date: string;
+  streams: number;
+  minutes: number;
+}
+
+export interface PlayMemory {
+  name: string;
+  artist?: string | null;
+  image?: string | null;
+  played_at?: string | null;
+  /** Nombre d'écoutes d'affilée (titre le plus réécouté). */
+  count?: number | null;
+}
+
 /** Données du résumé mises à disposition des widgets (via `select` du registre) : tout DataFormat. */
 export type ResumeData = DataFormat;
 
@@ -42,6 +57,20 @@ export interface DataFormat {
   current_streak_days?: number | null;
   /** Artistes écoutés pour la première fois sur la période. */
   new_artists?: number | null;
+  /** Écoutes par heure (24 valeurs, UTC) et par jour de la semaine (7 valeurs, lundi en premier). */
+  hourly?: number[];
+  weekdays?: number[];
+  /** Activité de chaque jour écouté, par date croissante (AAAA-MM-JJ, UTC). */
+  daily?: DailyActivity[];
+  /** Part des morceaux réellement écoutée, en % (null : durées inconnues). */
+  engagement?: number | null;
+  /** Albums (16 max) et artistes (9 max) les plus écoutés ayant une image. */
+  gallery_albums?: ItemBrief[];
+  gallery_artists?: ItemBrief[];
+  /** Souvenirs : premier titre de la période, titre le plus écouté d'affilée, n°1 un an plus tôt. */
+  first_play?: PlayMemory | null;
+  longest_repeat?: PlayMemory | null;
+  year_ago_top?: ItemBrief | null;
   /** Libellé de la période affichée (« 2026 », « Été 2025 »…) : ajouté côté client, absent de la réponse de l'API. */
   periodLabel?: string | number;
 }
@@ -124,6 +153,68 @@ export interface BackgroundWidgetSettings {
   gradient?: boolean;
 }
 
+/** Réglages communs : couleur d'accent et titre personnalisé. */
+export interface AccentSettings {
+  color?: string;
+  label?: string | null;
+}
+export type ChartMetric = "streams" | "minutes";
+export type HoursChartWidgetSettings = AccentSettings;
+export type WeekdaysChartWidgetSettings = AccentSettings;
+export interface ActivityCurveWidgetSettings extends AccentSettings {
+  metric?: ChartMetric;
+}
+export type ActivityCalendarWidgetSettings = AccentSettings;
+export type ArtistShareWidgetSettings = AccentSettings;
+export interface CoverMosaicWidgetSettings {
+  rounded?: boolean;
+}
+export type ArtistGalleryWidgetSettings = AccentSettings;
+export interface TopCoverWidgetSettings extends AccentSettings {
+  entity?: TopEntity;
+}
+export interface PodiumWidgetSettings extends AccentSettings {
+  entity?: TopEntity;
+}
+export type PeakHourWidgetSettings = AccentSettings;
+export type FavoriteDayWidgetSettings = AccentSettings;
+export type EngagementWidgetSettings = AccentSettings;
+export type DaysListenedWidgetSettings = AccentSettings;
+export interface TopShareWidgetSettings extends AccentSettings {
+  entity?: TopEntity;
+}
+export type LineStyle = "solid" | "dashed" | "dotted";
+export interface DividerWidgetSettings {
+  color?: string;
+  lineStyle?: LineStyle;
+  thickness?: number;
+}
+export interface ShapeWidgetSettings {
+  color?: string;
+  opacity?: number;
+  round?: boolean;
+}
+export type GradientDirection = "to-b" | "to-r" | "to-br";
+export interface GradientWidgetSettings {
+  from?: string;
+  to?: string;
+  direction?: GradientDirection;
+}
+export interface EmojiWidgetSettings {
+  emoji?: string;
+  size?: TextSize;
+}
+export interface QrCodeWidgetSettings {
+  color?: string;
+}
+export interface QuoteWidgetSettings {
+  text?: string;
+  color?: string;
+}
+export type YearAgoWidgetSettings = AccentSettings;
+export type FirstPlayWidgetSettings = AccentSettings;
+export type LongestRepeatWidgetSettings = AccentSettings;
+
 /** Réglages de chaque type de widget, indexés par type. */
 export interface WidgetSettingsMap {
   profile_picture: ProfilePictureWidgetSettings;
@@ -144,6 +235,29 @@ export interface WidgetSettingsMap {
   new_artists: NewArtistsWidgetSettings;
   now_playing: NowPlayingWidgetSettings;
   logo: LogoWidgetSettings;
+  hours_chart: HoursChartWidgetSettings;
+  weekdays_chart: WeekdaysChartWidgetSettings;
+  activity_curve: ActivityCurveWidgetSettings;
+  activity_calendar: ActivityCalendarWidgetSettings;
+  artist_share: ArtistShareWidgetSettings;
+  cover_mosaic: CoverMosaicWidgetSettings;
+  artist_gallery: ArtistGalleryWidgetSettings;
+  top_cover: TopCoverWidgetSettings;
+  podium: PodiumWidgetSettings;
+  peak_hour: PeakHourWidgetSettings;
+  favorite_day: FavoriteDayWidgetSettings;
+  engagement: EngagementWidgetSettings;
+  days_listened: DaysListenedWidgetSettings;
+  top_share: TopShareWidgetSettings;
+  divider: DividerWidgetSettings;
+  shape: ShapeWidgetSettings;
+  gradient: GradientWidgetSettings;
+  emoji: EmojiWidgetSettings;
+  qr_code: QrCodeWidgetSettings;
+  quote: QuoteWidgetSettings;
+  year_ago: YearAgoWidgetSettings;
+  first_play: FirstPlayWidgetSettings;
+  longest_repeat: LongestRepeatWidgetSettings;
 }
 export type WidgetType = keyof WidgetSettingsMap;
 export type AnyWidgetSettings = WidgetSettingsMap[WidgetType];

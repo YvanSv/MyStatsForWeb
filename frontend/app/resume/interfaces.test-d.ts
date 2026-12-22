@@ -44,6 +44,11 @@ describe("réglages par widget", () => {
     expectTypeOf<WidgetType>().toEqualTypeOf<
       "profile_picture" | "username" | "background" | "bio" | "minutes" | "streams" | "nb_tracks" | "nb_albums" | "nb_artists"
       | "top_five" | "top_one" | "period" | "free_text" | "comparison" | "streak" | "new_artists" | "now_playing" | "logo"
+      | "hours_chart" | "weekdays_chart" | "activity_curve" | "activity_calendar" | "artist_share"
+      | "cover_mosaic" | "artist_gallery" | "top_cover" | "podium"
+      | "peak_hour" | "favorite_day" | "engagement" | "days_listened" | "top_share"
+      | "divider" | "shape" | "gradient" | "emoji" | "qr_code" | "quote"
+      | "year_ago" | "first_play" | "longest_repeat"
     >();
   });
 
