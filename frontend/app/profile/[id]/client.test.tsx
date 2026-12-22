@@ -301,6 +301,31 @@ describe("ProfilePage - contenu", () => {
     }
   });
 
+  describe("liens vers les pages de détail", () => {
+    const linkedTops = () => ({ ...makeTops(), top_track: { ...makeTops().top_track, id: 7 } });
+    const visit = async (user: any, perms: Record<string, boolean> = {}) => {
+      h.auth = { user };
+      h.getProfile.mockResolvedValue(makeProfile({ perms: { ...makeProfile().perms, ...perms } }));
+      h.getTops.mockResolvedValue(linkedTops());
+      await renderPage();
+    };
+
+    it("un visiteur connecté a les liens quand les permissions sont accordées", async () => {
+      await visit({ id: 2, slug: "autre" });
+      expect(screen.getByRole("link", { name: "BestTrack" })).toHaveAttribute("href", "/my/tracks/7");
+    });
+
+    it("un visiteur déconnecté n'a pas les liens", async () => {
+      await visit(null);
+      expect(screen.queryByRole("link", { name: "BestTrack" })).toBeNull();
+    });
+
+    it("le propriétaire a les liens même sans permission", async () => {
+      await visit({ id: 1, slug: "yvan" }, { favorites: false });
+      expect(screen.getByRole("link", { name: "BestTrack" })).toBeInTheDocument();
+    });
+  });
+
   it("masque les favoris sans permission favorites", async () => {
     h.getProfile.mockResolvedValue(makeProfile({ perms: { ...makeProfile().perms, favorites: false } }));
     await renderPage();

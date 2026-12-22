@@ -24,15 +24,15 @@ function DetailText({ type, id, title, children }: { type: ItemType; id: number 
   if (id == null) return <>{children}</>;
   return (
     <Link href={itemDetailPath(type, id)} title={title}
-      className="underline-offset-4 decoration-2 hover:underline focus-visible:underline focus-visible:outline-none">
+      className="transition-colors underline-offset-2 decoration-1 hover:text-white hover:underline focus-visible:text-white focus-visible:underline focus-visible:outline-none">
       {children}
     </Link>
   );
 }
 
 /**
- * `showDetailLinks` : les pages de détail (/my/...) montrent les statistiques de la personne connectée,
- * elles ne sont donc proposées que sur son propre profil.
+ * `showDetailLinks` : les pages de détail (/my/...) demandent une connexion et montrent les statistiques
+ * de la personne connectée ; voir `canOpenDetails` dans client.tsx.
  */
 export function HorizontalTopSection({ title, items, type = "track", showDetailLinks = false, moreHref }:
   { title: string, items: ProfileItem[], type?: ItemType, showDetailLinks?: boolean, moreHref?: string }) {
@@ -120,7 +120,7 @@ export function HorizontalTopSection({ title, items, type = "track", showDetailL
                     : <div data-testid="modal-image-fallback" className="w-32 h-32 rounded-2xl mb-6 border border-white/10 bg-white/5"/>}
                   
                   {(() => {
-                    // Liens réservés au propriétaire : sinon tous les ids sont ignorés
+                    // Sans showDetailLinks, tous les ids sont ignorés
                     const ids = showDetailLinks ? detailIds(type, selectedItem) : { self: null, album: null, artist: null };
                     return (<>
                       <h3 className="text-2xl font-black text-white text-center mb-1">
@@ -196,7 +196,7 @@ const BANNER = "group relative isolate overflow-hidden rounded-3xl min-h-[136px]
 export function TopStatCard({title,color,item,loading=false,showDetailLinks=false}:
   {title?:string,color:string,item:TopStatCardProps|null|undefined,loading?:boolean,showDetailLinks?:boolean}) {
   const { t } = useLanguage();
-  // Pages de détail (/my/...) : réservées au propriétaire, comme dans la fenêtre des 50 meilleurs
+  // Sans showDetailLinks, rien n'est cliquable (comme dans la fenêtre des 50 meilleurs)
   const link = (id: number | null | undefined) => (showDetailLinks ? id ?? null : null);
   const label = title && <p className="text-[10px] uppercase tracking-[0.2em] text-white/60 mb-1">{title}</p>;
   // Trois états : chargement (spinner), échec ou absence de données (« — »), données
@@ -220,15 +220,15 @@ export function TopStatCard({title,color,item,loading=false,showDetailLinks=fals
           : <div data-testid="top-stat-image-fallback" className="shrink-0 bg-white/10 w-24 h-24 rounded-2xl"/>}
         <div className="flex-1 min-w-0">
           {label}
-          <h3 className="text-white text-xl font-black truncate leading-tight">
+          <h3 className="text-white text-xl font-black truncate leading-tight pb-0.5">
             <DetailText type={item.isTrack ? "track" : "artist"} id={link(item.id)} title={item.isTrack ? t.ranking.seeTrack : t.ranking.seeArtist}>
               {item.name}
             </DetailText>
           </h3>
           {item.isTrack && (
-            <p className="text-white/70 truncate mt-1 text-xs">
+            <p className="text-white/70 truncate mt-1 pb-0.5 text-xs">
               <DetailText type="artist" id={link(item.artist_id)} title={t.ranking.seeArtist}>{item.artist_name}</DetailText>
-              {item.album_name && <span className="italic opacity-70"> · <DetailText type="album" id={link(item.album_id)} title={t.ranking.seeAlbum}>{item.album_name}</DetailText></span>}
+              {item.album_name && <span className="italic text-white/50"> · <DetailText type="album" id={link(item.album_id)} title={t.ranking.seeAlbum}>{item.album_name}</DetailText></span>}
             </p>
           )}
         </div>

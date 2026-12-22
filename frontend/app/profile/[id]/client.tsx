@@ -79,6 +79,10 @@ export default function ProfilePage({ id }: { id: string }) {
     return currentUserId === profileIdOrSlug || currentUserSlug === profileIdOrSlug;
   }, [currentUser, id]);
 
+  // Liens vers les pages de détail (/my/..., connexion requise) : pour le propriétaire,
+  // et pour les visiteurs connectés quand la permission de la section est accordée
+  const canOpenDetails = (perm: "stats" | "favorites") => isOwner || (!!currentUser && !!profile?.perms?.[perm]);
+
   useEffect(() => {
     if (!id || id === 'undefined') return;
     
@@ -186,8 +190,8 @@ export default function ProfilePage({ id }: { id: string }) {
               <StatCard title={dict.statPeak} value={profile.peak_hour ?? "—"} sub={dict.statPeakSub} color="text-purple-400"/>
             </div>
             <div className={PROFILE_STYLES.FAVORITES_GRID}>
-              <TopStatCard title={dict.statTopTrack} color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null} showDetailLinks={isOwner}/>
-              <TopStatCard title={dict.statTopArtist} color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null} showDetailLinks={isOwner}/>
+              <TopStatCard title={dict.statTopTrack} color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null} showDetailLinks={canOpenDetails("stats")}/>
+              <TopStatCard title={dict.statTopArtist} color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null} showDetailLinks={canOpenDetails("stats")}/>
             </div>
           </div>
         )}
@@ -205,9 +209,9 @@ export default function ProfilePage({ id }: { id: string }) {
         {/* SECTIONS TOP 50 HORIZONTALES */}
         {(profile.perms.favorites && (profile.top_50_tracks.length > 0 || profile.top_50_albums.length > 0 || profile.top_50_artists.length > 0)) && (
           <div className="mt-8 space-y-20">
-            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks} type="track" showDetailLinks={isOwner} moreHref={rankingHref("track")}/>}
-            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums} type="album" showDetailLinks={isOwner} moreHref={rankingHref("album")}/>}
-            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists} type="artist" showDetailLinks={isOwner} moreHref={rankingHref("artist")}/>}
+            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks} type="track" showDetailLinks={canOpenDetails("favorites")} moreHref={rankingHref("track")}/>}
+            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums} type="album" showDetailLinks={canOpenDetails("favorites")} moreHref={rankingHref("album")}/>}
+            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists} type="artist" showDetailLinks={canOpenDetails("favorites")} moreHref={rankingHref("artist")}/>}
           </div>
         )}
         

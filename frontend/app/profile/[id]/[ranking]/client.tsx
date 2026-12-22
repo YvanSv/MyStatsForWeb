@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import RankingView from "@/app/components/rankings/RankingView";
 import SkeletonRanking from "@/app/components/rankings/SkeletonRanking";
 import { useRankingLogic } from "@/app/hooks/useRankingLogic";
@@ -21,11 +21,8 @@ function ProfileRankingContent({ id, type }: { id: string; type: ItemType }) {
     return () => { cancelled = true };
   }, [id]);
 
-  // Les pages de détail (/my/...) montrent les statistiques de la personne connectée : liens réservés au propriétaire
-  const isOwner = useMemo(() => {
-    const key = id.toLowerCase();
-    return !!user && (String(user.id) === key || user.slug?.toLowerCase() === key);
-  }, [user, id]);
+  // Pages de détail (/my/...) : connexion requise. Ce classement n'est servi qu'au propriétaire
+  // ou si la permission « favorites » est accordée, il suffit donc d'être connecté.
 
   const fetchItems = useCallback((filters: QueryFilters) => getProfileRanking(id, type, filters), [id, type]);
   const fetchMetadata = useCallback(() => getProfileRankingMetadata(id, type), [id, type]);
@@ -36,7 +33,7 @@ function ProfileRankingContent({ id, type }: { id: string; type: ItemType }) {
       title={t.ranking.allthe} type={type} items={items} owner={owner}
       sortConfig={currentSort} onSort={handleSort} loading={status.loading}
       hasMore={status.hasMore} loadMore={() => fetchData(status.offset + 50, false)}
-      filterConfig={filterConfig} linkTo={isOwner}
+      filterConfig={filterConfig} linkTo={!!user}
     />
   );
 }

@@ -57,10 +57,10 @@ describe("classement complet d'un profil", () => {
     expect(h.viewProps.current).toMatchObject({ title: languages.fr.ranking.allthe, type: "album", owner: "Yvan", items: logic.items });
   });
 
-  it("sans liens vers les pages de détail pour un visiteur, avec pour le propriétaire", async () => {
+  it("liens vers les pages de détail pour toute personne connectée, pas pour un visiteur déconnecté", async () => {
     await renderRanking("yvan");
     expect(h.viewProps.current?.linkTo).toBe(false);
-    h.auth.user = { id: 1, slug: "Yvan" };
+    h.auth.user = { id: 2, slug: "autre" };
     await renderRanking("yvan");
     expect(h.viewProps.current?.linkTo).toBe(true);
   });
