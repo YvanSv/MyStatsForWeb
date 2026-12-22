@@ -19,3 +19,4 @@
     -> Reconstruire un nouvel album tout propre
     -> Affecter toutes les anciennes écoutes au nouvel album
     -> Supprimer les deux anciens albums
+- mettre à jour les images d'albums et d'artistes de temps en temps
