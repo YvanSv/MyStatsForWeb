@@ -97,4 +97,10 @@ describe("SmartPlaylistDialog", () => {
     expect(await screen.findByText(dict.playlists.year_ago.intro("décembre 2025"))).toBeInTheDocument();
     expect(h.getSmartPlaylist).toHaveBeenCalledWith("year_ago");
   });
+
+  it("affiche l'introduction des pépites, qui ne dépend d'aucune date", async () => {
+    h.getSmartPlaylist.mockResolvedValue({ ...PLAYLIST, kind: "gems", cutoff: null });
+    render(<SmartPlaylistDialog kind="gems" onClose={vi.fn()} />);
+    expect(await screen.findByText(dict.playlists.gems.intro)).toBeInTheDocument();
+  });
 });

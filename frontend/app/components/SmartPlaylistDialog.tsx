@@ -84,7 +84,7 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        {data && <p className="mb-4 text-sm text-gray-400">{texts.intro(date.format(dateAtUtc(data.cutoff)))}</p>}
+        {data && <p className="mb-4 text-sm text-gray-400">{typeof texts.intro === "string" ? texts.intro : texts.intro(data.cutoff ? date.format(dateAtUtc(data.cutoff)) : "")}</p>}
 
         <div className="-mx-2 min-h-24 flex-1 overflow-y-auto px-2">
           {failed ? <p className="py-6 text-sm text-gray-400">{dict.failed}</p>

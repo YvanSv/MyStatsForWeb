@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Infinity as InfinityIcon, ListMusic, Sparkles } from "lucide-react";
+import { Gem, Infinity as InfinityIcon, ListMusic, Sparkles } from "lucide-react";
 import { useLanguage } from "../context/languageContext";
 import type { PlaylistKind } from "../services/explore";
 import SmartPlaylistDialog from "./SmartPlaylistDialog";
@@ -9,6 +9,7 @@ import SmartPlaylistDialog from "./SmartPlaylistDialog";
 const KINDS = [
   { kind: "discoveries", Icon: Sparkles },
   { kind: "timeless", Icon: InfinityIcon },
+  { kind: "gems", Icon: Gem },
 ] as const satisfies readonly { kind: PlaylistKind; Icon: unknown }[];
 
 export default function PlaylistsOverview() {
@@ -18,7 +19,7 @@ export default function PlaylistsOverview() {
 
   return <section aria-labelledby="playlists-title" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6">
     <h2 id="playlists-title" className="mb-4 text-2xl font-bold tracking-tight sm:text-3xl">{dict.playlistsTitle}</h2>
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
       {KINDS.map(({ kind, Icon }) => <div key={kind} className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5">
         <div>
           <h3 className="flex items-center gap-2 font-semibold">

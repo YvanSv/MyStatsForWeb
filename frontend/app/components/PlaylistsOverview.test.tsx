@@ -19,6 +19,7 @@ describe("PlaylistsOverview", () => {
     render(<PlaylistsOverview />);
     expect(screen.getByText(dict.playlists.discoveries.title)).toBeInTheDocument();
     expect(screen.getByText(dict.playlists.timeless.summary)).toBeInTheDocument();
+    expect(screen.getByText(dict.playlists.gems.title)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await userEvent.click(screen.getAllByRole("button", { name: dict.playlistButton })[1]);

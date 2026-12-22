@@ -5,7 +5,10 @@
 - timeless : titres écoutés pendant au moins 12 mois différents, dont au moins une fois depuis 12 mois,
   classés par nombre de mois différents puis par rating ;
 - year_ago : titres écoutés au moins 2 fois le même mois l'an dernier, classés par rating calculé sur ce
-  mois seulement (la playlist change chaque mois).
+  mois seulement (la playlist change chaque mois) ;
+- gems : titres des 20 artistes les mieux notés, hors top 5 de chaque artiste, écoutés 2 à 8 fois et
+  presque toujours jusqu'au bout (au moins 90 % de leur durée en moyenne), 3 titres au plus par artiste,
+  classés par taux d'écoute complète puis par rating.
 """
 from datetime import date, datetime, time, timezone
 from enum import Enum
@@ -14,7 +17,7 @@ from typing import Annotated
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import distinct, extract, func
+from sqlalchemy import Float, cast, distinct, extract, func
 from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
@@ -42,6 +45,13 @@ DISCOVERY_MIN_PLAYS = 3
 TIMELESS_MIN_MONTHS = 12
 TIMELESS_RECENT_MONTHS = 12
 YEAR_AGO_MIN_PLAYS = 2
+GEMS_ARTISTS = 20
+GEMS_SKIP_TOP = 5
+GEMS_MIN_PLAYS = 2
+GEMS_MAX_PLAYS = 8
+# Part moyenne du titre écoutée : un titre souvent zappé n'est pas une pépite
+GEMS_MIN_COMPLETION = 0.9
+GEMS_PER_ARTIST = 3
 
 
 class PlaylistKind(str, Enum):
@@ -49,6 +59,7 @@ class PlaylistKind(str, Enum):
     discoveries = "discoveries"
     timeless = "timeless"
     year_ago = "year_ago"
+    gems = "gems"
 
 
 def _spotify_ids(track_ids=None):
@@ -60,15 +71,48 @@ def _spotify_ids(track_ids=None):
     return query.group_by(TrackMapping.track_id)
 
 
+def _gems(user_id, f_track, f_artist, rating, plays, months):
+    """
+    Titres « pépites » : on classe les artistes, puis les titres de chaque artiste retenu (le top 5 est écarté
+    sur tous ses titres écoutés), puis on garde, parmi les titres réécoutés jusqu'au bout et connus de Spotify,
+    les 3 meilleurs de chaque artiste. Un titre sans durée connue est écarté : son taux d'écoute est inconnu.
+    """
+    history = (select().select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
+               .where(TrackHistory.user_id == user_id))
+    top_artists = (history.add_columns(Track.artist_id.label("artist_id"), f_artist.label("artist_rating"))
+                   .where(Track.artist_id.is_not(None)).group_by(Track.artist_id)
+                   .order_by(f_artist.desc(), Track.artist_id).limit(GEMS_ARTISTS).subquery())
+    rank_in_artist = func.row_number().over(partition_by=Track.artist_id, order_by=(f_track.desc(), Track.id))
+    completion = (cast(func.sum(TrackHistory.ms_played), Float)
+                  / func.nullif(cast(func.sum(Track.duration_ms), Float), 0)).label("completion")
+    ranked = (history.add_columns(Track.id.label("id"), Track.artist_id.label("artist_id"), rating, plays, months,
+                                  completion, rank_in_artist.label("rank_in_artist"))
+              .join(top_artists, top_artists.c.artist_id == Track.artist_id)
+              .group_by(Track.id, Track.artist_id).subquery())
+    spotify = _spotify_ids().subquery()
+    pick = func.row_number().over(partition_by=ranked.c.artist_id,
+                                  order_by=(ranked.c.completion.desc(), ranked.c.rating.desc(), ranked.c.id))
+    candidates = (select(ranked.c.id, ranked.c.rating, ranked.c.plays, ranked.c.months, ranked.c.completion,
+                         pick.label("pick"))
+                  .select_from(ranked).join(spotify, spotify.c.track_id == ranked.c.id)
+                  .where(ranked.c.rank_in_artist > GEMS_SKIP_TOP,
+                         ranked.c.plays.between(GEMS_MIN_PLAYS, GEMS_MAX_PLAYS),
+                         ranked.c.completion >= GEMS_MIN_COMPLETION)
+                  .subquery())
+    return (select(candidates.c.id, candidates.c.rating, candidates.c.plays, candidates.c.months,
+                   candidates.c.completion).where(candidates.c.pick <= GEMS_PER_ARTIST))
+
+
 @router.get("/playlists/{kind}")
 def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     """
     Aperçu d'une playlist : CANDIDATES titres dans l'ordre, dont les PLAYLIST_SIZE premiers forment la playlist.
     Seuls les titres connus de Spotify sont proposés, puisque la playlist est créée sur Spotify.
-    `cutoff` est la date qui borne le filtre (à afficher dans l'introduction) ; pour year_ago, le 1er du mois visé.
+    `cutoff` est la date qui borne le filtre (à afficher dans l'introduction) ; pour year_ago, le 1er du mois visé ;
+    null pour gems, qui ne dépend pas d'une date.
     """
     today = datetime.now(timezone.utc).date()
-    f_track, _, _ = get_formulas()
+    f_track, _, f_artist = get_formulas()
     rating = f_track.label("rating")
     plays = func.count(TrackHistory.id).label("plays")
     first = func.min(TrackHistory.played_at)
@@ -88,17 +132,22 @@ def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     elif kind is PlaylistKind.timeless:
         cutoff = months_before(today, TIMELESS_RECENT_MONTHS)
         stats = stats.having(latest >= datetime.combine(cutoff, time.min), months >= TIMELESS_MIN_MONTHS)
-    else:
+    elif kind is PlaylistKind.year_ago:
         # Filtre dans le WHERE : rating et nombre d'écoutes ne portent que sur le mois visé
         cutoff = date(today.year - 1, today.month, 1)
         month_end = date(cutoff.year + cutoff.month // 12, cutoff.month % 12 + 1, 1)
         stats = stats.where(TrackHistory.played_at >= datetime.combine(cutoff, time.min),
                             TrackHistory.played_at < datetime.combine(month_end, time.min)).having(plays >= YEAR_AGO_MIN_PLAYS)
+    else:
+        cutoff = None
+        stats = _gems(user_id, f_track, f_artist, rating, plays, months)
     stats = stats.subquery()
 
     order = [stats.c.rating.desc(), stats.c.plays.desc()]
     if kind is PlaylistKind.timeless:
         order.insert(0, stats.c.months.desc())
+    elif kind is PlaylistKind.gems:
+        order.insert(0, stats.c.completion.desc())
     spotify = _spotify_ids().subquery()
     query = (select(stats.c.id, stats.c.rating, stats.c.plays, stats.c.months, Track.title, Artist.name, Album.image_url)
              .select_from(stats).join(Track, Track.id == stats.c.id)

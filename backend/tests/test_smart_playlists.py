@@ -176,3 +176,43 @@ def test_erreurs_spotify_traduites(client, library, spotify, status, expected):
     response = client.post("/data/my/playlists", json={"name": "x", "track_ids": [library["favori"].id]})
     assert response.status_code == expected
     assert isinstance(response.json()["detail"], str)
+
+
+def test_pepites_titres_reecoutes_jusqu_au_bout_des_artistes_preferes(client, db, make_user, monkeypatch):
+    """
+    GEMS_ARTISTS ramené à 3 : A, C et B sont retenus, D (moins bien noté) est écarté.
+    Chez A, hors top 5 : a_zappe (33 % écouté), a_une_fois (1 écoute) et a_trop (9 écoutes) sont exclus ;
+    4 titres restent, seuls les 3 meilleurs sont gardés (a_p2, écouté à 94 %, est le 4e).
+    """
+    monkeypatch.setattr(smart_playlists, "GEMS_ARTISTS", 3)
+    user = make_user(session_id="gems")
+    full = 180000
+    plays_by_artist = {
+        "C": {"c_tube1": (40, full), "c_tube2": (40, full)},
+        "A": {**{f"a_tube{i}": (15, full) for i in range(5)}, "a_zappe": (4, 60000), "a_une_fois": (1, full),
+              "a_trop": (9, full), "a_p1": (3, full), "a_p2": (2, 170000), "a_p3": (5, full), "a_p4": (2, full)},
+        "B": {**{f"b_tube{i}": (9, full) for i in range(5)}, "b_p": (2, 175000), "b_sans_spotify": (3, full)},
+        "D": {f"d_titre{i}": (2, full) for i in range(7)},
+    }
+    names = {}
+    for artist_name, tracks in plays_by_artist.items():
+        artist = Artist(name=artist_name)
+        db.add(artist)
+        db.flush()
+        for title, (count, ms) in tracks.items():
+            track = Track(title=title, artist_id=artist.id, duration_ms=full)
+            db.add(track)
+            db.flush()
+            names[track.id] = title
+            if title != "b_sans_spotify":
+                db.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=f"sp_{title}", track_id=track.id))
+            for n in range(count):
+                db.add(TrackHistory(user_id=user.id, track_id=track.id, artist_id=artist.id, provider=MusicProvider.SPOTIFY,
+                                    played_at=datetime(2026, 1, 1 + n % 28, 10), ms_played=ms))
+    db.commit()
+    client.cookies.set("session_id", "gems")
+
+    response = client.get("/data/my/playlists/gems")
+    assert response.status_code == 200, response.text
+    assert response.json()["cutoff"] is None
+    assert [names[row["id"]] for row in response.json()["tracks"]] == ["a_p3", "a_p1", "a_p4", "b_p"]
