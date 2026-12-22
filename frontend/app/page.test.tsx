@@ -284,6 +284,7 @@ describe("HomePage - visiteur connecté", () => {
     expect(overview.getByText("+30 min")).toBeVisible();
     expect(overview.getByText(`60 min · ${dict.weekly.previousWeek}`)).toBeVisible();
     expect(overview.getByRole("link", { name: dict.weekly.viewTracks })).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
+    expect(overview.getByRole("link", { name: dict.weekly.compareWeeks })).toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12");
     expect(overview.getByRole("link", { name: "Bekar" })).toHaveAttribute("href", "/my/artists/8");
     expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
   });

@@ -10,6 +10,7 @@ export const en = {
       previousWeek: "in the previous 7 days",
       comparedWithPreviousWeek: "compared with the previous 7 days",
       viewTracks: "View your track rankings",
+      compareWeeks: "Compare with the previous week",
       risingArtist: "Rising artist",
       extraStreams: (count: number, formatted: string) => `+${formatted} ${count === 1 ? "play" : "plays"}`,
       noRisingArtist: "No artists gained plays in this period.",

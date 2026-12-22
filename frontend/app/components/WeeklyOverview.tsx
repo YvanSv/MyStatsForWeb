@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Clock3, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowRight, ChartNoAxesCombined, Clock3, ListOrdered, Sparkles, TrendingUp } from "lucide-react";
 import { FRONT_ROUTES } from "../constants/routes";
 import { useLanguage } from "../context/languageContext";
 import type { WeeklyStats } from "../hooks/apiTypes";
@@ -8,6 +8,8 @@ import { itemDetailPath } from "../services/url";
 const CARD = "min-w-0 rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5";
 const TITLE = "mb-4 flex items-center gap-2 text-sm font-semibold text-gray-200";
 const LINK = "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-vert";
+// Boutons de la carte « Temps d'écoute » : même pastille pour les deux actions
+const ACTION = "inline-flex w-fit items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-gray-200 outline-none transition-colors hover:border-vert/50 hover:text-vert focus-visible:ring-2 focus-visible:ring-vert";
 
 export default function WeeklyOverview({ stats }: { stats: WeeklyStats | null | undefined }) {
   const { t } = useLanguage();
@@ -18,6 +20,8 @@ export default function WeeklyOverview({ stats }: { stats: WeeklyStats | null | 
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
   const dateLabel = (value: string) => date.format(new Date(`${value}T00:00:00Z`));
   const rankings = stats && new URLSearchParams({ date_min: stats.start_date, date_max: stats.end_date, sort: "total_minutes", direction: "desc" });
+  // Période B = ces 7 jours ; la page de comparaison prend d'elle-même les 7 jours précédents comme période A
+  const comparison = stats && new URLSearchParams({ start_b: stats.start_date, end_b: stats.end_date });
 
   return (
     <section aria-labelledby="weekly-overview-title" aria-busy={stats === undefined} className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
@@ -49,9 +53,14 @@ export default function WeeklyOverview({ stats }: { stats: WeeklyStats | null | 
               </span>
             </div>
             <p className="mt-1 text-sm text-gray-400">{number.format(stats.previous_minutes)} min · {dict.previousWeek}</p>
-            <Link href={`${FRONT_ROUTES.MY_TRACKS}?${rankings}`} className={`${LINK} mt-auto inline-flex w-fit items-center gap-2 pt-3 text-sm font-semibold text-vert hover:underline`}>
-              {dict.viewTracks}<ArrowRight size={14} aria-hidden="true" />
-            </Link>
+            <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+              <Link href={`${FRONT_ROUTES.MY_TRACKS}?${rankings}`} className={ACTION}>
+                <ListOrdered size={14} aria-hidden="true" />{dict.viewTracks}
+              </Link>
+              <Link href={`${FRONT_ROUTES.MY_COMPARE}?${comparison}`} className={ACTION}>
+                <ChartNoAxesCombined size={14} aria-hidden="true" />{dict.compareWeeks}
+              </Link>
+            </div>
           </div>
 
           <div className={CARD}>
