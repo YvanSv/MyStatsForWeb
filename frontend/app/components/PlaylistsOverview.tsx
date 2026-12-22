@@ -5,7 +5,7 @@ import { useLanguage } from "../context/languageContext";
 import type { PlaylistKind } from "../services/explore";
 import SmartPlaylistDialog from "./SmartPlaylistDialog";
 
-// « À redécouvrir » a son bouton dans la carte du même nom (MemoriesOverview)
+// « À redécouvrir » et « Il y a un an ce mois-ci » ont leur bouton dans les cartes de MemoriesOverview
 const KINDS = [
   { kind: "discoveries", Icon: Sparkles },
   { kind: "timeless", Icon: InfinityIcon },

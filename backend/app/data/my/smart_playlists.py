@@ -3,9 +3,11 @@
 - rediscover : titres sans aucune écoute depuis 6 mois, classés par rating ;
 - discoveries : titres découverts il y a moins de 3 mois et écoutés au moins 3 fois, classés par rating ;
 - timeless : titres écoutés pendant au moins 12 mois différents, dont au moins une fois depuis 12 mois,
-  classés par nombre de mois différents puis par rating.
+  classés par nombre de mois différents puis par rating ;
+- year_ago : titres écoutés au moins 2 fois le même mois l'an dernier, classés par rating calculé sur ce
+  mois seulement (la playlist change chaque mois).
 """
-from datetime import datetime, time, timezone
+from datetime import date, datetime, time, timezone
 from enum import Enum
 from typing import Annotated
 
@@ -39,12 +41,14 @@ DISCOVERY_MONTHS = 3
 DISCOVERY_MIN_PLAYS = 3
 TIMELESS_MIN_MONTHS = 12
 TIMELESS_RECENT_MONTHS = 12
+YEAR_AGO_MIN_PLAYS = 2
 
 
 class PlaylistKind(str, Enum):
     rediscover = "rediscover"
     discoveries = "discoveries"
     timeless = "timeless"
+    year_ago = "year_ago"
 
 
 def _spotify_ids(track_ids=None):
@@ -61,7 +65,7 @@ def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     """
     Aperçu d'une playlist : CANDIDATES titres dans l'ordre, dont les PLAYLIST_SIZE premiers forment la playlist.
     Seuls les titres connus de Spotify sont proposés, puisque la playlist est créée sur Spotify.
-    `cutoff` est la date qui borne le filtre (à afficher dans l'introduction).
+    `cutoff` est la date qui borne le filtre (à afficher dans l'introduction) ; pour year_ago, le 1er du mois visé.
     """
     today = datetime.now(timezone.utc).date()
     f_track, _, _ = get_formulas()
@@ -81,9 +85,15 @@ def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     elif kind is PlaylistKind.discoveries:
         cutoff = months_before(today, DISCOVERY_MONTHS)
         stats = stats.having(first >= datetime.combine(cutoff, time.min), plays >= DISCOVERY_MIN_PLAYS)
-    else:
+    elif kind is PlaylistKind.timeless:
         cutoff = months_before(today, TIMELESS_RECENT_MONTHS)
         stats = stats.having(latest >= datetime.combine(cutoff, time.min), months >= TIMELESS_MIN_MONTHS)
+    else:
+        # Filtre dans le WHERE : rating et nombre d'écoutes ne portent que sur le mois visé
+        cutoff = date(today.year - 1, today.month, 1)
+        month_end = date(cutoff.year + cutoff.month // 12, cutoff.month % 12 + 1, 1)
+        stats = stats.where(TrackHistory.played_at >= datetime.combine(cutoff, time.min),
+                            TrackHistory.played_at < datetime.combine(month_end, time.min)).having(plays >= YEAR_AGO_MIN_PLAYS)
     stats = stats.subquery()
 
     order = [stats.c.rating.desc(), stats.c.plays.desc()]

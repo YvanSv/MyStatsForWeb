@@ -30,7 +30,8 @@ def library(db, make_user, client, monkeypatch):
     db.add(album)
     db.flush()
     names = ("favori", "moyen", "recent", "sans_spotify", "autre_compte", "nouveau", "nouveau_rare",
-             "classique", "classique_moins_long", "presque_classique", "ancien_classique")
+             "classique", "classique_moins_long", "presque_classique", "ancien_classique",
+             "decembre", "decembre_unique", "decembre_et_janvier")
     tracks = {name: Track(title=name, artist_id=artist.id, album_id=album.id, duration_ms=180000) for name in names}
     db.add_all(tracks.values())
     db.flush()
@@ -58,6 +59,11 @@ def library(db, make_user, client, monkeypatch):
     play("classique_moins_long", *[f"2025-{month:02d}-15T10:00:00" for month in range(7, 13)],
          *[f"2026-{month:02d}-15T10:00:00" for month in range(1, 7)], count=2)
     play("presque_classique", *[f"2026-{month:02d}-15T10:00:00" for month in range(1, 12)])
+    # Décembre 2025 : seules les écoutes de ce mois comptent pour year_ago
+    play("decembre", "2025-12-01T00:00:00", "2025-12-20T10:00:00", "2025-12-31T23:59:59")
+    play("decembre_unique", "2025-12-10T10:00:00")
+    play("decembre_et_janvier", "2025-12-05T10:00:00", "2025-12-06T10:00:00", "2025-11-30T23:59:59")
+    play("decembre_et_janvier", "2026-01-01T00:00:00", count=20)
     play("ancien_classique", *[f"2024-{month:02d}-15T10:00:00" for month in range(1, 9)])
     db.commit()
     client.cookies.set("session_id", "owner")
@@ -79,7 +85,8 @@ def test_a_redecouvrir_titres_sans_ecoute_depuis_six_mois_classes_par_rating(cli
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["kind"], body["size"], body["cutoff"]) == ("rediscover", 30, "2026-06-12")
-    assert set(ids(response, library)) == {"favori", "moyen", "ancien_classique"}
+    assert set(ids(response, library)) == {"favori", "moyen", "ancien_classique", "decembre", "decembre_unique",
+                                           "decembre_et_janvier"}
     ratings = [row["rating"] for row in body["tracks"]]
     assert ratings == sorted(ratings, reverse=True)
     favori = next(row for row in body["tracks"] if row["id"] == library["favori"].id)
@@ -100,6 +107,15 @@ def test_indemodables_classes_par_nombre_de_mois_differents(client, library):
     assert response.json()["cutoff"] == "2025-12-12"
     assert ids(response, library) == ["classique", "classique_moins_long"]
     assert [row["months"] for row in response.json()["tracks"]] == [13, 12]
+
+
+def test_il_y_a_un_an_ce_mois_ci_ne_compte_que_les_ecoutes_du_mois(client, library):
+    response = client.get("/data/my/playlists/year_ago")
+    assert response.status_code == 200, response.text
+    assert response.json()["cutoff"] == "2025-12-01"
+    # classique_moins_long est aussi écouté deux fois en décembre 2025 ; à rating égal, ordre par id
+    assert ids(response, library) == ["decembre", "classique_moins_long", "decembre_et_janvier"]
+    assert [row["plays"] for row in response.json()["tracks"]] == [3, 2, 2]
 
 
 def test_type_de_playlist_inconnu_et_session_obligatoire(client, library):

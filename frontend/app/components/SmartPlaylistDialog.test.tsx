@@ -90,4 +90,11 @@ describe("SmartPlaylistDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
     expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.timeless.name, dict.playlists.timeless.description, [1, 2]);
   });
+
+  it("présente « Il y a un an ce mois-ci » avec le mois visé", async () => {
+    h.getSmartPlaylist.mockResolvedValue({ ...PLAYLIST, kind: "year_ago", cutoff: "2025-12-01" });
+    render(<SmartPlaylistDialog kind="year_ago" onClose={vi.fn()} />);
+    expect(await screen.findByText(dict.playlists.year_ago.intro("décembre 2025"))).toBeInTheDocument();
+    expect(h.getSmartPlaylist).toHaveBeenCalledWith("year_ago");
+  });
 });

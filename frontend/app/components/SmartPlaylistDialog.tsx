@@ -51,7 +51,9 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
     () => (data ? data.tracks.filter((track) => !removed.has(track.id)).slice(0, data.size) : []),
     [data, removed],
   );
-  const date = new Intl.DateTimeFormat(t.common.locale, { dateStyle: "long", timeZone: "UTC" });
+  // « Il y a un an ce mois-ci » porte sur un mois entier : on affiche « décembre 2025 » plutôt qu'une date
+  const date = new Intl.DateTimeFormat(t.common.locale, kind === "year_ago"
+    ? { month: "long", year: "numeric", timeZone: "UTC" } : { dateStyle: "long", timeZone: "UTC" });
 
   const create = async () => {
     setCreating(true);

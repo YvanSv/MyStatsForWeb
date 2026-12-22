@@ -29,7 +29,7 @@ export interface Comparison extends ListeningChanges {
 }
 export type Memory = ItemRef & { plays: number; last_date: string };
 export interface Memories { start: string; end: string; anniversary: Memory[]; forgotten: Memory[] }
-export const PLAYLIST_KINDS = ["rediscover", "discoveries", "timeless"] as const;
+export const PLAYLIST_KINDS = ["rediscover", "discoveries", "timeless", "year_ago"] as const;
 export type PlaylistKind = typeof PLAYLIST_KINDS[number];
 export type PlaylistTrack = ItemRef & { artist: string | null; cover: string | null; plays: number; months: number; rating: number };
 export interface SmartPlaylist { kind: PlaylistKind; size: number; cutoff: string; tracks: PlaylistTrack[] }
