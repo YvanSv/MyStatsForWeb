@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { frExplore as dict } from "@/app/constants/locales/explore";
+import { languages } from "@/app/constants/locales/lang";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { apiRequest } from "@/app/services/api";
 import ComparePage from "./page";
@@ -117,6 +118,14 @@ it("compare les moyennes sur la durée de chaque période et ouvre les fiches fi
   expect(cells(dict.distinctTracks)).toEqual(["3", "4", "+1"]);
   expect(cells(dict.discoveredTracks)).toEqual(["1", "3", "+2"]);
 
+  // Bascule à icônes, dans l'ordre Titres / Albums / Artistes ; les titres sont affichés par défaut
+  const types = [dict.searchGroups.track, dict.searchGroups.album, dict.searchGroups.artist].map(name => screen.getByRole("button", { name }));
+  types.forEach(button => expect(button.querySelector("svg")).not.toBeNull());
+  expect(types[0].compareDocumentPosition(types[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(types[1].compareDocumentPosition(types[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(types[0]).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("link", { name: track.name })).toBeInTheDocument();
+
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.album }));
   expect(screen.getByRole("link", { name: album.name })).toHaveAttribute("href", expect.stringContaining("/my/albums/8?"));
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.track }));
@@ -132,8 +141,12 @@ it("affiche les écoutes par jour et conserve les deux mesures dans l’infobull
   render(<ComparePage />);
   await screen.findByRole("heading", { name: dict.minutesPerDay });
   expect(chart.line).toHaveBeenLastCalledWith([{ day: 1, a: 1.25, b: 3 }, { day: 2, a: null, b: 0 }]);
+  // Sans données par titre ni album : seule la bascule Artistes, sélectionnée
+  expect(screen.getByRole("button", { name: dict.searchGroups.artist })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("button", { name: dict.searchGroups.track })).toBeNull();
 
-  const plays = screen.getByRole("button", { name: dict.plays });
+  const plays = screen.getByRole("button", { name: languages.fr.dashboard.metricStreams });
+  expect(screen.getByRole("button", { name: languages.fr.dashboard.metricMinutes })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(plays);
   expect(plays).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("heading", { name: dict.playsPerDay })).toBeVisible();

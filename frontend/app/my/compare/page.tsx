@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Disc, Mic2, Music2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
@@ -12,13 +12,17 @@ import { useAsyncData } from "@/app/hooks/useAsyncData";
 import { apiRequest } from "@/app/services/api";
 import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
+import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
+import { IconSwitch } from "@/app/components/small_elements/IconSwitch";
 
 const DAY_MS = 86400000;
 const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
 type Selection = Record<typeof KEYS[number], string>;
 
 const PERIODS = ["a", "b"] as const;
-const ITEM_TYPES = ["artist", "track", "album"] as const;
+const ITEM_TYPES = ["track", "album", "artist"] as const;
+// Mêmes icônes que le menu du header
+const ITEM_ICONS = { track: <Music2 size={16}/>, album: <Disc size={16}/>, artist: <Mic2 size={16}/> };
 
 function listeningTotals(days: ComparisonDay[]) {
   const ms = days.reduce((sum, day) => sum + day.ms, 0);
@@ -166,8 +170,8 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
-  const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("artist");
-  const [chartMetric, setChartMetric] = useState<"minutes" | "plays">("minutes");
+  const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("track");
+  const [chartMetric, setChartMetric] = useState<"minutes" | "streams">("minutes");
 
   if (loading) return (
     <div role="status" className="h-96 rounded-2xl border border-white/10 bg-white/[0.035] motion-safe:animate-pulse">
@@ -212,7 +216,9 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   }
 
   const changes = { artist: data, track: data.track_changes, album: data.album_changes };
-  const currentChanges = changes[itemType] ?? data;
+  // Type affiché : celui choisi s'il est disponible, sinon les artistes (toujours présents)
+  const activeType = changes[itemType] ? itemType : "artist";
+  const currentChanges = changes[activeType] ?? data;
 
   return (
     <>
@@ -221,14 +227,8 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
           <h2 id="comparison-chart-title" className="text-lg font-semibold">
             {chartMetric === "minutes" ? dict.minutesPerDay : dict.playsPerDay}
           </h2>
-          <div className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
-            {(["minutes", "plays"] as const).map(metric => (
-              <button key={metric} type="button" aria-pressed={metric === chartMetric} onClick={() => setChartMetric(metric)}
-                className="min-h-9 rounded-lg px-3 text-sm text-gray-300 hover:bg-white/10 aria-pressed:bg-vert/15 aria-pressed:text-vert">
-                {dict[metric]}
-              </button>
-            ))}
-          </div>
+          {/* Même bascule à icônes que le dashboard et les pages détail */}
+          <MetricSwitch value={chartMetric} onChange={setChartMetric}/>
         </div>
         <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
           {PERIODS.map((period) => {
@@ -296,14 +296,8 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
       <section className="space-y-3" aria-labelledby="comparison-changes-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="comparison-changes-title" className="text-xl font-semibold">{dict.changesByType}</h2>
-          <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
-            {ITEM_TYPES.filter(type => changes[type]).map(type => (
-              <button key={type} type="button" aria-pressed={type === itemType} onClick={() => setItemType(type)}
-                className="min-h-9 rounded-lg px-3 text-sm text-gray-300 hover:bg-white/10 aria-pressed:bg-vert/15 aria-pressed:text-vert">
-                {dict.searchGroups[type]}
-              </button>
-            ))}
-          </div>
+          <IconSwitch value={activeType} onChange={setItemType}
+            options={ITEM_TYPES.filter(type => changes[type]).map(type => ({ value: type, label: dict.searchGroups[type], icon: ITEM_ICONS[type] }))}/>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["up", "down"] as const).map((direction) => <div key={direction} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
@@ -313,7 +307,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
             </h3>
             {currentChanges[direction].length === 0 ? <p className="text-sm text-gray-400">{dict.noChanges}</p> : <ul className="divide-y divide-white/10">
               {currentChanges[direction].map((item) => <li key={item.id} className="flex justify-between gap-3 py-2 text-sm">
-                <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(itemType, item.id, direction === "up"
+                <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(activeType, item.id, direction === "up"
                   ? utcPeriodQuery(selection.start_b, selection.end_b)
                   : utcPeriodQuery(selection.start_a, selection.end_a))}>{item.name}</Link>
                 <span className="flex shrink-0 items-center gap-2 tabular-nums text-gray-300">
