@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, case, func, literal, or_, union_all
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
@@ -145,11 +146,23 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         discoveries["a"][kind] = count_a
         discoveries["b"][kind] = count_b
 
-    def changes(model, name, entity_id):
+    def changes(model, name, entity_id, with_artist=False, with_album=False):
         ranking = (history.join(model, model.id == entity_id) if model is not Track else history)
-        counts = (ranking.with_only_columns(
-            model.id.label("id"), name.label("name"), plays_a.label("a"), plays_b.label("b"), delta.label("delta"),
-        ).group_by(model.id, name).having(delta != 0).subquery())
+        columns = [model.id.label("id"), name.label("name"), plays_a.label("a"), plays_b.label("b"), delta.label("delta")]
+        groups = [model.id, name]
+        if with_artist:
+            # Artiste principal du titre ou de l'album, pour distinguer deux éléments homonymes
+            owner = aliased(Artist)
+            ranking = ranking.outerjoin(owner, owner.id == model.artist_id)
+            columns += [owner.id.label("artist_id"), owner.name.label("artist")]
+            groups += [owner.id, owner.name]
+        if with_album:
+            # Album du titre, affiché à côté de l'artiste
+            record = aliased(Album)
+            ranking = ranking.outerjoin(record, record.id == model.album_id)
+            columns += [record.id.label("album_id"), record.name.label("album")]
+            groups += [record.id, record.name]
+        counts = (ranking.with_only_columns(*columns).group_by(*groups).having(delta != 0).subquery())
         position = func.row_number().over(
             partition_by=counts.c.delta > 0,
             order_by=(func.abs(counts.c.delta).desc(), counts.c.id),
@@ -157,10 +170,11 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         ranked = select(*counts.c, position).subquery()
         query = select(*ranked.c).where(ranked.c.position <= 5).order_by(ranked.c.position)
         results = {"up": [], "down": []}
-        for item_id, label, a, b, change, _ in db.exec(query):
-            results["up" if change > 0 else "down"].append(
-                {"id": item_id, "name": label, "a": a, "b": b, "delta": change},
-            )
+        for row in db.exec(query):
+            item = {"id": row.id, "name": row.name, "a": row.a, "b": row.b, "delta": row.delta}
+            if with_artist: item.update(artist=row.artist, artist_id=row.artist_id)
+            if with_album: item.update(album=row.album, album_id=row.album_id)
+            results["up" if row.delta > 0 else "down"].append(item)
         return results
 
     artists = changes(Artist, Artist.name, artist_id)
@@ -173,8 +187,8 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
             "b": dict(zip(entities, distinct_counts[3:])),
         },
         "discoveries": discoveries,
-        "track_changes": changes(Track, Track.title, Track.id),
-        "album_changes": changes(Album, Album.name, album_id),
+        "track_changes": changes(Track, Track.title, Track.id, with_artist=True, with_album=True),
+        "album_changes": changes(Album, Album.name, album_id, with_artist=True),
     }
 
 

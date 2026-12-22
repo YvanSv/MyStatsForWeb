@@ -68,11 +68,12 @@ def test_compare_periodes_et_variation_artiste(client, library):
         "b": {"tracks": 1, "albums": 1, "artists": 1},
     }
     assert body["track_changes"] == {
-        "up": [{"id": library[1].id, "name": "Titre de test", "a": 1, "b": 2, "delta": 1}],
+        "up": [{"id": library[1].id, "name": "Titre de test", "artist": "Bekar", "artist_id": library[1].artist_id,
+                "album": "Album de test", "album_id": library[1].album_id, "a": 1, "b": 2, "delta": 1}],
         "down": [],
     }
     assert body["album_changes"] == {
-        "up": [{"id": library[1].album_id, "name": "Album de test", "a": 1, "b": 2, "delta": 1}],
+        "up": [{"id": library[1].album_id, "name": "Album de test", "artist": "Bekar", "artist_id": library[1].artist_id, "a": 1, "b": 2, "delta": 1}],
         "down": [],
     }
 

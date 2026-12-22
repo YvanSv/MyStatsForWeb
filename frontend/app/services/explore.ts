@@ -16,7 +16,11 @@ export interface JournalPlay {
 export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
 export type LibraryResult = ItemRef & { type: ItemType };
 export interface ComparisonDay { date: string; ms: number; plays: number }
-export type ListeningChange = ItemRef & { a: number; b: number; delta: number };
+// artist : artiste principal, renvoyé pour les titres et les albums ; album : renvoyé pour les titres
+export type ListeningChange = ItemRef & {
+  a: number; b: number; delta: number;
+  artist?: string | null; artist_id?: number | null; album?: string | null; album_id?: number | null;
+};
 export interface ListeningChanges { up: ListeningChange[]; down: ListeningChange[] }
 export type DistinctCounts = { tracks: number; albums: number; artists: number };
 export interface Comparison extends ListeningChanges {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Disc, Mic2, Music2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -165,8 +165,19 @@ function PeriodForm({ selection }: { selection: Selection }) {
   );
 }
 
+// Artiste ou album sous un élément : lien vers sa fiche sur la même période (style du profil), texte seul sans identifiant
+function SubLink({ type, id, period, title, children }: { type: "artist" | "album"; id?: number | null; period: string; title: string; children: ReactNode }) {
+  if (id == null) return <>{children}</>;
+  return (
+    <Link href={itemDetailPath(type, id, period)} title={title}
+      className="transition-colors underline-offset-2 decoration-1 hover:text-white hover:underline focus-visible:text-white focus-visible:underline focus-visible:outline-none">
+      {children}
+    </Link>
+  );
+}
+
 function ComparisonResults({ selection, query }: { selection: Selection; query: string }) {
-  const { t: { explore: dict, common: { locale } } } = useLanguage();
+  const { t: { explore: dict, common: { locale }, ranking } } = useLanguage();
   const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
@@ -306,17 +317,35 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
               {direction === "up" ? dict.rises : dict.falls}
             </h3>
             {currentChanges[direction].length === 0 ? <p className="text-sm text-gray-400">{dict.noChanges}</p> : <ul className="divide-y divide-white/10">
-              {currentChanges[direction].map((item) => <li key={item.id} className="flex justify-between gap-3 py-2 text-sm">
-                <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(activeType, item.id, direction === "up"
+              {currentChanges[direction].map((item) => {
+                // Les fiches s'ouvrent sur la période où l'élément a le plus été écouté
+                const period = direction === "up"
                   ? utcPeriodQuery(selection.start_b, selection.end_b)
-                  : utcPeriodQuery(selection.start_a, selection.end_a))}>{item.name}</Link>
+                  : utcPeriodQuery(selection.start_a, selection.end_a);
+                return <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <div className="flex min-w-0 flex-col">
+                  <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(activeType, item.id, period)}>{item.name}</Link>
+                  {/* Comme sur le profil : « artiste · album » (album en italique, plus discret), chacun cliquable */}
+                  {activeType !== "artist" && (item.artist || (activeType === "track" && item.album)) && (
+                    <span className="truncate text-xs text-gray-400">
+                      {item.artist && <SubLink type="artist" id={item.artist_id} period={period} title={ranking.seeArtist}>{item.artist}</SubLink>}
+                      {activeType === "track" && item.album && (
+                        <span className="italic text-white/50">
+                          {item.artist ? " · " : ""}
+                          <SubLink type="album" id={item.album_id} period={period} title={ranking.seeAlbum}>{item.album}</SubLink>
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
                 <span className="flex shrink-0 items-center gap-2 tabular-nums text-gray-300">
                   <span>{number.format(item.a)} → {number.format(item.b)}</span>
                   <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${direction === "up" ? "bg-vert/10 text-vert" : "bg-orange-300/10 text-orange-300"}`}>
                     {item.delta > 0 ? "+" : ""}{number.format(item.delta)}
                   </span>
                 </span>
-              </li>)}
+              </li>;
+              })}
             </ul>}
           </div>)}
         </div>

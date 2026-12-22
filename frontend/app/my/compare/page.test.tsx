@@ -99,8 +99,8 @@ it("ramène le 29 février au 28 février pour la comparaison avec l’année pr
 });
 
 it("compare les moyennes sur la durée de chaque période et ouvre les fiches filtrées", async () => {
-  const album = { id: 8, name: "Album en hausse", a: 0, b: 3, delta: 3 };
-  const track = { id: 9, name: "Titre en baisse", a: 2, b: 0, delta: -2 };
+  const album = { id: 8, name: "Album en hausse", artist: "Artiste de l’album", artist_id: 31, a: 0, b: 3, delta: 3 };
+  const track = { id: 9, name: "Titre en baisse", artist: "Artiste du titre", artist_id: 32, album: "Album du titre", album_id: 33, a: 2, b: 0, delta: -2 };
   request.mockResolvedValue({
     a: [{ date: "2026-06-01", ms: 360000, plays: 6 }],
     b: [{ date: "2026-06-10", ms: 300000, plays: 5 }],
@@ -125,9 +125,19 @@ it("compare les moyennes sur la durée de chaque période et ouvre les fiches fi
   expect(types[1].compareDocumentPosition(types[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(types[0]).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("link", { name: track.name })).toBeInTheDocument();
+  // Nom de l'artiste sous le titre, hors du lien
+  // « artiste · album » cliquables, vers leurs fiches sur la période où le titre a été écouté (A ici, il est en baisse)
+  const trackArtist = screen.getByRole("link", { name: track.artist });
+  const trackAlbum = screen.getByRole("link", { name: track.album });
+  expect(trackArtist).toHaveAttribute("href", expect.stringMatching(/^\/my\/artists\/32\?.*2026-06-01/));
+  expect(trackAlbum).toHaveAttribute("href", expect.stringMatching(/^\/my\/albums\/33\?.*2026-06-01/));
+  expect(trackArtist.parentElement).toHaveTextContent(`${track.artist} · ${track.album}`);
+  expect(trackAlbum.parentElement).toHaveClass("italic");
+  expect(screen.getByRole("link", { name: track.name })).not.toHaveTextContent(track.artist);
 
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.album }));
   expect(screen.getByRole("link", { name: album.name })).toHaveAttribute("href", expect.stringContaining("/my/albums/8?"));
+  expect(screen.getByRole("link", { name: album.artist })).toHaveAttribute("href", expect.stringContaining("/my/artists/31?"));
   fireEvent.click(screen.getByRole("button", { name: dict.searchGroups.track }));
   expect(screen.getByRole("link", { name: track.name })).toHaveAttribute("href", expect.stringContaining("2026-06-01"));
 });
