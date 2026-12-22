@@ -7,11 +7,11 @@
 - système de cache pour les requêtes API
 - **trouver un moyen de limiter un utilisateur déconnecté**
 - roles ?
-- **page /help /faq ...**
 - confirmation email lors de la création du compte / modification
 - optimisation appel SQL (calcul rating) sur les routes data/all/
 - Provider Apple Music
-- créer des widgets
+- créer beaucoup plus de widgets pour /resume (pas assez aujourd'hui pour faire de beaux designs)
+- créer des templates pour /resume permettant de faire certains modèles plus facilement (enregistrer le résumé comme template, en charger un, le partager...)
 - ajouter une protection 429
 - Fusionner les albums duppliqués
     -> Détecter un conflit
