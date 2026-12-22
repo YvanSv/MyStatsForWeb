@@ -5,7 +5,7 @@ from sqlalchemy import Float, cast
 from sqlmodel import Session, select, func, desc, text
 from sqlalchemy.orm import joinedload
 from app.database import get_session
-from app.models import User, TrackHistory, Track, Artist, Album
+from app.models import User, TrackHistory, Track, Artist, Album, ArtistMapping, MusicProvider, TrackMapping
 from app.response_message import UserProfileResponse, BaseUserProfile, UserProfileTopsResponse
 from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
@@ -299,7 +299,11 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
     res = {"top_track": None,"top_artist": None}
 
     if track:
+        local = spotify_track(session, track.get("id"))
         res["top_track"] = {
+            "id": local.id if local else None,
+            "album_id": local.album_id if local else None,
+            "artist_id": local.artist_id if local else None,
             "name": track["name"],
             "img_url": track["album"]["images"][0]["url"] if track["album"]["images"] else None,
             "rating": track.get("popularity", 0),
@@ -309,9 +313,28 @@ async def get_top_track_and_artist(slug: str, session: Session = Depends(get_ses
         }
     if artist:
         res["top_artist"] = {
+            "id": spotify_artist_id(session, artist.get("id")),
             "name": artist["name"],
             "img_url": artist["images"][0]["url"] if artist["images"] else None,
             "rating": artist.get("popularity", 0),
             "isTrack": False
         }
     return res
+
+
+def spotify_track(session: Session, spotify_id: Optional[str]) -> Optional[Track]:
+    """Titre de la base correspondant à un id Spotify, None s'il n'y est pas."""
+    if not spotify_id: return None
+    return session.exec(
+        select(Track).join(TrackMapping, TrackMapping.track_id == Track.id)
+        .where(TrackMapping.provider == MusicProvider.SPOTIFY, TrackMapping.provider_id == spotify_id)
+    ).first()
+
+
+def spotify_artist_id(session: Session, spotify_id: Optional[str]) -> Optional[int]:
+    """Id de l'artiste de la base correspondant à un id Spotify, None s'il n'y est pas."""
+    if not spotify_id: return None
+    return session.exec(
+        select(ArtistMapping.artist_id)
+        .where(ArtistMapping.provider == MusicProvider.SPOTIFY, ArtistMapping.provider_id == spotify_id)
+    ).first()

@@ -193,7 +193,11 @@ export function StatCard({title,value,sub,color}:{title:string,value:React.React
 const BANNER = "group relative isolate overflow-hidden rounded-3xl min-h-[136px] h-full";
 
 /** Titre ou artiste favori en bannière : son image floutée en fond, sa pochette, son nom et sa note. */
-export function TopStatCard({title,color,item,loading=false}:{title?:string,color:string,item:TopStatCardProps|null|undefined,loading?:boolean}) {
+export function TopStatCard({title,color,item,loading=false,showDetailLinks=false}:
+  {title?:string,color:string,item:TopStatCardProps|null|undefined,loading?:boolean,showDetailLinks?:boolean}) {
+  const { t } = useLanguage();
+  // Pages de détail (/my/...) : réservées au propriétaire, comme dans la fenêtre des 50 meilleurs
+  const link = (id: number | null | undefined) => (showDetailLinks ? id ?? null : null);
   const label = title && <p className="text-[10px] uppercase tracking-[0.2em] text-white/60 mb-1">{title}</p>;
   // Trois états : chargement (spinner), échec ou absence de données (« — »), données
   if (!item) return(
@@ -216,10 +220,15 @@ export function TopStatCard({title,color,item,loading=false}:{title?:string,colo
           : <div data-testid="top-stat-image-fallback" className="shrink-0 bg-white/10 w-24 h-24 rounded-2xl"/>}
         <div className="flex-1 min-w-0">
           {label}
-          <h3 className="text-white text-xl font-black truncate leading-tight">{item.name}</h3>
+          <h3 className="text-white text-xl font-black truncate leading-tight">
+            <DetailText type={item.isTrack ? "track" : "artist"} id={link(item.id)} title={item.isTrack ? t.ranking.seeTrack : t.ranking.seeArtist}>
+              {item.name}
+            </DetailText>
+          </h3>
           {item.isTrack && (
             <p className="text-white/70 truncate mt-1 text-xs">
-              {item.artist_name}{item.album_name && <span className="italic opacity-70"> · {item.album_name}</span>}
+              <DetailText type="artist" id={link(item.artist_id)} title={t.ranking.seeArtist}>{item.artist_name}</DetailText>
+              {item.album_name && <span className="italic opacity-70"> · <DetailText type="album" id={link(item.album_id)} title={t.ranking.seeAlbum}>{item.album_name}</DetailText></span>}
             </p>
           )}
         </div>

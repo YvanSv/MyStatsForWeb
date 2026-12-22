@@ -146,7 +146,8 @@ describe("profils", () => {
   it("TopStatCardProps : décrit la carte d'un meilleur titre ou artiste", () => {
     expectTypeOf<TopStatCardProps["isTrack"]>().toBeBoolean();
     expectTypeOf<TopStatCardProps["rating"]>().toBeNumber();
-    expectTypeOf<keyof TopStatCardProps>().toEqualTypeOf<"name" | "img_url" | "rating" | "isTrack" | "artist_name" | "album_name">();
+    expectTypeOf<keyof TopStatCardProps>().toEqualTypeOf<"name" | "img_url" | "rating" | "isTrack" | "artist_name" | "album_name" | "id" | "album_id" | "artist_id">();
+    expectTypeOf<TopStatCardProps["id"]>().toEqualTypeOf<number | null | undefined>();
   });
 
   it("UserProfileTops : un meilleur titre et un meilleur artiste", () => {

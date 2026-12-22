@@ -24,6 +24,10 @@ export interface TopStatCardProps {
   isTrack: boolean;
   artist_name: string;
   album_name: string;
+  /** Ids internes pour les pages de détail, null si l'élément Spotify n'est pas dans la base */
+  id?: number | null;
+  album_id?: number | null;
+  artist_id?: number | null;
 }
 
 /** Élément d'un top 50 du profil public (titre, album ou artiste). */

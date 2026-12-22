@@ -94,6 +94,26 @@ describe("TopStatCard", () => {
     expect(screen.queryByTestId("top-stat-backdrop")).toBeNull();
   });
 
+  it("rend le titre, l'artiste et l'album cliquables vers leurs pages de détail pour le propriétaire", () => {
+    const linked = { ...top, id: 12, album_id: 5, artist_id: 3 };
+    const { unmount } = render(<TopStatCard color="c" item={linked} showDetailLinks />);
+    expect(screen.getByRole("link", { name: "Morceau" })).toHaveAttribute("href", "/my/tracks/12");
+    expect(screen.getByRole("link", { name: "Art" })).toHaveAttribute("href", "/my/artists/3");
+    expect(screen.getByRole("link", { name: "Alb" })).toHaveAttribute("href", "/my/albums/5");
+    unmount();
+    // Visiteur : aucun lien
+    render(<TopStatCard color="c" item={linked} />);
+    expect(screen.queryAllByRole("link")).toEqual([]);
+  });
+
+  it("un artiste favori mène à sa page d'artiste ; sans id, rien n'est cliquable", () => {
+    const { unmount } = render(<TopStatCard color="c" item={{ ...top, isTrack: false, id: 3 }} showDetailLinks />);
+    expect(screen.getByRole("link", { name: "Morceau" })).toHaveAttribute("href", "/my/artists/3");
+    unmount();
+    render(<TopStatCard color="c" item={{ ...top, id: null }} showDetailLinks />);
+    expect(screen.queryAllByRole("link")).toEqual([]);
+  });
+
   it("masque artiste et album quand ce n'est pas un morceau", () => {
     render(<TopStatCard color="c" item={{ ...top, isTrack: false }} />);
     expect(screen.queryByText("Art")).toBeNull();

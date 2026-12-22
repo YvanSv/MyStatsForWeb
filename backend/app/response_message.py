@@ -97,6 +97,10 @@ class SpotifyTopItem(BaseModel):
     isTrack: bool
     artist_name: Optional[str] = None
     album_name: Optional[str] = None
+    # Ids internes, pour les pages de détail (None si l'élément Spotify n'est pas dans la base)
+    id: Optional[int] = None
+    album_id: Optional[int] = None
+    artist_id: Optional[int] = None
 
 class UserProfileTopsResponse(BaseModel):
     top_track: Optional[SpotifyTopItem] = None

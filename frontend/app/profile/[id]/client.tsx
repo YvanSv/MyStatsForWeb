@@ -186,8 +186,8 @@ export default function ProfilePage({ id }: { id: string }) {
               <StatCard title={dict.statPeak} value={profile.peak_hour ?? "—"} sub={dict.statPeakSub} color="text-purple-400"/>
             </div>
             <div className={PROFILE_STYLES.FAVORITES_GRID}>
-              <TopStatCard title={dict.statTopTrack} color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null}/>
-              <TopStatCard title={dict.statTopArtist} color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null}/>
+              <TopStatCard title={dict.statTopTrack} color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null} showDetailLinks={isOwner}/>
+              <TopStatCard title={dict.statTopArtist} color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null} showDetailLinks={isOwner}/>
             </div>
           </div>
         )}
