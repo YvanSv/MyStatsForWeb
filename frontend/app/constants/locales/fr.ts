@@ -381,6 +381,8 @@ export const fr = {
     statStreamsSub: "Total cumulé",
     statPeak: "Heure de pointe",
     statPeakSub: "Le petit moment de plaisir",
+    statTopTrack: "Titre favori",
+    statTopArtist: "Artiste favori",
     detailedStats: "Voir plus de statistiques détaillées",
     topTracks: "50 meilleurs tracks",
     topAlbums: "50 meilleurs albums",

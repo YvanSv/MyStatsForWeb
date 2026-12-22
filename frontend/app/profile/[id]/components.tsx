@@ -180,55 +180,52 @@ export function HorizontalTopSection({ title, items, type = "track", showDetailL
   );
 }
 
+/** Chiffre clé du profil, posé sur la page sans case ; `sub` précise le chiffre au survol. */
 export function StatCard({title,value,sub,color}:{title:string,value:React.ReactNode,sub:string,color:string}) {
   return (
-    <div className="flex flex-col justify-between bg-bg2/40 backdrop-blur-md border border-white/5 p-5 duration-300 rounded-3xl hover:border-vert/30 transition-all group relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 blur-3xl -mr-12 -mt-12 group-hover:bg-vert/5 transition-colors"/>
-      <p className={`text3 text-[10px] uppercase tracking-[0.2em] mb-2 relative z-10`}>{title}</p>
-      <h3 className={`text-2xl font-bold mb-1 relative z-10 ${color}`}>{value}</h3>
-      <p className={`text3 text-[11px] italic relative z-10`}>{sub}</p>
+    <div className="flex flex-col min-w-0" title={sub || undefined}>
+      <h3 className={`text-3xl md:text-4xl font-black tracking-tight tabular-nums leading-none ${color}`}>{value}</h3>
+      <p className="text3 mt-2 text-[10px] uppercase tracking-[0.2em]">{title}</p>
     </div>
   );
 }
 
-export function TopStatCard({color,item,loading=false}:{color:string,item:TopStatCardProps|null|undefined,loading?:boolean}) {
+const BANNER = "group relative isolate overflow-hidden rounded-3xl min-h-[136px] h-full";
+
+/** Titre ou artiste favori en bannière : son image floutée en fond, sa pochette, son nom et sa note. */
+export function TopStatCard({title,color,item,loading=false}:{title?:string,color:string,item:TopStatCardProps|null|undefined,loading?:boolean}) {
+  const label = title && <p className="text-[10px] uppercase tracking-[0.2em] text-white/60 mb-1">{title}</p>;
   // Trois états : chargement (spinner), échec ou absence de données (« — »), données
   if (!item) return(
-    <div className="flex flex-col justify-between bg-bg2/40 backdrop-blur-md border duration-300 border-white/5 p-5 rounded-3xl hover:border-vert/30 transition-all group relative overflow-hidden h-full">
+    <div className={`${BANNER} flex flex-col justify-center gap-2 border border-dashed border-white/10 p-5`}>
+      {label}
       {loading ? <LoadingSpinner/> : <p data-testid="top-stat-empty" className="text3 text-2xl font-bold">—</p>}
     </div>
   );
   return (
-    <div className="flex flex-col justify-between bg-bg2/40 backdrop-blur-md border duration-300 border-white/5 p-5 rounded-3xl hover:border-vert/30 transition-all group relative overflow-hidden h-full">
-      <div className="absolute top-0 right-0 w-24 h-24 bg-white/5 blur-3xl -mr-12 -mt-12 group-hover:bg-vert/10 transition-colors pointer-events-none"/>
-      <div className="absolute top-4 right-5 z-10">
-        <p className={`${color} text-2xl font-black tracking-tighter tabular-nums opacity-80 group-hover:opacity-100 transition-opacity`}>
-          {item.rating} <span className="text-xs">/100</span>
-        </p>
-      </div>
-
-      <div className="relative flex items-end w-full mt-auto">
+    <div className={BANNER}>
+      {item.img_url && (
+        <div aria-hidden data-testid="top-stat-backdrop"
+          className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-70 blur-2xl transition-transform duration-700 group-hover:scale-150"
+          style={{ backgroundImage: `url(${JSON.stringify(item.img_url)})` }}/>
+      )}
+      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/75 via-black/50 to-black/20"/>
+      <div className="flex h-full items-center gap-5 p-5">
         {item.img_url
-          ? <img src={item.img_url} alt={item.name} className="shadow-lg object-cover w-[50%] aspect-square rounded-xl border border-white/10"/>
-          : <div data-testid="top-stat-image-fallback" className="bg-white/5 w-[50%] aspect-square rounded-xl border border-white/10"/>}
-        
-        <div className="flex-1 min-w-0 ml-4 flex flex-col justify-end">
-          <h3 className="text-white font-bold truncate leading-tight text-sm">
-            {item.name}
-          </h3>
-          <div className="flex flex-col justify-end">
-            {item.isTrack && (
-              <>
-                <p className="text-gray-400 truncate mt-0.5 text-[11px] leading-none">
-                  {item.artist_name}
-                </p>
-                <p className="text-gray-500 italic font-light text-[10px] truncate mt-1">
-                  {item.album_name}
-                </p>
-              </>
-            )}
-          </div>
+          ? <img src={item.img_url} alt={item.name} className="shrink-0 object-cover w-24 h-24 rounded-2xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105"/>
+          : <div data-testid="top-stat-image-fallback" className="shrink-0 bg-white/10 w-24 h-24 rounded-2xl"/>}
+        <div className="flex-1 min-w-0">
+          {label}
+          <h3 className="text-white text-xl font-black truncate leading-tight">{item.name}</h3>
+          {item.isTrack && (
+            <p className="text-white/70 truncate mt-1 text-xs">
+              {item.artist_name}{item.album_name && <span className="italic opacity-70"> · {item.album_name}</span>}
+            </p>
+          )}
         </div>
+        <p className={`${color} shrink-0 self-start text-3xl font-black tracking-tighter tabular-nums drop-shadow`}>
+          {item.rating} <span className="text-xs font-bold opacity-70">/100</span>
+        </p>
       </div>
     </div>
   );

@@ -37,7 +37,9 @@ const PROFILE_STYLES = {
   ACTION_GROUP: "flex gap-3 mb-4",
 
   // GRIDS & CARDS
-  STATS_GRID: "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 w-full mb-4",
+  STATS_WRAPPER: "flex flex-col gap-8 w-full mb-6",
+  STATS_ROW: "flex flex-wrap items-start justify-between gap-x-12 gap-y-6",
+  FAVORITES_GRID: "grid grid-cols-1 md:grid-cols-2 gap-4",
   RECENT_CONTAINER: "bg-bg2/30 backdrop-blur-xl border border-white/5 rounded-[40px] p-8",
   SECTION_TITLE: `text2 text-2xl mb-8 font-semibold`,
 
@@ -175,14 +177,18 @@ export default function ProfilePage({ id }: { id: string }) {
 
         {/* STATS */}
         {profile.perms.stats && (
-          <div className={PROFILE_STYLES.STATS_GRID}>
-            <StatCard title={dict.statTime} sub={dict.statTimeSub} color="text2"
-              value={<>{(profile.total_minutes ?? 0).toLocaleString(t.common.locale)} <span className="text-sm opacity-50">{dict.unitMin}</span><p className="text-sm opacity-50">({dict.unitDays(totalDays)})</p></>}
-            />
-            <StatCard title={dict.statStreams} value={(profile.total_streams ?? 0).toLocaleString(t.common.locale)} sub={dict.statStreamsSub} color="text-blue-400"/>
-            <StatCard title={dict.statPeak} value={profile.peak_hour ?? "—"} sub={dict.statPeakSub} color="text-purple-400"/>
-            <TopStatCard color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null}/>
-            <TopStatCard color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null}/>
+          <div className={PROFILE_STYLES.STATS_WRAPPER}>
+            <div className={PROFILE_STYLES.STATS_ROW}>
+              <StatCard title={dict.statTime} sub={dict.statTimeSub} color="text2"
+                value={<>{(profile.total_minutes ?? 0).toLocaleString(t.common.locale)} <span className="text-sm opacity-50">{dict.unitMin}</span><span className="ml-2 text-base font-semibold opacity-50">({dict.unitDays(totalDays)})</span></>}
+              />
+              <StatCard title={dict.statStreams} value={(profile.total_streams ?? 0).toLocaleString(t.common.locale)} sub={dict.statStreamsSub} color="text-blue-400"/>
+              <StatCard title={dict.statPeak} value={profile.peak_hour ?? "—"} sub={dict.statPeakSub} color="text-purple-400"/>
+            </div>
+            <div className={PROFILE_STYLES.FAVORITES_GRID}>
+              <TopStatCard title={dict.statTopTrack} color="text-orange-400" loading={topsLoading} item={topData?.top_track ?? null}/>
+              <TopStatCard title={dict.statTopArtist} color="text-yellow-300" loading={topsLoading} item={topData?.top_artist ?? null}/>
+            </div>
           </div>
         )}
 

@@ -26,7 +26,8 @@ describe("StatCard", () => {
     expect(screen.getByText("Titre")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("42");
     expect(screen.getByRole("heading", { level: 3 })).toHaveClass("text-blue-400");
-    expect(screen.getByText("Sous")).toBeInTheDocument();
+    // Le sous-titre précise le chiffre au survol
+    expect(screen.getByText("Titre").parentElement).toHaveAttribute("title", "Sous");
   });
 
   it("accepte un noeud React comme valeur", () => {
@@ -68,14 +69,29 @@ describe("TopStatCard", () => {
     expect(screen.getByText("Morceau")).toBeInTheDocument();
   });
 
+  it("affiche son intitulé, y compris pendant le chargement", () => {
+    const { unmount } = render(<TopStatCard title="Titre favori" color="text-orange-400" item={top} />);
+    expect(screen.getByText("Titre favori")).toBeInTheDocument();
+    unmount();
+    render(<TopStatCard title="Artiste favori" color="text-orange-400" item={null} loading />);
+    expect(screen.getByText("Artiste favori")).toBeInTheDocument();
+  });
+
   it("affiche nom, note, image, artiste et album pour un morceau", () => {
     render(<TopStatCard color="text-orange-400" item={top} />);
     expect(screen.getByRole("img", { name: "Morceau" })).toHaveAttribute("src", "m.jpg");
     expect(screen.getByRole("heading", { name: "Morceau" })).toBeInTheDocument();
-    expect(screen.getByText("Art")).toBeInTheDocument();
-    expect(screen.getByText("Alb")).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Art · Alb")).toBeInTheDocument();
     expect(screen.getByText(/88/)).toHaveClass("text-orange-400");
     expect(screen.getByText("/100")).toBeInTheDocument();
+  });
+
+  it("met l'image floutée en fond de la bannière, et rien sans image", () => {
+    const { unmount } = render(<TopStatCard color="c" item={top} />);
+    expect(screen.getByTestId("top-stat-backdrop").style.backgroundImage).toContain("m.jpg");
+    unmount();
+    render(<TopStatCard color="c" item={{ ...top, img_url: "" }} />);
+    expect(screen.queryByTestId("top-stat-backdrop")).toBeNull();
   });
 
   it("masque artiste et album quand ce n'est pas un morceau", () => {

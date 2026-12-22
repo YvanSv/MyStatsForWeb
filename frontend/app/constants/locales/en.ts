@@ -381,6 +381,8 @@ export const en = {
     statStreamsSub: "Total cumulative",
     statPeak: "Peak hour",
     statPeakSub: "The peak listening time",
+    statTopTrack: "Favorite track",
+    statTopArtist: "Favorite artist",
     detailedStats: "View more detailed statistics",
     topTracks: "Top 50 tracks",
     topAlbums: "Top 50 albums",
