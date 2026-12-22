@@ -247,7 +247,8 @@ def test_le_resume_reutilise_les_classements_deja_calcules(client, tops_data, mo
     monkeypatch.setattr(resume, "get_top_entities", count_query)
     response = get_resume(client, range="lifetime", sort="rating")
     assert response.status_code == 200
-    assert len(calls) == 9
+    # 9 tops (3 entités x 3 critères), plus les 2 galeries de pochettes et de photos d'artistes
+    assert len(calls) == 11
 
 
 def test_minutes_affichees_coherentes_avec_le_tri(client, db, make_user):

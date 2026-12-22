@@ -10,6 +10,7 @@ from app.models import Album, Artist, Track, TrackHistory
 from app.response_message import ResumeDataResponse
 from app.utils.rating import get_formulas
 from app.profile.profile_data import get_user_simple_profile
+from .resume_shape import get_shape_stats
 
 router = APIRouter()
 RangeKind = Literal["lifetime", "day", "month", "season", "year"]
@@ -47,6 +48,7 @@ def get_resume_data(
         "distinct_albums": distincts.nb_albums,
         "distinct_artists": distincts.nb_artists,
         **get_extra_stats(db, user_id, range, offset, start_date, end_date),
+        **get_shape_stats(db, user_id, range, start_date, end_date, get_top_entities),
     }
 
 def get_range_dates(range, offset, now=None):

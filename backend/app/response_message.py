@@ -138,6 +138,19 @@ class TopsBySortByEntity(BaseModel):
     albums: TopsBySort
     artists: TopsBySort
 
+class DailyActivity(BaseModel):
+    date: str
+    streams: int
+    minutes: int
+
+class PlayMemory(BaseModel):
+    """Souvenir d'écoute : premier titre de la période, ou titre le plus écouté d'affilée (count)."""
+    name: str
+    artist: Optional[str] = None
+    image: Optional[str] = None
+    played_at: Optional[datetime] = None
+    count: Optional[int] = None
+
 class ResumeDataResponse(BaseModel):
     user: BaseUserProfile
     topArtists: List[ItemBrief]
@@ -154,6 +167,16 @@ class ResumeDataResponse(BaseModel):
     longest_streak_days: Optional[int] = None
     current_streak_days: Optional[int] = None
     new_artists: Optional[int] = None
+    # Widgets graphiques, visuels et souvenirs (heures et dates en UTC)
+    hourly: List[int] = []
+    weekdays: List[int] = []
+    daily: List[DailyActivity] = []
+    engagement: Optional[float] = None
+    gallery_albums: List[ItemBrief] = []
+    gallery_artists: List[ItemBrief] = []
+    first_play: Optional[PlayMemory] = None
+    longest_repeat: Optional[PlayMemory] = None
+    year_ago_top: Optional[ItemBrief] = None
 
 # --- 5. SYSTÈME & MAINTENANCE ---
 
