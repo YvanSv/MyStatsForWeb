@@ -310,6 +310,16 @@ export function ImportContent() {
           {dict.submitBtn}
         </PrimaryButton>
       )}
+      {processingMsg && <div className={IMPORT_STYLES.FOOTER_TEXT}>{processingMsg}</div>}
+      {busy && (
+        <div className={IMPORT_STYLES.PROGRESS_CONTAINER}>
+          {progress}%
+          <div className={IMPORT_STYLES.PROGRESS_BAR}>
+            <div className={IMPORT_STYLES.PROGRESS_FILL} style={{ width: `${progress}%`, transition: 'width 0.3s ease-out' }} />
+          </div>
+        </div>
+      )}
+      <p className={IMPORT_STYLES.FOOTER_TEXT}>{dict.footerHint}</p>
       {error && <div className={IMPORT_STYLES.ALERT_ERROR}>{error}</div>}
       {success && <div className={IMPORT_STYLES.ALERT_SUCCESS}>{success}</div>}
       {receipt && (
@@ -324,17 +334,7 @@ export function ImportContent() {
         </section>
       )}
       {user?.id && <SpotifyEnrichmentPanel key={user.id} fetchStatus={getSpotifyEnrichment} revision={spotifyRevision} showWhenEmpty={receipt?.source === "spotify"} />}
-      {processingMsg && <div className={IMPORT_STYLES.FOOTER_TEXT}>{processingMsg}</div>}
-      {busy && (
-        <div className={IMPORT_STYLES.PROGRESS_CONTAINER}>
-          {progress}%
-          <div className={IMPORT_STYLES.PROGRESS_BAR}>
-            <div className={IMPORT_STYLES.PROGRESS_FILL} style={{ width: `${progress}%`, transition: 'width 0.3s ease-out' }} />
-          </div>
-        </div>
-      )}
 
-      <p className={IMPORT_STYLES.FOOTER_TEXT}>{dict.footerHint}</p>
       {user?.id && <ImportBatchHistory key={`${user.id}-${batchRevision}`} load={getImportBatches} undo={undoImportBatch}
         onUndo={() => setSpotifyRevision((value) => value + 1)} />}
     </form>
