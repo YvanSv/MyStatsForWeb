@@ -29,6 +29,24 @@ def test_profile_par_slug_et_par_id(client, alice):
     assert a.json()["display_name"] == "Alice"
 
 
+def test_profile_tops_renvoient_les_identifiants_pour_les_pages_de_detail(client, db, alice):
+    artist = Artist(name="Laylow")
+    db.add(artist); db.flush()
+    album = Album(name="Mercy", artist_id=artist.id)
+    db.add(album); db.flush()
+    track = Track(title="10'", artist_id=artist.id, album_id=album.id, duration_ms=180000)
+    db.add(track); db.flush()
+    for day in (1, 2):
+        db.add(TrackHistory(user_id=alice.id, track_id=track.id, artist_id=artist.id, album_id=album.id,
+                            played_at=datetime(2026, 1, day), ms_played=180000, provider=MusicProvider.SPOTIFY))
+    db.commit()
+    body = client.get("/profile/alice").json()
+    assert {k: body["top_50_tracks"][0][k] for k in ("id", "album_id", "artist_id", "name")} == {
+        "id": track.id, "album_id": album.id, "artist_id": artist.id, "name": "10'"}
+    assert {k: body["top_50_albums"][0][k] for k in ("id", "artist_id")} == {"id": album.id, "artist_id": artist.id}
+    assert body["top_50_artists"][0]["id"] == artist.id
+
+
 def test_profile_defauts_avatar_banniere(client, alice):
     j = client.get("/profile/alice").json()
     assert j["avatar"] == f"{DICEBEAR}{alice.id}"

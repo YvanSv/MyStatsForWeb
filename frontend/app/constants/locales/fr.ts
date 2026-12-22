@@ -246,6 +246,7 @@ export const fr = {
     allthe: 'Tous les',
     filterBtn: "Filtres",
     closeBtn: "Fermer",
+    seeTrack: "Voir le titre", seeAlbum: "Voir l’album", seeArtist: "Voir l’artiste",
     sortBy: "Trier par",
     sortOptions: {
       name: "Nom",

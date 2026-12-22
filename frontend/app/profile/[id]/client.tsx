@@ -194,9 +194,9 @@ export default function ProfilePage({ id }: { id: string }) {
         {/* SECTIONS TOP 50 HORIZONTALES */}
         {(profile.perms.favorites && (profile.top_50_tracks.length > 0 || profile.top_50_albums.length > 0 || profile.top_50_artists.length > 0)) && (
           <div className="mt-8 space-y-20">
-            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks}/>}
-            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums}/>}
-            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists}/>}
+            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks} type="track" showDetailLinks={isOwner}/>}
+            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums} type="album" showDetailLinks={isOwner}/>}
+            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists} type="artist" showDetailLinks={isOwner}/>}
           </div>
         )}
         

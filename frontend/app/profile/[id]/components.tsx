@@ -4,10 +4,38 @@ import { LoadingSpinner } from "@/app/components/small_elements/CustomSpinner";
 import { useLanguage } from "@/app/context/languageContext";
 import { ProfileItem, TopStatCardProps } from "@/app/data/DataInfos";
 import { AnimatePresence, motion } from "framer-motion";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useFocusTrap } from "@/app/hooks/useFocusTrap";
+import Link from "next/link";
+import type { ItemType } from "@/app/hooks/apiTypes";
+import { itemDetailPath } from "@/app/services/url";
 
-export function HorizontalTopSection({ title, items }: { title: string, items: ProfileItem[] }) {
+/** Ids des pages de détail de l'élément, de son album et de son artiste (null si inconnus ou sans objet). */
+function detailIds(type: ItemType, item: ProfileItem) {
+  return {
+    self: item.id ?? null,
+    album: type === "track" ? item.album_id ?? null : null,
+    artist: type !== "artist" ? item.artist_id ?? null : null,
+  };
+}
+
+/** Texte cliquable vers une page de détail quand l'id est connu, texte simple sinon. */
+function DetailText({ type, id, title, children }: { type: ItemType; id: number | null; title: string; children: ReactNode }) {
+  if (id == null) return <>{children}</>;
+  return (
+    <Link href={itemDetailPath(type, id)} title={title}
+      className="underline-offset-4 decoration-2 hover:underline focus-visible:underline focus-visible:outline-none">
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * `showDetailLinks` : les pages de détail (/my/...) montrent les statistiques de la personne connectée,
+ * elles ne sont donc proposées que sur son propre profil.
+ */
+export function HorizontalTopSection({ title, items, type = "track", showDetailLinks = false }:
+  { title: string, items: ProfileItem[], type?: ItemType, showDetailLinks?: boolean }) {
   const [selectedItem, setSelectedItem] = useState<ProfileItem | null>(null);
   const { t } = useLanguage();
   const dict = t.common;
@@ -85,10 +113,25 @@ export function HorizontalTopSection({ title, items }: { title: string, items: P
                     ? <img src={selectedItem.image_url} alt={selectedItem.name} className="w-32 h-32 rounded-2xl shadow-2xl mb-6 border border-white/10" />
                     : <div data-testid="modal-image-fallback" className="w-32 h-32 rounded-2xl mb-6 border border-white/10 bg-white/5"/>}
                   
-                  <h3 className="text-2xl font-black text-white text-center mb-1">{selectedItem.name}</h3>
-                  <p className="text-vert font-bold mb-8 uppercase tracking-widest text-xs w-full text-center">
-                    {selectedItem.album_name ? `${selectedItem.album_name} ● ${selectedItem.artist_name}` : selectedItem.artist_name}
-                  </p>
+                  {(() => {
+                    // Liens réservés au propriétaire : sinon tous les ids sont ignorés
+                    const ids = showDetailLinks ? detailIds(type, selectedItem) : { self: null, album: null, artist: null };
+                    return (<>
+                      <h3 className="text-2xl font-black text-white text-center mb-1">
+                        <DetailText type={type} id={ids.self}
+                          title={type === "track" ? t.ranking.seeTrack : type === "album" ? t.ranking.seeAlbum : t.ranking.seeArtist}>
+                          {selectedItem.name}
+                        </DetailText>
+                      </h3>
+                      <p className="text-vert font-bold mb-8 uppercase tracking-widest text-xs w-full text-center">
+                        {selectedItem.album_name && <>
+                          <DetailText type="album" id={ids.album} title={t.ranking.seeAlbum}>{selectedItem.album_name}</DetailText>
+                          {" ● "}
+                        </>}
+                        <DetailText type="artist" id={ids.artist} title={t.ranking.seeArtist}>{selectedItem.artist_name}</DetailText>
+                      </p>
+                    </>);
+                  })()}
 
                   {/* Grille de stats locales */}
                   <div className="grid grid-cols-3 gap-4 w-full">

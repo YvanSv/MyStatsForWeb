@@ -98,6 +98,31 @@ describe("HorizontalTopSection", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("rend le nom, l'album et l'artiste cliquables vers leurs pages de détail pour le propriétaire", async () => {
+    const user = userEvent.setup();
+    render(<HorizontalTopSection title="T" type="track" showDetailLinks items={[item({ id: 12, album_id: 5, artist_id: 3 })]} />);
+    await user.click(screen.getByRole("button", { name: /Titre A/ }));
+    const dialog = screen.getByRole("dialog");
+    const name = within(dialog).getByRole("link", { name: "Titre A" });
+    expect(name).toHaveAttribute("href", "/my/tracks/12");
+    expect(name).toHaveAttribute("title", languages.fr.ranking.seeTrack);
+    expect(within(dialog).getByRole("link", { name: "Album" })).toHaveAttribute("href", "/my/albums/5");
+    expect(within(dialog).getByRole("link", { name: "Artiste" })).toHaveAttribute("href", "/my/artists/3");
+  });
+
+  it("un album ne lie que l'album et l'artiste, et rien n'est cliquable sans showDetailLinks", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<HorizontalTopSection title="T" type="album" showDetailLinks items={[item({ id: 5, artist_id: 3, album_name: undefined })]} />);
+    await user.click(screen.getByRole("button", { name: /Titre A/ }));
+    expect(within(screen.getByRole("dialog")).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/my/albums/5", "/my/artists/3"]);
+    unmount();
+    render(<HorizontalTopSection title="T" type="album" items={[item({ id: 5, artist_id: 3 })]} />);
+    await user.click(screen.getByRole("button", { name: /Titre A/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryAllByRole("link")).toEqual([]);
+    expect(within(dialog).getByRole("heading", { name: "Titre A" })).toBeInTheDocument();
+  });
+
   it("affiche rang, nom, note et image pour chaque item", () => {
     render(<HorizontalTopSection title="T" items={[item(), item({ name: "Titre B", rating: 0.9 })]} />);
     expect(screen.getByText("#1")).toBeInTheDocument();

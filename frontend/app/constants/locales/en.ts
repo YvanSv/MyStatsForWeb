@@ -246,6 +246,7 @@ export const en = {
     allthe: 'All the',
     filterBtn: "Filters",
     closeBtn: "Close",
+    seeTrack: "View track", seeAlbum: "View album", seeArtist: "View artist",
     sortBy: "Sort by",
     sortOptions: {
       name: "Name",

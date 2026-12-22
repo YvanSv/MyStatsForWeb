@@ -55,6 +55,10 @@ class TrackStatsResponse(BaseStatsResponse):
 # --- 4. PROFIL & SOCIAL ---
 
 class ProfileItem(BaseModel):
+    # Identifiants internes, pour les liens vers les pages de détail
+    id: Optional[int] = None
+    album_id: Optional[int] = None
+    artist_id: Optional[int] = None
     name: str
     album_name: Optional[str] = None
     artist_name: Optional[str] = None

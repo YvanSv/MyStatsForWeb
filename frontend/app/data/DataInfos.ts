@@ -28,6 +28,10 @@ export interface TopStatCardProps {
 
 /** Élément d'un top 50 du profil public (titre, album ou artiste). */
 export interface ProfileItem {
+  // Identifiants internes (pages de détail) ; absents des anciennes réponses
+  id?: number | null;
+  album_id?: number | null;
+  artist_id?: number | null;
   name: string;
   album_name?: string | null;
   artist_name?: string | null;

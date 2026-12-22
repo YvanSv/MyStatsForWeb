@@ -64,6 +64,9 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
     if permissions.get("favorites", True) or is_owner:
         top_tracks_raw = get_top_entities(session, Track, TrackHistory.track_id,target_user.id,50)
         top_tracks = [{
+            "id": t.id,
+            "album_id": alb.id,
+            "artist_id": art.id,
             "name": t.title,
             "album_name": alb.name,
             "artist_name": art.name,
@@ -76,6 +79,8 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
 
         top_albums_raw = get_top_entities(session, Album, TrackHistory.album_id,target_user.id,50)
         top_albums = [{
+            "id": alb.id,
+            "artist_id": art.id,
             "name": alb.name,
             "artist_name": art.name,
             "image_url": alb.image_url,
@@ -87,6 +92,7 @@ async def get_user_profile(slug: str, session: Session = Depends(get_session), s
 
         top_artists_raw = get_top_entities(session, Artist, TrackHistory.artist_id,target_user.id,50)
         top_artists = [{
+            "id": art.id,
             "name": art.name,
             "image_url": art.image_url or default_artist_image(art),
             "count": count,
