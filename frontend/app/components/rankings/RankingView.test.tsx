@@ -114,6 +114,11 @@ describe("RankingView – en-tête", () => {
     expect(h1).toHaveTextContent(`Tous les ${label}`);
   });
 
+  it("ajoute le nom du propriétaire pour le classement d'un profil", () => {
+    renderView({ type: "album", title: "Tous les", owner: "Yvan" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`Tous les ${dict.types.album} de Yvan`);
+  });
+
   it("affiche un <main> contenant le contenu", () => {
     renderView();
     expect(screen.getByRole("main")).toBeInTheDocument();

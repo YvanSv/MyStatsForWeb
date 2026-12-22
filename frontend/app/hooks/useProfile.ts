@@ -1,8 +1,9 @@
 import { useState, useCallback } from "react";
 import { API_ENDPOINTS } from "../constants/routes";
 import { apiRequest } from "../services/api";
-import { pathSegment } from "../services/url";
-import type { EditableProfileData } from "./apiTypes";
+import { pathSegment, RANKING_SEGMENT } from "../services/url";
+import { rankingQuery } from "../services/rankingQuery";
+import type { EditableProfileData, ItemType, QueryFilters, RankingItem, RankingMetadata } from "./apiTypes";
 import type { DashboardStats } from "../profile/dashboard/[id]/utils";
 import { EditableProfile, UserProfile, UserProfileTops } from "../data/DataInfos";
 
@@ -51,3 +52,14 @@ export const useProfile = () => {
 
   return { getProfile, getTopDataProfile, getEditableProfile, patchProfile, getDashboard, loading };
 };
+
+/** Nom affiché d'un profil, sans les calculs du profil complet. */
+export const getSimpleProfile = (id: string) =>
+  apiRequest<Pick<UserProfile, "display_name">>(`${API_ENDPOINTS.SIMPLE_PROFILE_DATA}/${pathSegment(id)}`);
+
+/** Classement complet d'un profil : mêmes filtres et tri que les classements « /my ». */
+export const getProfileRanking = (id: string, type: ItemType, filters?: QueryFilters) =>
+  apiRequest<RankingItem[]>(`${API_ENDPOINTS.PROFILE_DATA}/${pathSegment(id)}/rankings/${RANKING_SEGMENT[type]}?${rankingQuery(filters)}`);
+
+export const getProfileRankingMetadata = (id: string, type: ItemType) =>
+  apiRequest<RankingMetadata>(`${API_ENDPOINTS.PROFILE_DATA}/${pathSegment(id)}/rankings/${RANKING_SEGMENT[type]}/metadata`);

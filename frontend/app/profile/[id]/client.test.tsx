@@ -293,6 +293,14 @@ describe("ProfilePage - contenu", () => {
     }
   });
 
+  it("chaque section de favoris propose « Voir plus » vers le classement complet du profil, trié par note", async () => {
+    await renderPage();
+    for (const [title, segment] of [[dict.topTracks, "tracks"], [dict.topAlbums, "albums"], [dict.topArtists, "artists"]]) {
+      expect(screen.getByRole("link", { name: `${dict.seeMore} – ${title}` }))
+        .toHaveAttribute("href", `/profile/yvan/${segment}?sort=rating&direction=desc`);
+    }
+  });
+
   it("masque les favoris sans permission favorites", async () => {
     h.getProfile.mockResolvedValue(makeProfile({ perms: { ...makeProfile().perms, favorites: false } }));
     await renderPage();

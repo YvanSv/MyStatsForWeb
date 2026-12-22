@@ -244,6 +244,7 @@ export const fr = {
   ranking: {
     allmy: "Tous mes",
     allthe: 'Tous les',
+    ofOwner: (name: string) => `de ${name}`,
     filterBtn: "Filtres",
     closeBtn: "Fermer",
     seeTrack: "Voir le titre", seeAlbum: "Voir l’album", seeArtist: "Voir l’artiste",
@@ -384,6 +385,7 @@ export const fr = {
     topTracks: "50 meilleurs tracks",
     topAlbums: "50 meilleurs albums",
     topArtists: "50 meilleurs artistes",
+    seeMore: "Voir plus",
     recentHistory: "Écoutes récentes",
     noHistory: "Aucune écoute",
     unitMin: "min",

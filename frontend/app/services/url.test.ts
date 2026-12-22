@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { itemDetailPath, itemRankingPath, pathSegment } from "./url";
+import { itemDetailPath, itemRankingPath, pathSegment, profileRankingPath, rankingType } from "./url";
+
+describe("classements d'un profil", () => {
+  it.each([["track", "tracks"], ["album", "albums"], ["artist", "artists"]] as const)("%s ↔ /profile/…/%s", (type, segment) => {
+    expect(profileRankingPath("yvan", type)).toBe(`/profile/yvan/${segment}`);
+    expect(rankingType(segment)).toBe(type);
+  });
+
+  it("encode l'id du profil et refuse un segment inconnu", () => {
+    expect(profileRankingPath("a/b", "track")).toBe("/profile/a%2Fb/tracks");
+    expect(rankingType("dashboard")).toBeNull();
+    expect(rankingType("track")).toBeNull();
+  });
+});
 
 describe("pathSegment", () => {
   it.each([["yvan", "yvan"], ["mon-slug-2", "mon-slug-2"], ["42", "42"]])("laisse %s inchangé", (value, expected) => {

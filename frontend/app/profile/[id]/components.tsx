@@ -34,8 +34,8 @@ function DetailText({ type, id, title, children }: { type: ItemType; id: number 
  * `showDetailLinks` : les pages de détail (/my/...) montrent les statistiques de la personne connectée,
  * elles ne sont donc proposées que sur son propre profil.
  */
-export function HorizontalTopSection({ title, items, type = "track", showDetailLinks = false }:
-  { title: string, items: ProfileItem[], type?: ItemType, showDetailLinks?: boolean }) {
+export function HorizontalTopSection({ title, items, type = "track", showDetailLinks = false, moreHref }:
+  { title: string, items: ProfileItem[], type?: ItemType, showDetailLinks?: boolean, moreHref?: string }) {
   const [selectedItem, setSelectedItem] = useState<ProfileItem | null>(null);
   const { t } = useLanguage();
   const dict = t.common;
@@ -52,6 +52,12 @@ export function HorizontalTopSection({ title, items, type = "track", showDetailL
       {/* Header de la section */}
       <div className="flex justify-between items-end px-2">
         <h2 className="text1 text-xl font-bold tracking-tight">{title}</h2>
+        {moreHref && (
+          <Link href={moreHref} aria-label={`${t.profilePage.seeMore} – ${title}`}
+            className="text-vert text-sm font-semibold whitespace-nowrap underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none">
+            {t.profilePage.seeMore}
+          </Link>
+        )}
       </div>
 
       {/* Conteneur de scroll horizontal */}

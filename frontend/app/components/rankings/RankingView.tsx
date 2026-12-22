@@ -27,6 +27,8 @@ interface RankingViewProps {
   filterConfig: SidebarFiltersConfig;
   /** Les cellules deviennent des liens vers la page de détail (classements « /my » uniquement). */
   linkTo?: boolean;
+  /** Nom du propriétaire, pour le classement d'un profil (« Tous les titres de Yvan »). */
+  owner?: string;
 }
 
 const RANKING_VIEW_STYLES = {
@@ -53,7 +55,7 @@ const RANKING_VIEW_STYLES = {
   GRID_CONTAINER: "grid grid-cols-3 md:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-6",
 };
 
-export default function RankingView({ title, type, items, sortConfig, onSort, loading, hasMore, loadMore, filterConfig, linkTo = false }: RankingViewProps) {
+export default function RankingView({ title, type, items, sortConfig, onSort, loading, hasMore, loadMore, filterConfig, linkTo = false, owner }: RankingViewProps) {
   const { showFilters, toggleShowFilters } = useShowFilters();
   const { viewMode, toggleViewMode } = useViewMode();
   const { t } = useLanguage();
@@ -157,7 +159,7 @@ export default function RankingView({ title, type, items, sortConfig, onSort, lo
 
             {/* Titre de la page */}
             <h1 className={RANKING_VIEW_STYLES.PAGE_TITLE}>
-              {title} <span className="text2">{dict.types[type]}</span>
+              {title} <span className="text2">{dict.types[type]}</span>{owner && <> {dict.ofOwner(owner)}</>}
             </h1>
           </div>
 

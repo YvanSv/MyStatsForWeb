@@ -244,6 +244,7 @@ export const en = {
   ranking: {
     allmy: "All my",
     allthe: 'All the',
+    ofOwner: (name: string) => `from ${name}`,
     filterBtn: "Filters",
     closeBtn: "Close",
     seeTrack: "View track", seeAlbum: "View album", seeArtist: "View artist",
@@ -384,6 +385,7 @@ export const en = {
     topTracks: "Top 50 tracks",
     topAlbums: "Top 50 albums",
     topArtists: "Top 50 artists",
+    seeMore: "See more",
     recentHistory: "Recent history",
     noHistory: "No recent history",
     unitMin: "min",

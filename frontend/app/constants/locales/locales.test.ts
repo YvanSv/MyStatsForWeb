@@ -127,6 +127,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "meta.profileDescription",
       "meta.profileTitle",
       "profilePage.unitDays",
+      "ranking.ofOwner",
       "rankingcell.openDetail",
       "resume.wSizeTitle",
     ]);

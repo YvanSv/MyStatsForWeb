@@ -7,32 +7,11 @@ import type { ItemDetail, ItemType, QueryFilters, RankingItem, RankingMetadata, 
 import { pathSegment } from "../services/url";
 import type { CreatedPlaylist, Memories, PlaylistKind, SmartPlaylist } from "../services/explore";
 import type { DataFormat } from "../resume/interfaces";
-import { DEFAULT_DIRECTION, DEFAULT_PAGE_OFFSET, DEFAULT_PAGE_SIZE, DEFAULT_SORT } from "../constants/ui";
+import { rankingQuery } from "../services/rankingQuery";
 
 export const useApiMyDatas = () => {
   const { loading, request } = useApi();
 
-  /**
-   * Helper pour construire les query params de manière uniforme
-   */
-  const buildParams = useCallback((filters?: QueryFilters) => {
-    const params = new URLSearchParams();
-    params.set('offset', String(DEFAULT_PAGE_OFFSET));
-    params.set('limit', String(DEFAULT_PAGE_SIZE));
-
-    if (filters) {
-      Object.entries(filters).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== "") {
-          params.set(key, String(value));
-        }
-      });
-    }
-
-    if (!params.has('sort')) params.set('sort', DEFAULT_SORT);
-    if (!params.has('direction')) params.set('direction', DEFAULT_DIRECTION);
-
-    return params.toString();
-  }, []);
 
   // --- CORE ---
   // const uploadJson = useCallback((formData: FormData) =>
@@ -40,13 +19,13 @@ export const useApiMyDatas = () => {
 
   // --- DATA LISTS ---
   const getTracks = useCallback((filters?: QueryFilters) => 
-    request<RankingItem[]>(`${API_ENDPOINTS.TRACKS}?${buildParams(filters)}`), [request, buildParams]);
+    request<RankingItem[]>(`${API_ENDPOINTS.TRACKS}?${rankingQuery(filters)}`), [request]);
 
   const getArtists = useCallback((filters?: QueryFilters) => 
-    request<RankingItem[]>(`${API_ENDPOINTS.ARTISTS}?${buildParams(filters)}`), [request, buildParams]);
+    request<RankingItem[]>(`${API_ENDPOINTS.ARTISTS}?${rankingQuery(filters)}`), [request]);
 
   const getAlbums = useCallback((filters?: QueryFilters) => 
-    request<RankingItem[]>(`${API_ENDPOINTS.ALBUMS}?${buildParams(filters)}`), [request, buildParams]);
+    request<RankingItem[]>(`${API_ENDPOINTS.ALBUMS}?${rankingQuery(filters)}`), [request]);
 
   // --- METADATA ---
   const getTracksMetadata = useCallback(() => request<RankingMetadata>(API_ENDPOINTS.TRACKS_METADATA), [request]);
@@ -61,7 +40,7 @@ export const useApiMyDatas = () => {
     request<SmartPlaylist>(API_ENDPOINTS.PLAYLIST_PREVIEW.replace("{kind}", kind)), [request]);
   const createPlaylist = useCallback((name: string, description: string, trackIds: number[]) =>
     request<CreatedPlaylist>(API_ENDPOINTS.PLAYLISTS, { method: "POST", body: { name, description, track_ids: trackIds } }), [request]);
-  const getResumeStats = useCallback((filters?: QueryFilters) => request<DataFormat>(`${API_ENDPOINTS.SHARE}?${buildParams(filters)}`), [request, buildParams]);
+  const getResumeStats = useCallback((filters?: QueryFilters) => request<DataFormat>(`${API_ENDPOINTS.SHARE}?${rankingQuery(filters)}`), [request]);
 
   /** Statistiques détaillées d'un élément de l'utilisateur sur une période (bornes ISO ; absentes = tout l'historique). */
   const getItemDetail = useCallback((type: ItemType, id: string | number, start?: string | null, end?: string | null) => {

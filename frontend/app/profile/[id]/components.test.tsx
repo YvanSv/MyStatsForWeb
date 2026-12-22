@@ -123,6 +123,17 @@ describe("HorizontalTopSection", () => {
     expect(within(dialog).getByRole("heading", { name: "Titre A" })).toBeInTheDocument();
   });
 
+  it("« Voir plus » n'apparaît qu'avec moreHref, à côté du titre de la section", () => {
+    const { unmount } = render(<HorizontalTopSection title="Mes tops" items={[item()]} moreHref="/profile/yvan/tracks" />);
+    const link = screen.getByRole("link", { name: `${t.profilePage.seeMore} – Mes tops` });
+    expect(link).toHaveAttribute("href", "/profile/yvan/tracks");
+    expect(link).toHaveTextContent(t.profilePage.seeMore);
+    expect(link.parentElement).toBe(screen.getByRole("heading", { level: 2, name: "Mes tops" }).parentElement);
+    unmount();
+    render(<HorizontalTopSection title="Mes tops" items={[item()]} />);
+    expect(screen.queryByRole("link", { name: /Voir plus/ })).toBeNull();
+  });
+
   it("affiche rang, nom, note et image pour chaque item", () => {
     render(<HorizontalTopSection title="T" items={[item(), item({ name: "Titre B", rating: 0.9 })]} />);
     expect(screen.getByText("#1")).toBeInTheDocument();

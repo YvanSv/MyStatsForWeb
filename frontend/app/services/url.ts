@@ -23,5 +23,16 @@ const DETAIL_BASE: Record<ItemType, string> = {
 export const itemDetailPath = (type: ItemType, id: string | number, periodQuery?: string): string =>
   `${DETAIL_BASE[type]}/${pathSegment(id)}${periodQuery ? `?${periodQuery}` : ""}`;
 
+/** Segment d'URL d'un classement selon le type d'élément (« tracks », « albums », « artists »). */
+export const RANKING_SEGMENT: Record<ItemType, string> = { track: "tracks", album: "albums", artist: "artists" };
+
+/** Type d'élément d'un segment de classement (« tracks » → « track »), null s'il n'en est pas un. */
+export const rankingType = (segment: string): ItemType | null =>
+  (Object.keys(RANKING_SEGMENT) as ItemType[]).find((type) => RANKING_SEGMENT[type] === segment) ?? null;
+
+/** Classement complet des éléments d'un profil (« /profile/yvan/tracks »). */
+export const profileRankingPath = (profileId: string | number, type: ItemType): string =>
+  `${FRONT_ROUTES.PROFILE}/${pathSegment(profileId)}/${RANKING_SEGMENT[type]}`;
+
 /** Page de classement correspondant au type d'élément. */
 export const itemRankingPath = (type: ItemType): string => DETAIL_BASE[type];

@@ -17,6 +17,8 @@ import { errorMessage } from "../../services/errors";
 import { ProfileSkeleton } from "./Skeleton";
 import { HorizontalTopSection, StatCard, TopStatCard } from "./components";
 import Image from 'next/image';
+import { profileRankingPath } from "@/app/services/url";
+import type { ItemType } from "@/app/hooks/apiTypes";
 import { useLanguage } from "@/app/context/languageContext";
 import { DEFAULT_BANNER_IMAGE, isDefaultBanner } from "@/app/constants/images";
 
@@ -117,6 +119,9 @@ export default function ProfilePage({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // « Voir plus » : le classement complet, trié par note comme les 50 meilleurs
+  const rankingHref = (type: ItemType) => `${profileRankingPath(id, type)}?sort=rating&direction=desc`;
+
   const totalDays = profile ? Math.floor((profile.total_minutes ?? 0) / 1440) : 0;
 
   const handleShare = async () => {
@@ -194,9 +199,9 @@ export default function ProfilePage({ id }: { id: string }) {
         {/* SECTIONS TOP 50 HORIZONTALES */}
         {(profile.perms.favorites && (profile.top_50_tracks.length > 0 || profile.top_50_albums.length > 0 || profile.top_50_artists.length > 0)) && (
           <div className="mt-8 space-y-20">
-            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks} type="track" showDetailLinks={isOwner}/>}
-            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums} type="album" showDetailLinks={isOwner}/>}
-            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists} type="artist" showDetailLinks={isOwner}/>}
+            {profile.top_50_tracks.length > 0 && <HorizontalTopSection title={dict.topTracks} items={profile.top_50_tracks} type="track" showDetailLinks={isOwner} moreHref={rankingHref("track")}/>}
+            {profile.top_50_albums.length > 0 && <HorizontalTopSection title={dict.topAlbums} items={profile.top_50_albums} type="album" showDetailLinks={isOwner} moreHref={rankingHref("album")}/>}
+            {profile.top_50_artists.length > 0 && <HorizontalTopSection title={dict.topArtists} items={profile.top_50_artists} type="artist" showDetailLinks={isOwner} moreHref={rankingHref("artist")}/>}
           </div>
         )}
         
