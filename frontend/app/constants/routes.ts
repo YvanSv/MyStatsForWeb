@@ -55,6 +55,7 @@ export const API_ENDPOINTS = {
   LIBRARY_SEARCH: `${API_MY_DATA}/search`,
   COMPARISON: `${API_MY_DATA}/compare`,
   MEMORIES: `${API_MY_DATA}/memories`,
+  REDISCOVER_PLAYLIST: `${API_MY_DATA}/rediscover-playlist`,
   CURRENTLY_PLAYING: `${API_MY_DATA}/currently-playing`,
   PAUSE: `${API_MY_DATA}/currently-playing/pause`,
   RESUME: `${API_MY_DATA}/currently-playing/resume`,

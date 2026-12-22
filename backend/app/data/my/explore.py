@@ -178,6 +178,13 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
     }
 
 
+def months_before(today: date, months: int) -> date:
+    """Même jour `months` mois plus tôt, ramené au dernier jour du mois si besoin (31 août -> 28/29 février)."""
+    cutoff_year, cutoff_month = divmod(today.year * 12 + today.month - 1 - months, 12)
+    return today.replace(year=cutoff_year, month=cutoff_month + 1,
+                         day=min(today.day, monthrange(cutoff_year, cutoff_month + 1)[1]))
+
+
 @router.get("/memories")
 def memories(user_id: UserId, db: Database):
     today = datetime.now(timezone.utc).date()
@@ -185,10 +192,7 @@ def memories(user_id: UserId, db: Database):
     anniversary = today.replace(year=year, day=min(today.day, monthrange(year, today.month)[1]))
     start = anniversary - timedelta(days=6)
     start_at, end_at = day_bounds(start, anniversary)
-    month_index = today.year * 12 + today.month - 1 - 6
-    cutoff_year, cutoff_month = divmod(month_index, 12)
-    cutoff = today.replace(year=cutoff_year, month=cutoff_month + 1,
-                           day=min(today.day, monthrange(cutoff_year, cutoff_month + 1)[1]))
+    cutoff = months_before(today, 6)
     count = func.count(TrackHistory.id)
     latest = func.max(TrackHistory.played_at)
     base = (select(Track.id, Track.title, count, latest).select_from(TrackHistory)

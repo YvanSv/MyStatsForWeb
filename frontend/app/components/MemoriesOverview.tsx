@@ -1,14 +1,17 @@
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, History, Music2 } from "lucide-react";
+import { ArrowUpRight, History, ListMusic, Music2 } from "lucide-react";
 import { useLanguage } from "../context/languageContext";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { dateAtUtc, journalPath, utcPeriodQuery, type Memories } from "../services/explore";
 import { itemDetailPath } from "../services/url";
+import RediscoverPlaylistDialog from "./RediscoverPlaylistDialog";
 
 export default function MemoriesOverview({ load }: { load: () => Promise<Memories> }) {
   const { t } = useLanguage();
   const dict = t.explore;
   const { data, loading } = useAsyncData(load, [load]);
+  const [playlistOpen, setPlaylistOpen] = useState(false);
   const date = new Intl.DateTimeFormat(t.common.locale, { dateStyle: "medium", timeZone: "UTC" });
   const number = new Intl.NumberFormat(t.common.locale);
   if (!data) return null;
@@ -19,10 +22,16 @@ export default function MemoriesOverview({ load }: { load: () => Promise<Memorie
       {(["anniversary", "forgotten"] as const).map((kind) => {
         const anniversary = kind === "anniversary";
         return <div key={kind} className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5">
-          <h3 className="flex items-center gap-2 font-semibold">
-            {anniversary ? <History size={17} className="text-vert" aria-hidden="true" /> : <Music2 size={17} className="text-vert" aria-hidden="true" />}
-            {anniversary ? dict.yearAgo : dict.forgotten}
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 font-semibold">
+              {anniversary ? <History size={17} className="text-vert" aria-hidden="true" /> : <Music2 size={17} className="text-vert" aria-hidden="true" />}
+              {anniversary ? dict.yearAgo : dict.forgotten}
+            </h3>
+            {!anniversary && <button type="button" onClick={() => setPlaylistOpen(true)}
+              className="flex shrink-0 items-center gap-1.5 rounded-full border border-vert/40 px-3 py-1 text-xs font-semibold text-vert hover:bg-vert/10 focus-visible:outline-2 focus-visible:outline-vert">
+              <ListMusic size={14} aria-hidden="true" /> {dict.playlistButton}
+            </button>}
+          </div>
           {anniversary && <Link href={journalPath(data.start, data.end)} className="mt-1 inline-block text-xs text-gray-400 hover:text-vert">
             {date.format(dateAtUtc(data.start))} – {date.format(dateAtUtc(data.end))}
           </Link>}
@@ -43,5 +52,6 @@ export default function MemoriesOverview({ load }: { load: () => Promise<Memorie
         </div>;
       })}
     </div>
+    {playlistOpen && <RediscoverPlaylistDialog onClose={() => setPlaylistOpen(false)} />}
   </section>;
 }

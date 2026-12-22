@@ -10,6 +10,7 @@ from .refresh import router as refresh_router
 from .currently_playing import router as currently_playing_router
 from .resume import router as resume_router
 from .item_detail import router as item_detail_router
+from .rediscover import router as rediscover_router
 
 router = APIRouter(prefix="/data/my", tags=["My datas"])
 router.include_router(albums_router, prefix="/albums")
@@ -22,5 +23,6 @@ router.include_router(explore_router)
 router.include_router(refresh_router, prefix="/refresh")
 router.include_router(currently_playing_router, prefix="/currently-playing")
 router.include_router(resume_router, prefix="/resume")
+router.include_router(rediscover_router)
 # Chemin /{entity}/{id}/detail (entity limité à tracks|albums|artists) : aucun conflit avec /tracks, /albums, /artists ni /metadata
 router.include_router(item_detail_router)
