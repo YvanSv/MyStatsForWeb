@@ -790,21 +790,104 @@ export const fr = {
   faq: {
     title: "FAQ",
     subtitle: "Tout ce que vous devez savoir sur vos statistiques musicales.",
-    q1: "Comment sont calculés mes classements ?",
-    a1: "Tes classements sont basés sur tes habitudes d'écoute réelles. Nous analysons le nombre de lectures, la durée d'écoute et la récurrence pour générer un score unique par titre, album et artiste.",
-    q2: "Mes données sont-elles sécurisées ?",
-    a2: "Absolument. La sécurité de votre vie privée est notre priorité. Nous utilisons des protocoles de chiffrement pour protéger toutes les communications entre votre navigateur et nos serveurs. Vos mots de passe sont hachés via des algorithmes de pointe et ne sont jamais stockés en clair. Concernant vos fichiers Spotify, nous ne conservons que les informations nécessaires au calcul de vos statistiques (titres, artistes, dates d'écoute) et ne vendons jamais vos données à des tiers.",
-    q3: "À quelle fréquence les stats sont-elles mises à jour ?",
-    a3: "Cela dépend de votre mode d'utilisation. Si vous utilisez l'importation de fichiers JSON, vos statistiques sont mises à jour instantanément après chaque import réussi. Si votre compte est synchronisé via l'API Spotify, MyStats actualise vos \"Écoutes récentes\" et vos tops à chaque fois qu'une page en a le besoin pour vous garantir une vue toujours fraîche de vos habitudes musicales.",
-    q4: "Puis-je partager mes rankings avec mes amis ?",
-    a4: "Oui ! MyStats est conçu pour être social. Vous disposez d'un profil public unique (identifiable par votre url personnalisée) que vous pouvez copier et envoyer à vos proches. Vous pouvez également générer des cartes de partage optimisées pour vos réseaux sociaux (Instagram, Twitter, etc.) affichant vos artistes et titres favoris du moment. Cependant, uniquement les 50 meilleurs artistes/albums/tracks ne sont visibles par vos amis sur votre profil.",
-    q5: "Pourquoi mes statistiques d'albums et d'artistes ne s'affichent-elles pas immédiatement après un import ?",
-    a5: "Lors d'un import massif de données d'historique, MyStats doit traiter des milliers de lignes pour identifier et regrouper chaque morceau par track, album et artiste. Ce processus peut prendre entre quelques secondes et quelques minutes selon la taille de vos fichiers. Il faut savoir que le temps varie aussi en fonction du nombre de personnes qui importent leurs données en même temps sur le site. Le processus d'import est très complexe, mais il est optimal pour vous offrir les meilleurs temps de réponses par la suite. Pour vous donner un ordre d'idée, nous récupérons les données de 50 artistes puis 50 albums en 5 secondes.",
-    q6: "Puis-je réinitialiser mes données sans supprimer mon compte ?",
-    a6: "Oui. Si vous souhaitez repartir de zéro ou corriger un import erroné, vous pouvez choisir l'option \"Nettoyer mes données\" dans vos paramètres de compte. Cela effacera tout votre historique d'écoute importé tout en conservant vos paramètres de compte (nom d'utilisateur, email, mot de passe).",
-    q7: "Comment puis-je supprimer mon compte ?",
-    a7: "Nous sommes tristes de vous voir partir, mais la procédure est simple. Rendez-vous dans les Paramètres du compte, tout en bas de la page. Vous y trouverez une option \"Supprimer mon compte MyStats\". Cette action est définitive : elle supprimera immédiatement votre profil, vos identifiants ainsi que l'intégralité de votre historique d'écoute de nos serveurs.",
+    searchLabel: "Rechercher dans la FAQ",
+    searchPlaceholder: "Rechercher une question…",
+    all: "Tout",
+    noResults: "Aucune question ne correspond à votre recherche.",
+    categories: {
+      start: "Bien démarrer",
+      stats: "Statistiques",
+      spotify: "Spotify & playlists",
+      profile: "Profil & partage",
+      account: "Compte & données",
+    },
+    items: {
+      spotifyData: {
+        q: "Comment récupérer mon historique Spotify ?",
+        a: "Sur le site de Spotify, ouvrez la [page Confidentialité de votre compte](https://www.spotify.com/account/privacy/) et demandez l’« Historique de streaming étendu ». Spotify vous envoie un mail avec une archive .zip, en général sous quelques jours (jusqu’à 30 jours). Déposez cette archive telle quelle sur la page [Import de données](/import), sans la décompresser : MyStats en extrait lui-même les fichiers Streaming_History_Audio.",
+      },
+      appleData: {
+        q: "Et pour Apple Music ?",
+        a: "Demandez une copie de vos données sur [privacy.apple.com](https://privacy.apple.com). Dans l’archive reçue, importez le fichier CSV « Apple Music - Play History Daily Tracks » sur la page [Import de données](/import). Les heures d’écoute sont interprétées dans le fuseau horaire de votre navigateur.",
+      },
+      formats: {
+        q: "Quels fichiers puis-je importer ?",
+        a: "Pour Spotify, l’archive .zip reçue ou directement ses fichiers Streaming_History_Audio au format .json. Pour Apple Music, l’export .csv. Un import ne peut pas mélanger fichiers Spotify et Apple Music : importez-les l’un après l’autre.",
+      },
+      reimport: {
+        q: "Que se passe-t-il si j’importe deux fois le même fichier ?",
+        a: "Rien de grave : les écoutes déjà présentes sont reconnues et ignorées, le bilan de l’import les compte dans « Doublons ignorés ». Vous pouvez donc réimporter une archive plus récente sans risque. Un import peut aussi être annulé depuis l’historique des imports, sur la page Import de données : ses écoutes sont alors retirées.",
+      },
+      skipped: {
+        q: "Pourquoi certaines écoutes n’apparaissent pas ?",
+        a: "Les écoutes de moins de 30 secondes sont écartées, comme le fait Spotify pour compter un stream : un titre zappé ne compte pas. Les lignes invalides du fichier (sans titre ou sans date, par exemple) le sont aussi. Le bilan de l’import indique combien d’entrées ont été écartées.",
+      },
+      enrichment: {
+        q: "Pourquoi mes albums, artistes ou pochettes n’apparaissent pas tout de suite ?",
+        a: "Après l’import, MyStats complète votre historique en arrière-plan : durées, albums, artistes et images sont récupérés auprès de Spotify, au rythme que Spotify autorise. Cela prend de quelques secondes à quelques minutes selon le nombre de titres. Vous pouvez quitter la page et revenir suivre l’avancement sur la page Import de données.",
+      },
+      rating: {
+        q: "Comment est calculée la note ?",
+        a: "La note combine votre temps d’écoute et votre nombre de streams, chacun sur une échelle logarithmique pour qu’un titre en boucle n’écrase pas tout le reste, puis les multiplie par l’engagement. Un titre que vous écoutez souvent et jusqu’au bout aura une meilleure note qu’un titre lancé souvent mais vite passé.",
+      },
+      engagement: {
+        q: "Qu’est-ce que l’engagement ?",
+        a: "C’est la part des titres que vous écoutez réellement : le temps écouté divisé par la durée des morceaux. 100 % signifie que vous les écoutez en entier ; un engagement bas indique que vous les passez souvent avant la fin.",
+      },
+      freshness: {
+        q: "À quelle fréquence mes statistiques sont-elles mises à jour ?",
+        a: "Après un import, vos statistiques sont à jour dès que les écoutes sont enregistrées. Si votre compte Spotify est lié, MyStats récupère vos écoutes récentes quand une page en a besoin, pour vous montrer une vue toujours fraîche.",
+      },
+      unknown: {
+        q: "Pourquoi un titre s’affiche sans pochette ou comme « Inconnu » ?",
+        a: "Soit l’enrichissement de ce titre n’est pas encore terminé, soit Spotify n’a pas pu fournir ses informations. Les doublons (un même album ou artiste importé sous deux formes) sont détectés et fusionnés automatiquement au fil des imports.",
+      },
+      linkSpotify: {
+        q: "À quoi sert la liaison de mon compte Spotify ?",
+        a: "Elle permet à MyStats de récupérer vos écoutes récentes, d’afficher le titre en cours de lecture et de créer des playlists sur votre compte. Spotify ne donne accès qu’aux 50 dernières écoutes : pour votre historique complet, importez l’archive de vos données. Vous liez votre compte depuis la page Compte.",
+      },
+      playlists: {
+        q: "Comment fonctionnent les « Playlists pour toi » ?",
+        a: "Sur l’accueil, MyStats compose des playlists à partir de votre historique : titres à redécouvrir, découvertes du moment, indémodables, il y a un an ce mois-ci… Ouvrez l’aperçu, retirez les titres qui ne vous plaisent pas (ils sont remplacés), puis créez la playlist sur Spotify en un clic. Elle est créée en privé sur votre compte. Apple Music arrive bientôt.",
+      },
+      reconnect: {
+        q: "Pourquoi MyStats me demande-t-il de reconnecter Spotify ?",
+        a: "Soit votre autorisation a expiré ou a été retirée depuis Spotify, soit une nouvelle fonctionnalité demande une permission supplémentaire, comme la création de playlists. Reliez votre compte depuis la page Compte : vos données ne sont pas touchées.",
+      },
+      share: {
+        q: "Puis-je partager mes classements avec mes amis ?",
+        a: "Oui. Votre profil public a une adresse unique à copier et envoyer. Il montre vos statistiques, votre titre et votre artiste favoris, vos 50 meilleurs titres, albums et artistes (avec un lien « Voir plus » vers le classement complet) et vos dernières écoutes, selon ce que vous choisissez d’afficher.",
+      },
+      privacy: {
+        q: "Puis-je cacher certaines parties de mon profil ?",
+        a: "Oui, depuis la modification de votre profil. Profil, statistiques, favoris, historique et dashboard se masquent séparément. Une section masquée reste visible pour vous seul ; un profil masqué n’est plus accessible aux autres.",
+      },
+      slug: {
+        q: "Comment personnaliser l’adresse de mon profil ?",
+        a: "Choisissez un identifiant dans la modification de votre profil : votre profil devient accessible à l’adresse /profile/votre-identifiant, plus facile à partager. Vous pouvez aussi y changer votre avatar, votre bannière et votre bio.",
+      },
+      resume: {
+        q: "Comment créer une image à partager ?",
+        a: "Le bouton « Créer mon résumé » ouvre une page qui vous permet de composer une image à partir de widgets (tops, statistiques, comparaison avec la période précédente, texte libre…), de les placer librement puis de l’exporter en image, prête pour vos réseaux.",
+      },
+      language: {
+        q: "Comment changer de langue ?",
+        a: "Dans les Paramètres, choisissez entre le français et l’anglais. Toute l’interface change aussitôt, y compris les dates et les nombres.",
+      },
+      security: {
+        q: "Mes données sont-elles sécurisées ?",
+        a: "Oui. Les échanges entre votre navigateur et nos serveurs sont chiffrés, et les mots de passe sont hachés, jamais stockés en clair. De vos imports, MyStats ne garde que ce qui sert à vos statistiques (titres, artistes, albums, dates et durées d’écoute). Vos données ne sont jamais vendues.",
+      },
+      clear: {
+        q: "Puis-je réinitialiser mes données sans supprimer mon compte ?",
+        a: "Oui. Sur la page Compte, choisissez « Nettoyer mes données » et confirmez en tapant CONFIRMER. Tout votre historique d’écoute est effacé ; votre compte, votre profil et vos identifiants sont conservés.",
+      },
+      deleteAccount: {
+        q: "Comment supprimer mon compte ?",
+        a: "Sur la page Compte, choisissez « Supprimer mon compte MyStats » et confirmez en tapant SUPPRIMER. C’est définitif : votre profil, vos identifiants et tout votre historique d’écoute sont immédiatement supprimés.",
+      },
+    },
     notFound: "Vous ne trouvez pas votre réponse ?",
-    contact: "Nous contacter"
+    aboutLink: "Découvrir MyStats",
   }
 }

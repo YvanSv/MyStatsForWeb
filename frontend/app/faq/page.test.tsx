@@ -11,6 +11,8 @@ vi.mock("../context/languageContext", async () => {
 });
 
 const getItems = () => screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-expanded"));
+const faq = languages.fr.faq;
+const ITEM_COUNT = Object.keys(faq.items).length;
 
 describe("FAQPage", () => {
   beforeEach(() => {
@@ -23,11 +25,75 @@ describe("FAQPage", () => {
     expect(screen.getByText(/Tout ce que vous devez savoir/)).toBeInTheDocument();
   });
 
-  it("affiche les 7 questions sous forme de boutons", () => {
+  it("affiche toutes les questions sous forme de boutons, rangées par catégorie", () => {
     render(<FAQPage />);
-    expect(getItems()).toHaveLength(7);
-    expect(screen.getByRole("button", { name: /Comment sont calculés mes classements/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Comment puis-je supprimer mon compte/ })).toBeInTheDocument();
+    expect(getItems()).toHaveLength(ITEM_COUNT);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(Object.values(faq.categories));
+    expect(screen.getByRole("button", { name: faq.items.rating.q })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: faq.items.deleteAccount.q })).toBeInTheDocument();
+  });
+
+  it("filtre les questions par recherche, sans tenir compte des accents ni de la casse", async () => {
+    const user = userEvent.setup();
+    render(<FAQPage />);
+    await user.type(screen.getByRole("searchbox", { name: faq.searchLabel }), "ENGAGEMENT");
+    const names = getItems().map((b) => b.textContent);
+    expect(names).toContain(faq.items.engagement.q);
+    expect(names).not.toContain(faq.items.language.q);
+    await user.clear(screen.getByRole("searchbox"));
+    await user.type(screen.getByRole("searchbox"), "securisees");
+    expect(getItems().map((b) => b.textContent)).toEqual([faq.items.security.q]);
+  });
+
+  it("annonce l'absence de résultat", async () => {
+    const user = userEvent.setup();
+    render(<FAQPage />);
+    await user.type(screen.getByRole("searchbox"), "xyzzy introuvable");
+    expect(getItems()).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent(faq.noResults);
+  });
+
+  it("filtre par catégorie, et « Tout » ou un second clic les réaffiche toutes", async () => {
+    const user = userEvent.setup();
+    render(<FAQPage />);
+    const chip = screen.getByRole("button", { name: faq.categories.spotify });
+    await user.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(getItems().map((b) => b.textContent)).toEqual([faq.items.linkSpotify.q, faq.items.playlists.q, faq.items.reconnect.q]);
+    await user.click(chip);
+    expect(getItems()).toHaveLength(ITEM_COUNT);
+    await user.click(screen.getByRole("button", { name: faq.categories.account }));
+    await user.click(screen.getByRole("button", { name: faq.all }));
+    expect(getItems()).toHaveLength(ITEM_COUNT);
+  });
+
+  it("transforme les [texte](lien) des réponses en liens, externes dans un nouvel onglet", () => {
+    render(<FAQPage />);
+    const panel = document.getElementById("faq-spotifyData-answer")!;
+    const privacy = within(panel).getByRole("link", { name: "page Confidentialité de votre compte" });
+    expect(privacy).toHaveAttribute("href", "https://www.spotify.com/account/privacy/");
+    expect(privacy).toHaveAttribute("target", "_blank");
+    expect(privacy).toHaveAttribute("rel", "noopener noreferrer");
+    const importLink = within(panel).getByRole("link", { name: "Import de données" });
+    expect(importLink).toHaveAttribute("href", "/import");
+    expect(importLink).not.toHaveAttribute("target");
+    expect(panel.textContent).not.toMatch(/\]\(|\[/);
+  });
+
+  it("cherche dans le texte des liens, pas dans leur adresse", async () => {
+    const user = userEvent.setup();
+    render(<FAQPage />);
+    await user.type(screen.getByRole("searchbox"), "spotify.com");
+    expect(getItems()).toHaveLength(0);
+  });
+
+  it("ouvre la question visée par l'ancre de l'URL", () => {
+    window.location.hash = "#faq-engagement";
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<FAQPage />);
+    expect(screen.getByRole("button", { name: faq.items.engagement.q })).toHaveAttribute("aria-expanded", "true");
+    expect(getItems()[0]).toHaveAttribute("aria-expanded", "false");
+    window.location.hash = "";
   });
 
   it("ouvre la première question par défaut et ferme les autres", () => {
@@ -86,32 +152,30 @@ describe("FAQPage", () => {
     await user.click(items[1]);
     expect(panel(1)).toHaveAttribute("aria-hidden", "false");
     expect(panel(0)).toHaveAttribute("aria-hidden", "true");
-    expect(within(panel(1)).getByText(/sécurité de votre vie privée/)).toBeInTheDocument();
+    expect(within(panel(1)).getByRole("link", { name: "privacy.apple.com" })).toBeInTheDocument();
   });
 
-  it("affiche la section de contact avec un bouton", () => {
+  it("propose de découvrir MyStats si la réponse manque", () => {
     render(<FAQPage />);
-    expect(screen.getByText("Vous ne trouvez pas votre réponse ?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Nous contacter" })).toBeInTheDocument();
+    expect(screen.getByText(faq.notFound)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: faq.aboutLink })).toHaveAttribute("href", "/about");
   });
 
   it("affiche les textes en anglais quand la langue est en", () => {
     h.lang = "en";
     render(<FAQPage />);
     expect(screen.getByText(languages.en.faq.subtitle)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: languages.en.faq.q1 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: languages.en.faq.contact })).toBeInTheDocument();
-    expect(screen.queryByText("Nous contacter")).toBeNull();
+    expect(screen.getByRole("button", { name: languages.en.faq.items.rating.q })).toBeInTheDocument();
+    expect(screen.queryByText(faq.items.rating.q)).toBeNull();
   });
 
-  it("a une question et une réponse non vides pour chaque entrée dans les deux langues", () => {
+  it("a une question et une réponse non vides pour chaque entrée, avec les mêmes entrées dans les deux langues", () => {
+    expect(Object.keys(languages.en.faq.items).sort()).toEqual(Object.keys(faq.items).sort());
     for (const lang of ["fr", "en"] as const) {
-      const faq = languages[lang].faq as Record<string, string>;
-      for (let i = 1; i <= 7; i++) {
-        expect(faq[`q${i}`]).toBeTruthy();
-        expect(faq[`a${i}`]).toBeTruthy();
+      for (const [id, { q, a }] of Object.entries(languages[lang].faq.items)) {
+        expect(q.trim(), `${lang}.${id}.q`).toBeTruthy();
+        expect(a.trim(), `${lang}.${id}.a`).toBeTruthy();
       }
-      expect(faq.q8).toBeUndefined();
     }
   });
 
@@ -144,8 +208,7 @@ describe("FAQPage", () => {
 
     it("la réponse complète reste dans le DOM, sans troncature du texte", () => {
       render(<FAQPage />);
-      const answer = (languages.fr.faq as Record<string, string>).a5;
-      expect(panel(4).textContent).toBe(answer);
+      expect(panel(4).textContent).toBe(faq.items.skipped.a); // réponse sans lien : texte identique
     });
   });
 });

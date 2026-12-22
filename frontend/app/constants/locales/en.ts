@@ -789,22 +789,105 @@ export const en = {
   },
   faq: {
     title: "FAQ",
-    subtitle: "Everything you need to know about your music statistics.",
-    q1: "How are my rankings calculated?",
-    a1: "Your rankings are based on your actual listening habits. We analyze play count, listening time and repeat listens to generate a unique score for each track, album and artist.",
-    q2: "Is my data secure?",
-    a2: "Absolutely. Your privacy is our priority. We use encryption protocols to protect all communication between your browser and our servers. Your passwords are hashed with state-of-the-art algorithms and are never stored in plain text. For your Spotify files, we only keep the information needed to compute your statistics (tracks, artists, listening dates) and we never sell your data to third parties.",
-    q3: "How often are the stats updated?",
-    a3: "It depends on how you use the app. If you import JSON files, your statistics are updated instantly after each successful import. If your account is synced through the Spotify API, MyStats refreshes your \"Recent plays\" and your tops whenever a page needs it, so you always get a fresh view of your listening habits.",
-    q4: "Can I share my rankings with my friends?",
-    a4: "Yes! MyStats is built to be social. You have a unique public profile (identified by your custom URL) that you can copy and send to your friends. You can also generate share cards optimized for social networks (Instagram, Twitter, etc.) showing your current favorite artists and tracks. However, only your top 50 artists/albums/tracks are visible to your friends on your profile.",
-    q5: "Why don't my album and artist stats show up right after an import?",
-    a5: "During a large history import, MyStats has to process thousands of rows to identify and group each song by track, album and artist. This can take from a few seconds to a few minutes depending on the size of your files, and also on how many people are importing their data at the same time. The import process is complex, but it is optimized to give you the best response times afterwards. To give you an idea, we fetch the data of 50 artists then 50 albums in 5 seconds.",
-    q6: "Can I reset my data without deleting my account?",
-    a6: "Yes. If you want to start over or fix a faulty import, choose the \"Clean my data\" option in your account settings. This erases all your imported listening history while keeping your account settings (username, email, password).",
-    q7: "How can I delete my account?",
-    a7: "We are sad to see you go, but the procedure is simple. Go to the account Settings, at the very bottom of the page. You will find a \"Delete my MyStats account\" option. This action is final: it immediately deletes your profile, your credentials and your entire listening history from our servers.",
-    notFound: "Can't find your answer?",
-    contact: "Contact us"
+    subtitle: "Everything you need to know about your music stats.",
+    searchLabel: "Search the FAQ",
+    searchPlaceholder: "Search a question…",
+    all: "All",
+    noResults: "No question matches your search.",
+    categories: {
+      start: "Getting started",
+      stats: "Statistics",
+      spotify: "Spotify & playlists",
+      profile: "Profile & sharing",
+      account: "Account & data",
+    },
+    items: {
+      spotifyData: {
+        q: "How do I get my Spotify history?",
+        a: "On the Spotify website, open your [account’s Privacy page](https://www.spotify.com/account/privacy/) and request your “Extended streaming history”. Spotify emails you a .zip archive, usually within a few days (up to 30 days). Drop that archive as is on the [Data import](/import) page, without unzipping it: MyStats extracts the Streaming_History_Audio files itself.",
+      },
+      appleData: {
+        q: "What about Apple Music?",
+        a: "Request a copy of your data on [privacy.apple.com](https://privacy.apple.com). In the archive you receive, import the “Apple Music - Play History Daily Tracks” CSV file on the [Data import](/import) page. Listening hours are read in your browser’s time zone.",
+      },
+      formats: {
+        q: "Which files can I import?",
+        a: "For Spotify, the .zip archive you received or its Streaming_History_Audio .json files directly. For Apple Music, the .csv export. One import can’t mix Spotify and Apple Music files: import them one after the other.",
+      },
+      reimport: {
+        q: "What if I import the same file twice?",
+        a: "Nothing bad: plays already there are recognized and ignored, and the import summary counts them as “Duplicates ignored”. So you can safely re-import a newer archive. An import can also be undone from the import history on the Data import page: its plays are then removed.",
+      },
+      skipped: {
+        q: "Why are some plays missing?",
+        a: "Plays shorter than 30 seconds are left out, the way Spotify counts a stream: a skipped track doesn’t count. Invalid rows (with no title or date, for example) are left out too. The import summary shows how many entries were set aside.",
+      },
+      enrichment: {
+        q: "Why don’t my albums, artists or covers show up right away?",
+        a: "After an import, MyStats completes your history in the background: durations, albums, artists and images are fetched from Spotify, as fast as Spotify allows. It takes a few seconds to a few minutes depending on the number of tracks. You can leave and come back to follow the progress on the Data import page.",
+      },
+      rating: {
+        q: "How is the rating calculated?",
+        a: "The rating combines your listening time and your stream count, each on a logarithmic scale so one track on repeat doesn’t crush everything else, then multiplies them by engagement. A track you play often and to the end gets a better rating than one you start often but skip quickly.",
+      },
+      engagement: {
+        q: "What is engagement?",
+        a: "It’s how much of the tracks you actually hear: listening time divided by the tracks’ duration. 100% means you listen to them in full; a low engagement means you often skip before the end.",
+      },
+      freshness: {
+        q: "How often are my stats updated?",
+        a: "After an import, your stats are up to date as soon as the plays are saved. If your Spotify account is linked, MyStats fetches your recent plays whenever a page needs them, so the view stays fresh.",
+      },
+      unknown: {
+        q: "Why does a track show without a cover or as “Unknown”?",
+        a: "Either this track hasn’t been enriched yet, or Spotify couldn’t provide its details. Duplicates (the same album or artist imported in two forms) are detected and merged automatically over time.",
+      },
+      linkSpotify: {
+        q: "What does linking my Spotify account do?",
+        a: "It lets MyStats fetch your recent plays, show what’s playing now and create playlists on your account. Spotify only gives access to the last 50 plays: for your full history, import your data archive. You link your account from the Account page.",
+      },
+      playlists: {
+        q: "How do “Playlists for you” work?",
+        a: "On the home page, MyStats builds playlists from your history: tracks to rediscover, current finds, timeless favorites, one year ago this month… Open the preview, remove the tracks you don’t like (they get replaced), then create the playlist on Spotify in one click. It’s created as private on your account. Apple Music is coming soon.",
+      },
+      reconnect: {
+        q: "Why does MyStats ask me to reconnect Spotify?",
+        a: "Either your authorization expired or was removed from Spotify, or a new feature needs an extra permission, like creating playlists. Link your account again from the Account page: your data isn’t affected.",
+      },
+      share: {
+        q: "Can I share my rankings with friends?",
+        a: "Yes. Your public profile has a unique address to copy and send. It shows your stats, your favorite track and artist, your top 50 tracks, albums and artists (with a “See more” link to the full ranking) and your latest plays, depending on what you choose to show.",
+      },
+      privacy: {
+        q: "Can I hide parts of my profile?",
+        a: "Yes, when editing your profile. Profile, stats, favorites, history and dashboard can each be hidden. A hidden section stays visible to you only; a hidden profile is no longer reachable by others.",
+      },
+      slug: {
+        q: "How do I customize my profile address?",
+        a: "Pick a handle when editing your profile: your profile becomes reachable at /profile/your-handle, easier to share. You can also change your avatar, banner and bio there.",
+      },
+      resume: {
+        q: "How do I create an image to share?",
+        a: "The “Create my summary” button opens a page that lets you build an image from widgets (tops, stats, comparison with the previous period, free text…), place them freely, then export it as an image, ready for your socials.",
+      },
+      language: {
+        q: "How do I change the language?",
+        a: "In Settings, choose between French and English. The whole interface switches at once, dates and numbers included.",
+      },
+      security: {
+        q: "Is my data secure?",
+        a: "Yes. Traffic between your browser and our servers is encrypted, and passwords are hashed, never stored in plain text. From your imports, MyStats only keeps what your stats need (tracks, artists, albums, play dates and durations). Your data is never sold.",
+      },
+      clear: {
+        q: "Can I reset my data without deleting my account?",
+        a: "Yes. On the Account page, choose “Clean up my data” and confirm by typing CONFIRM. All your listening history is erased; your account, profile and credentials are kept.",
+      },
+      deleteAccount: {
+        q: "How do I delete my account?",
+        a: "On the Account page, choose “Delete my MyStats account” and confirm by typing DELETE. It’s permanent: your profile, credentials and all your listening history are deleted right away.",
+      },
+    },
+    notFound: "Can’t find your answer?",
+    aboutLink: "Discover MyStats",
   }
 }
