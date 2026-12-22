@@ -72,6 +72,8 @@ export interface EditableProfileData {
   bio?: string | null;
   avatar_url?: string | null;
   banner_url?: string | null;
+  /** Avatar affiché ailleurs quand avatar_url est vide */
+  default_avatar_url?: string | null;
   slug?: string | null;
   perms?: Partial<Record<"profile" | "stats" | "favorites" | "history" | "dashboard", boolean>>;
 }

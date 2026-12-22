@@ -117,6 +117,13 @@ def test_edit_profile_get_slug_et_id(client, alice):
     assert a.json() == b.json()
 
 
+def test_edit_profile_avatar_par_defaut(client, alice):
+    # Même avatar par défaut que sur le profil public
+    client.cookies.set("session_id", "sid-alice")
+    body = client.get("/edit-profile/alice").json()
+    assert body["default_avatar_url"] == f"https://api.dicebear.com/7.x/avataaars/svg?seed={alice.id}"
+
+
 def test_edit_profile_erreurs(client, alice, private_user):
     r = client.get("/edit-profile/alice")
     assert (r.status_code, r.json()["detail"]) == (401, "Non connecté")

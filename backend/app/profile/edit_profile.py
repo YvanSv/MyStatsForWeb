@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 from app.database import get_session
 from app.models import User
-from app.utils.profile_defaults import profile_permissions
+from app.utils.profile_defaults import default_avatar, profile_permissions
 from app.utils.user_lookup import get_user_by_slug_or_404
 from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Optional
@@ -77,6 +77,7 @@ def _settings(user: User) -> UserSettingsResponse:
     return UserSettingsResponse(
         display_name=user.display_name, bio=user.bio, slug=user.slug,
         avatar_url=user.avatar_url, banner_url=user.banner_url, perms=profile_permissions(user),
+        default_avatar_url=default_avatar(user),
     )
 
 

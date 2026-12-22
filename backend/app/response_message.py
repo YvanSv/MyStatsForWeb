@@ -89,6 +89,8 @@ class UserSettingsResponse(BaseModel):
     avatar_url: Optional[str]
     banner_url: Optional[str]
     perms: Dict[str, bool]
+    # Avatar affiché ailleurs quand avatar_url est vide : l'édition montre le même
+    default_avatar_url: Optional[str] = None
 
 class SpotifyTopItem(BaseModel):
     name: str

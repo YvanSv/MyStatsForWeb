@@ -113,7 +113,8 @@ function EditProfileContent() {
       try {
         const data = await getEditableProfile(''+userId);
         if (cancelled) return;
-        const avatar = data.avatar_url || defaultAvatar(userId);
+        // Avatar par défaut : le même qu'ailleurs sur le site, sinon l'initiale du pseudo
+        const avatar = data.avatar_url || data.default_avatar_url || defaultAvatar(data.display_name);
         const banner = data.banner_url || DEFAULT_BANNER;
         const perms = data.perms ? { ...ALL_PERMS, ...data.perms } : { ...ALL_PERMS };
         setFormData({

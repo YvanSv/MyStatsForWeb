@@ -132,8 +132,19 @@ describe("EditProfilePage – chargement", () => {
     expect(nameInput()).toHaveValue("");
     expect(bioInput()).toHaveValue("");
     expect(slugInput()).toHaveValue("");
-    expect(screen.getByAltText("Aperçu de l'avatar")).toHaveAttribute("src", defaultAvatar(1));
+    expect(screen.getByAltText("Aperçu de l'avatar")).toHaveAttribute("src", defaultAvatar(null));
     expect(screen.getByAltText("Bannière").getAttribute("src")).toContain("banner_template_1100x390");
+  });
+
+  it("avatar par défaut : celui généré par le serveur, comme sur le profil public", async () => {
+    await renderLoaded({ ...profile(), avatar_url: null, default_avatar_url: "https://api.dicebear.com/7.x/avataaars/svg?seed=1" });
+    expect(screen.getByAltText("Aperçu de l'avatar")).toHaveAttribute("src", "https://api.dicebear.com/7.x/avataaars/svg?seed=1");
+  });
+
+  it("avatar par défaut sans image serveur : initiale du pseudo, pas l'identifiant", async () => {
+    await renderLoaded({ ...profile(), avatar_url: null });
+    expect(screen.getByAltText("Aperçu de l'avatar")).toHaveAttribute("src", defaultAvatar("Yvan"));
+    expect(screen.getByAltText("Aperçu de l'avatar")).not.toHaveAttribute("src", defaultAvatar(1));
   });
 
   it("slug absent (undefined) : le champ reste utilisable", async () => {
