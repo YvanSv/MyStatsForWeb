@@ -60,6 +60,13 @@ export default function LibrarySearch() {
         <Search size={17} aria-hidden="true" />
       </button>
       <dialog ref={dialog} onClose={() => setOpen(false)} aria-labelledby="library-search-title"
+        // Clic sur le fond (hors du cadre de la fenêtre) : fermeture, comme la croix
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+          if (!inside) event.currentTarget.close();
+        }}
         className="fixed inset-x-0 top-[12dvh] mx-auto max-h-[76dvh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-2xl border border-white/15 bg-bg2 p-4 text-white shadow-2xl backdrop:bg-black/65 sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 id="library-search-title" className="text-base font-semibold">{dict.search}</h2>
