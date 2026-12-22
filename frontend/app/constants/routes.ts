@@ -90,6 +90,7 @@ export const FRONT_ROUTES = {
   PROFILE_EDIT: '/profile/edit',
   HELP: '/faq',
   SETTINGS: '/settings',
+  GLOBAL_TRACKS: '/all/tracks',
   RESUME: '/resume',
   ADMIN: '/admin',
   ADMIN_CREATE_REQUESTS: '/admin/create-requests',
