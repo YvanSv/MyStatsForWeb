@@ -422,7 +422,11 @@ describe("EditProfilePage – slug", () => {
 
   it("affiche le préfixe d'URL", async () => {
     await renderLoaded();
-    expect(screen.getByText(`${SITE_HOST}/profile/`)).toBeInTheDocument();
+    const prefix = screen.getByText(`${SITE_HOST}/profile/`);
+    // Préfixe et champ dans le même cadre flex : le texte saisi commence juste après le préfixe, sans marge estimée
+    expect(screen.getByTestId("slug-field")).toContainElement(prefix);
+    expect(screen.getByTestId("slug-field")).toContainElement(slugInput());
+    expect(slugInput().style.paddingLeft).toBe("");
   });
 });
 

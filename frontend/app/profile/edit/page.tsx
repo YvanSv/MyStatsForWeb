@@ -32,9 +32,6 @@ export default function EditProfilePage() {
   );
 }
 
-// Marge gauche du champ : laisse la place au préfixe « hôte/profile/ » affiché devant
-const SLUG_PREFIX_PADDING = `calc(${SITE_HOST.length + "/profile/".length}ch + 2rem)`;
-
 const COUNTER_CLASS = "block text-xs mb-2 ml-1";
 
 const PROFILE_EDIT_STYLES = {
@@ -258,13 +255,13 @@ function EditProfileContent() {
           >
             {(field) => (
               <>
-                <div className="relative flex items-center">
-                  {/* Préfixe de l'URL */}
-                  <span className="absolute left-4 text-white/30 text-sm font-medium pointer-events-none">
+                {/* Préfixe de l'URL puis champ, côte à côte dans un même cadre : le texte saisi suit le préfixe */}
+                <div data-testid="slug-field" className="flex items-baseline w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 focus-within:border-vert/50 transition-all">
+                  <span className="shrink-0 text-white/30 text-sm font-medium select-none">
                     {SITE_HOST}/profile/
                   </span>
 
-                  <input {...field} type="text" className={`${PROFILE_EDIT_STYLES.INPUT} text-md tracking-wider`} style={{ paddingLeft: SLUG_PREFIX_PADDING }}
+                  <input {...field} type="text" className="text1 flex-1 min-w-0 bg-transparent p-0 border-0 focus:outline-none text-md tracking-wider"
                     value={formData.slug || ""} placeholder={dict.placeholderUrl}
                     onChange={(e) => setFormData(prev => ({ ...prev, slug: normalizeSlug(e.target.value) }))}
                   />
