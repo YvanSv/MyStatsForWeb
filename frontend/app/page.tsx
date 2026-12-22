@@ -5,6 +5,7 @@ import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
 import WeeklyOverview from "./components/WeeklyOverview";
 import MemoriesOverview from "./components/MemoriesOverview";
+import PlaylistsOverview from "./components/PlaylistsOverview";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
@@ -150,6 +151,7 @@ export default function HomePage() {
 
           <WeeklyOverview stats={weeklyResult?.userId === user.id ? weeklyResult?.stats : undefined} />
           <MemoriesOverview key={user.id} load={getMemories} />
+          <PlaylistsOverview />
 
           {/* SECTION INTERMÉDIAIRE : PARTAGE DE RÉSUMÉ */}
           <section className="mt-8 flex justify-center px-4 animate-in fade-in zoom-in duration-1000 delay-300">

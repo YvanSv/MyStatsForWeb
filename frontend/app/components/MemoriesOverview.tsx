@@ -5,7 +5,7 @@ import { useLanguage } from "../context/languageContext";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { dateAtUtc, journalPath, utcPeriodQuery, type Memories } from "../services/explore";
 import { itemDetailPath } from "../services/url";
-import RediscoverPlaylistDialog from "./RediscoverPlaylistDialog";
+import SmartPlaylistDialog from "./SmartPlaylistDialog";
 
 export default function MemoriesOverview({ load }: { load: () => Promise<Memories> }) {
   const { t } = useLanguage();
@@ -52,6 +52,6 @@ export default function MemoriesOverview({ load }: { load: () => Promise<Memorie
         </div>;
       })}
     </div>
-    {playlistOpen && <RediscoverPlaylistDialog onClose={() => setPlaylistOpen(false)} />}
+    {playlistOpen && <SmartPlaylistDialog kind="rediscover" onClose={() => setPlaylistOpen(false)} />}
   </section>;
 }

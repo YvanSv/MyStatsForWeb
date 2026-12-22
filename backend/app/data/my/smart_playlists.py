@@ -1,11 +1,18 @@
-"""Playlist « À redécouvrir » : les titres les mieux notés qui n'ont plus été écoutés depuis 6 mois."""
+"""Playlists générées depuis l'historique, créées ensuite sur Spotify.
+
+- rediscover : titres sans aucune écoute depuis 6 mois, classés par rating ;
+- discoveries : titres découverts il y a moins de 3 mois et écoutés au moins 3 fois, classés par rating ;
+- timeless : titres écoutés pendant au moins 12 mois différents, dont au moins une fois depuis 12 mois,
+  classés par nombre de mois différents puis par rating.
+"""
 from datetime import datetime, time, timezone
+from enum import Enum
 from typing import Annotated
 
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func
+from sqlalchemy import distinct, extract, func
 from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
@@ -25,53 +32,83 @@ Database = Annotated[Session, Depends(get_session)]
 PLAYLIST_SIZE = 30
 # Réserve de remplaçants : un titre retiré de l'aperçu est remplacé par le suivant sans nouvel appel
 CANDIDATES = PLAYLIST_SIZE * 2
-MONTHS_WITHOUT_PLAY = 6
 SPOTIFY_ADD_CHUNK = 100
 
+REDISCOVER_MONTHS = 6
+DISCOVERY_MONTHS = 3
+DISCOVERY_MIN_PLAYS = 3
+TIMELESS_MIN_MONTHS = 12
+TIMELESS_RECENT_MONTHS = 12
 
-def _spotify_ids(track_ids):
+
+class PlaylistKind(str, Enum):
+    rediscover = "rediscover"
+    discoveries = "discoveries"
+    timeless = "timeless"
+
+
+def _spotify_ids(track_ids=None):
     """Un identifiant Spotify par titre (le plus petit s'il y en a plusieurs après fusion)."""
-    return (select(TrackMapping.track_id, func.min(TrackMapping.provider_id).label("spotify_id"))
-            .where(TrackMapping.provider == MusicProvider.SPOTIFY)
-            .where(*([TrackMapping.track_id.in_(track_ids)] if track_ids is not None else []))
-            .group_by(TrackMapping.track_id))
+    query = (select(TrackMapping.track_id, func.min(TrackMapping.provider_id).label("spotify_id"))
+             .where(TrackMapping.provider == MusicProvider.SPOTIFY))
+    if track_ids is not None:
+        query = query.where(TrackMapping.track_id.in_(track_ids))
+    return query.group_by(TrackMapping.track_id)
 
 
-@router.get("/rediscover-playlist")
-def rediscover_playlist(user_id: UserId, db: Database):
+@router.get("/playlists/{kind}")
+def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     """
-    Titres sans aucune écoute depuis 6 mois, classés par rating (calculé sur toutes leurs écoutes, donc
-    uniquement des écoutes de plus de 6 mois), puis par nombre d'écoutes. Seuls les titres connus de Spotify
-    sont proposés, puisque la playlist est créée sur Spotify.
+    Aperçu d'une playlist : CANDIDATES titres dans l'ordre, dont les PLAYLIST_SIZE premiers forment la playlist.
+    Seuls les titres connus de Spotify sont proposés, puisque la playlist est créée sur Spotify.
+    `cutoff` est la date qui borne le filtre (à afficher dans l'introduction).
     """
-    cutoff = months_before(datetime.now(timezone.utc).date(), MONTHS_WITHOUT_PLAY)
+    today = datetime.now(timezone.utc).date()
     f_track, _, _ = get_formulas()
+    rating = f_track.label("rating")
+    plays = func.count(TrackHistory.id).label("plays")
+    first = func.min(TrackHistory.played_at)
     latest = func.max(TrackHistory.played_at)
-    stats = (select(Track.id.label("id"), f_track.label("rating"), func.count(TrackHistory.id).label("plays"),
-                    latest.label("last_played"))
+    months = func.count(distinct(extract("year", TrackHistory.played_at) * 12
+                                 + extract("month", TrackHistory.played_at))).label("months")
+    stats = (select(Track.id.label("id"), rating, plays, months)
              .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
-             .where(TrackHistory.user_id == user_id)
-             .group_by(Track.id).having(latest < datetime.combine(cutoff, time.min)).subquery())
-    spotify = _spotify_ids(None).subquery()
-    query = (select(stats.c.id, stats.c.rating, stats.c.plays, stats.c.last_played, Track.title,
-                    Artist.name, Album.image_url)
+             .where(TrackHistory.user_id == user_id).group_by(Track.id))
+
+    if kind is PlaylistKind.rediscover:
+        cutoff = months_before(today, REDISCOVER_MONTHS)
+        stats = stats.having(latest < datetime.combine(cutoff, time.min))
+    elif kind is PlaylistKind.discoveries:
+        cutoff = months_before(today, DISCOVERY_MONTHS)
+        stats = stats.having(first >= datetime.combine(cutoff, time.min), plays >= DISCOVERY_MIN_PLAYS)
+    else:
+        cutoff = months_before(today, TIMELESS_RECENT_MONTHS)
+        stats = stats.having(latest >= datetime.combine(cutoff, time.min), months >= TIMELESS_MIN_MONTHS)
+    stats = stats.subquery()
+
+    order = [stats.c.rating.desc(), stats.c.plays.desc()]
+    if kind is PlaylistKind.timeless:
+        order.insert(0, stats.c.months.desc())
+    spotify = _spotify_ids().subquery()
+    query = (select(stats.c.id, stats.c.rating, stats.c.plays, stats.c.months, Track.title, Artist.name, Album.image_url)
              .select_from(stats).join(Track, Track.id == stats.c.id)
              .join(spotify, spotify.c.track_id == stats.c.id)
              .outerjoin(Artist, Artist.id == Track.artist_id).outerjoin(Album, Album.id == Track.album_id)
-             .order_by(stats.c.rating.desc(), stats.c.plays.desc(), stats.c.id).limit(CANDIDATES))
+             .order_by(*order, stats.c.id).limit(CANDIDATES))
     return {
+        "kind": kind,
         "size": PLAYLIST_SIZE,
         "cutoff": cutoff,
-        "tracks": [{"id": track_id, "name": title, "artist": artist, "cover": cover, "plays": plays,
-                    "rating": round(float(rating or 0), 2), "last_date": last.date()}
-                   for track_id, rating, plays, last, title, artist, cover in db.exec(query).all()],
+        "tracks": [{"id": track_id, "name": title, "artist": artist, "cover": cover, "plays": count,
+                    "months": month_count, "rating": round(float(score or 0), 2)}
+                   for track_id, score, count, month_count, title, artist, cover in db.exec(query).all()],
     }
 
 
 class PlaylistCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=300)
-    track_ids: list[int] = Field(min_length=1, max_length=PLAYLIST_SIZE * 2)
+    track_ids: list[int] = Field(min_length=1, max_length=CANDIDATES)
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -79,8 +116,8 @@ class PlaylistCreate(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
-@router.post("/rediscover-playlist")
-async def create_rediscover_playlist(body: PlaylistCreate, user_id: UserId, db: Database):
+@router.post("/playlists")
+async def create_playlist(body: PlaylistCreate, user_id: UserId, db: Database):
     """Crée la playlist (privée) sur le compte Spotify de l'utilisateur, dans l'ordre reçu."""
     user = db.get(User, user_id)
     if not user:

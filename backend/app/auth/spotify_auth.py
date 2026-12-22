@@ -49,7 +49,7 @@ def spotify_login():
     - `user-read-recently-played` : Nécessaire pour synchroniser l'historique d'écoute.
     - `user-modify-playback-state` : Permet les contrôles de lecture (pause, reprise, suivant, précédent) — Spotify Premium requis.
     - `user-top-read` : Utilisé pour générer les classements des 50 meilleurs titres/artistes.
-    - `playlist-modify-private` : Création de la playlist privée « À redécouvrir » depuis l'accueil.
+    - `playlist-modify-private` : Création des playlists privées générées depuis l'accueil (À redécouvrir, découvertes, indémodables).
     - `user-read-private` / `user-read-email` : Essentiel pour la création et la liaison du compte MyStatsfy.
     """
     # Anti-CSRF : state aléatoire envoyé à Spotify et mémorisé dans un cookie httponly, vérifié au callback

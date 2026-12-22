@@ -5,7 +5,7 @@ import { API_ENDPOINTS } from "../constants/routes";
 import { useApi } from "./useApi";
 import type { ItemDetail, ItemType, QueryFilters, RankingItem, RankingMetadata, TodayStats, WeeklyStats } from "./apiTypes";
 import { pathSegment } from "../services/url";
-import type { CreatedPlaylist, Memories, RediscoverPlaylist } from "../services/explore";
+import type { CreatedPlaylist, Memories, PlaylistKind, SmartPlaylist } from "../services/explore";
 import type { DataFormat } from "../resume/interfaces";
 import { DEFAULT_DIRECTION, DEFAULT_PAGE_OFFSET, DEFAULT_PAGE_SIZE, DEFAULT_SORT } from "../constants/ui";
 
@@ -57,9 +57,10 @@ export const useApiMyDatas = () => {
   const getTodayStats = useCallback(() => request<TodayStats>(API_ENDPOINTS.TODAY_STATS), [request]);
   const getWeeklyStats = useCallback(() => request<WeeklyStats>(API_ENDPOINTS.WEEKLY_STATS), [request]);
   const getMemories = useCallback(() => request<Memories>(API_ENDPOINTS.MEMORIES), [request]);
-  const getRediscoverPlaylist = useCallback(() => request<RediscoverPlaylist>(API_ENDPOINTS.REDISCOVER_PLAYLIST), [request]);
-  const createRediscoverPlaylist = useCallback((name: string, description: string, trackIds: number[]) =>
-    request<CreatedPlaylist>(API_ENDPOINTS.REDISCOVER_PLAYLIST, { method: "POST", body: { name, description, track_ids: trackIds } }), [request]);
+  const getSmartPlaylist = useCallback((kind: PlaylistKind) =>
+    request<SmartPlaylist>(API_ENDPOINTS.PLAYLIST_PREVIEW.replace("{kind}", kind)), [request]);
+  const createPlaylist = useCallback((name: string, description: string, trackIds: number[]) =>
+    request<CreatedPlaylist>(API_ENDPOINTS.PLAYLISTS, { method: "POST", body: { name, description, track_ids: trackIds } }), [request]);
   const getResumeStats = useCallback((filters?: QueryFilters) => request<DataFormat>(`${API_ENDPOINTS.SHARE}?${buildParams(filters)}`), [request, buildParams]);
 
   /** Statistiques détaillées d'un élément de l'utilisateur sur une période (bornes ISO ; absentes = tout l'historique). */
@@ -75,10 +76,10 @@ export const useApiMyDatas = () => {
   return useMemo(() => ({
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
     getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories,
-    getRediscoverPlaylist, createRediscoverPlaylist
+    getSmartPlaylist, createPlaylist
   }), [
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
     getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories,
-    getRediscoverPlaylist, createRediscoverPlaylist
+    getSmartPlaylist, createPlaylist
   ]);
 };

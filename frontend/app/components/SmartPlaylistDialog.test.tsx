@@ -4,15 +4,15 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
 import { ApiError } from "../services/api";
-import RediscoverPlaylistDialog from "./RediscoverPlaylistDialog";
+import SmartPlaylistDialog from "./SmartPlaylistDialog";
 
 const dict = languages.fr.explore;
 
 const h = vi.hoisted(() => ({
   user: null as any,
   loginSpotify: vi.fn(),
-  getRediscoverPlaylist: vi.fn(),
-  createRediscoverPlaylist: vi.fn(),
+  getSmartPlaylist: vi.fn(),
+  createPlaylist: vi.fn(),
 }));
 
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -22,24 +22,24 @@ vi.mock("../context/languageContext", async () => {
 });
 vi.mock("../context/authContext", () => ({ useAuth: () => ({ user: h.user, loginSpotify: h.loginSpotify }) }));
 vi.mock("../hooks/useApiMyDatas", () => ({
-  useApiMyDatas: () => ({ getRediscoverPlaylist: h.getRediscoverPlaylist, createRediscoverPlaylist: h.createRediscoverPlaylist }),
+  useApiMyDatas: () => ({ getSmartPlaylist: h.getSmartPlaylist, createPlaylist: h.createPlaylist }),
 }));
 
-const track = (id: number) => ({ id, name: `Titre ${id}`, artist: "Bekar", cover: null, plays: 5, rating: 1, last_date: "2025-11-01" });
-const PLAYLIST = { size: 2, cutoff: "2026-06-12", tracks: [track(1), track(2), track(3)] };
+const track = (id: number) => ({ id, name: `Titre ${id}`, artist: "Bekar", cover: null, plays: 5, months: 1, rating: 1 });
+const PLAYLIST = { kind: "rediscover", size: 2, cutoff: "2026-06-12", tracks: [track(1), track(2), track(3)] };
 
 const titles = () => within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.textContent);
 
 beforeEach(() => {
   h.user = { is_logged_in: true, id: 1, providers: { SPOTIFY: { has: true, email: null } } };
   h.loginSpotify.mockReset();
-  h.getRediscoverPlaylist.mockReset().mockResolvedValue(PLAYLIST);
-  h.createRediscoverPlaylist.mockReset().mockResolvedValue({ url: "https://open.spotify.com/playlist/pl1", added: 2 });
+  h.getSmartPlaylist.mockReset().mockResolvedValue(PLAYLIST);
+  h.createPlaylist.mockReset().mockResolvedValue({ url: "https://open.spotify.com/playlist/pl1", added: 2 });
 });
 
-describe("RediscoverPlaylistDialog", () => {
+describe("SmartPlaylistDialog", () => {
   it("remplace un titre retiré par le suivant puis crée la playlist dans cet ordre", async () => {
-    render(<RediscoverPlaylistDialog onClose={vi.fn()} />);
+    render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
     await screen.findByText("Titre 1");
     expect(titles()).toHaveLength(2);
     expect(screen.queryByText("Titre 3")).toBeNull();
@@ -49,13 +49,14 @@ describe("RediscoverPlaylistDialog", () => {
     expect(screen.getByText("Titre 3")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
-    expect(h.createRediscoverPlaylist).toHaveBeenCalledWith(dict.playlistName, dict.playlistDescription, [2, 3]);
+    expect(h.getSmartPlaylist).toHaveBeenCalledWith("rediscover");
+    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.rediscover.name, dict.playlists.rediscover.description, [2, 3]);
     expect(await screen.findByRole("link", { name: new RegExp(dict.openSpotify) })).toHaveAttribute("href", "https://open.spotify.com/playlist/pl1");
   });
 
   it("propose de reconnecter Spotify quand le droit de créer une playlist manque", async () => {
-    h.createRediscoverPlaylist.mockRejectedValue(new ApiError(409, { detail: "Reconnecte ton compte Spotify." }));
-    render(<RediscoverPlaylistDialog onClose={vi.fn()} />);
+    h.createPlaylist.mockRejectedValue(new ApiError(409, { detail: "Reconnecte ton compte Spotify." }));
+    render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
     await screen.findByText("Titre 1");
     await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Reconnecte ton compte Spotify.");
@@ -65,7 +66,7 @@ describe("RediscoverPlaylistDialog", () => {
 
   it("désactive la création sans compte Spotify lié", async () => {
     h.user = { is_logged_in: true, id: 1, providers: { SPOTIFY: { has: false, email: null } } };
-    render(<RediscoverPlaylistDialog onClose={vi.fn()} />);
+    render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
     await screen.findByText("Titre 1");
     expect(screen.getByRole("button", { name: /^Spotify/ })).toBeDisabled();
     expect(screen.getByText(dict.noSpotify)).toBeInTheDocument();
@@ -73,9 +74,20 @@ describe("RediscoverPlaylistDialog", () => {
 
   it("ferme avec Échap", async () => {
     const onClose = vi.fn();
-    render(<RediscoverPlaylistDialog onClose={onClose} />);
-    await waitFor(() => expect(h.getRediscoverPlaylist).toHaveBeenCalled());
+    render(<SmartPlaylistDialog kind="rediscover" onClose={onClose} />);
+    await waitFor(() => expect(h.getSmartPlaylist).toHaveBeenCalled());
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("utilise les textes et le nom propres au type de playlist", async () => {
+    h.getSmartPlaylist.mockResolvedValue({ ...PLAYLIST, kind: "timeless", cutoff: "2025-12-12" });
+    render(<SmartPlaylistDialog kind="timeless" onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: dict.playlists.timeless.dialogTitle })).toBeInTheDocument();
+    await screen.findByText("Titre 1");
+    expect(h.getSmartPlaylist).toHaveBeenCalledWith("timeless");
+    expect(screen.getByText(dict.playlists.timeless.intro("12 décembre 2025"))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
+    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.timeless.name, dict.playlists.timeless.description, [1, 2]);
   });
 });

@@ -8,24 +8,25 @@ import { useApiMyDatas } from "../hooks/useApiMyDatas";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { ApiError } from "../services/api";
 import { errorMessage } from "../services/errors";
-import { dateAtUtc, type CreatedPlaylist, type RediscoverPlaylist } from "../services/explore";
+import { dateAtUtc, type CreatedPlaylist, type PlaylistKind, type SmartPlaylist } from "../services/explore";
 import { TOAST_ERROR_OPTIONS } from "../constants/ui";
 import { PrimaryButton, SecondaryButton } from "./Atomic/Buttons";
 import { SpotifyIcon } from "./Atomic/Icons";
 
 /**
- * Aperçu de la playlist « À redécouvrir » : les `size` premiers titres encore présents.
+ * Aperçu d'une playlist générée (voir backend smart_playlists) : les `size` premiers titres encore présents.
  * Retirer un titre fait monter le suivant de la réserve renvoyée par le backend.
  */
-export default function RediscoverPlaylistDialog({ onClose }: { onClose: () => void }) {
+export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistKind; onClose: () => void }) {
   const { t } = useLanguage();
   const dict = t.explore;
+  const texts = dict.playlists[kind];
   const { user, loginSpotify } = useAuth();
-  const { getRediscoverPlaylist, createRediscoverPlaylist } = useApiMyDatas();
+  const { getSmartPlaylist, createPlaylist } = useApiMyDatas();
   const hasSpotify = user?.providers?.SPOTIFY?.has === true;
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<RediscoverPlaylist | null>(null);
+  const [data, setData] = useState<SmartPlaylist | null>(null);
   const [failed, setFailed] = useState(false);
   const [removed, setRemoved] = useState<Set<number>>(() => new Set());
   const [creating, setCreating] = useState(false);
@@ -37,14 +38,14 @@ export default function RediscoverPlaylistDialog({ onClose }: { onClose: () => v
 
   useEffect(() => {
     let cancelled = false;
-    getRediscoverPlaylist()
+    getSmartPlaylist(kind)
       .then((result) => { if (!cancelled) setData(result) })
       .catch((e) => {
-        console.error("Erreur lors du chargement de la playlist à redécouvrir", e);
+        console.error(`Erreur lors du chargement de la playlist ${kind}`, e);
         if (!cancelled) setFailed(true);
       });
     return () => { cancelled = true };
-  }, [getRediscoverPlaylist]);
+  }, [getSmartPlaylist, kind]);
 
   const visible = useMemo(
     () => (data ? data.tracks.filter((track) => !removed.has(track.id)).slice(0, data.size) : []),
@@ -56,7 +57,8 @@ export default function RediscoverPlaylistDialog({ onClose }: { onClose: () => v
     setCreating(true);
     setReconnect(null);
     try {
-      const result = await createRediscoverPlaylist(dict.playlistName, dict.playlistDescription, visible.map((track) => track.id));
+      const current = tRef.current.explore.playlists[kind];
+      const result = await createPlaylist(current.name, current.description, visible.map((track) => track.id));
       setCreated(result);
       toast.success(tRef.current.explore.playlistCreated(result.added));
     } catch (e) {
@@ -74,18 +76,18 @@ export default function RediscoverPlaylistDialog({ onClose }: { onClose: () => v
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-busy={!data && !failed}
         className="relative flex max-h-[90vh] w-full max-w-lg flex-col rounded-[32px] border border-white/10 bg-bg1 p-6 shadow-2xl sm:p-8">
         <div className="mb-2 flex items-start justify-between gap-4">
-          <h2 id={`${id}-title`} className="text-xl font-black text-white">{dict.playlistTitle}</h2>
+          <h2 id={`${id}-title`} className="text-xl font-black text-white">{texts.dialogTitle}</h2>
           <button type="button" onClick={onClose} disabled={creating} aria-label={dict.close}
             className="rounded-full p-1 text-gray-400 hover:bg-white/10 hover:text-white disabled:opacity-40">
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        {data && <p className="mb-4 text-sm text-gray-400">{dict.playlistIntro(date.format(dateAtUtc(data.cutoff)))}</p>}
+        {data && <p className="mb-4 text-sm text-gray-400">{texts.intro(date.format(dateAtUtc(data.cutoff)))}</p>}
 
         <div className="-mx-2 min-h-24 flex-1 overflow-y-auto px-2">
           {failed ? <p className="py-6 text-sm text-gray-400">{dict.failed}</p>
             : !data ? <p className="py-6 text-sm text-gray-400" role="status">{dict.loading}</p>
-            : visible.length === 0 ? <p className="py-6 text-sm text-gray-400">{dict.playlistEmpty}</p>
+            : visible.length === 0 ? <p className="py-6 text-sm text-gray-400">{texts.empty}</p>
             : <ol className="divide-y divide-white/10">
               {visible.map((track, index) => <li key={track.id} className="group flex items-center gap-3 py-2">
                 <span className="w-5 shrink-0 text-right text-xs tabular-nums text-gray-500">{index + 1}</span>
