@@ -204,6 +204,16 @@ describe("Header – utilisateur connecté", () => {
     expect(links[links.length - 1]).toHaveAttribute("href", path);
   });
 
+  it("affiche le lien Administration uniquement pour un administrateur", () => {
+    const { unmount } = render(<Header />);
+    expect(screen.queryByRole("link", { name: dict.admin })).toBeNull();
+    unmount();
+    h.auth.user = makeUser({ isAdmin: true });
+    render(<Header />);
+    const links = screen.getAllByRole("link", { name: dict.admin });
+    expect(links[links.length - 1]).toHaveAttribute("href", FRONT_ROUTES.ADMIN);
+  });
+
   it("le menu utilisateur donne accès au profil public, au dashboard et à l'aide", () => {
     render(<Header />);
     // Dernier bouton portant le nom = entrée du menu déroulant utilisateur

@@ -194,6 +194,7 @@ export const en = {
     login: "Login",
     live: "Live",
     settings: "Settings",
+    admin: "Admin",
   },
   about: {
     title: "About",

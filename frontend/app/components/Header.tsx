@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FRONT_ROUTES } from "../constants/routes";
 import { BASE_UI } from "../styles/general";
 import { useAuth } from "../context/authContext";
-import { BadgeQuestionMark, CalendarDays, ChartBar, Disc, Eye, Medal, Mic2, Music2, Settings, User } from "lucide-react";
+import { BadgeQuestionMark, CalendarDays, ChartBar, Disc, Eye, Medal, Mic2, Music2, Settings, ShieldCheck, User } from "lucide-react";
 import LibrarySearch from "./LibrarySearch";
 import { PrimaryButton, TertiaryButton } from "./Atomic/Buttons";
 import { HeaderLogo, MenuButton, MenuButtonDanger, NavButton, PopoverMenu } from "./Atomic/Nav/Navbar";
@@ -76,6 +76,8 @@ export default function Header() {
     { id: 'account', label: dict.myAccount, icon: <User size={18}/>, path: FRONT_ROUTES.ACCOUNT },
     { id: 'settings', label: dict.settings, icon:<Settings size={18}/>, path: FRONT_ROUTES.SETTINGS},
     { id: 'help', label: dict.help, icon: <BadgeQuestionMark size={18}/>, path: FRONT_ROUTES.HELP},
+    // Visible uniquement par les administrateurs (les routes /admin restent protégées côté serveur)
+    ...(user?.isAdmin === true ? [{ id: 'admin', label: dict.admin, icon: <ShieldCheck size={18}/>, path: FRONT_ROUTES.ADMIN }] : []),
   ];
 
   const navigate = (path: string) => {
@@ -173,7 +175,7 @@ export default function Header() {
             <PopoverMenu additional="-ml-4">
               {dropdown_menu.map(v => (
                 <Fragment key={v.id}>
-                  {v.id === "account" && <hr className="mx-2 border-0 border-t border-white/10" />}
+                  {(v.id === "account" || v.id === "admin") && <hr className="mx-2 border-0 border-t border-white/10" />}
                   <MenuButton href={v.path} onClick={closeMobileNav}
                     additional={`transition-all duration-300 ease-out text1`}
                   >{v.icon}{v.label}</MenuButton>
@@ -217,6 +219,11 @@ export default function Header() {
                 <Link href={FRONT_ROUTES.ACCOUNT} className={HEADER_STYLES.MOBILE_ITEM} onClick={closeMobileNav}>
                   <User className="w-4 h-4 lg:w-6 lg:h-6"/> {dict.myAccount}
                 </Link>
+                {user?.isAdmin === true && (
+                  <Link href={FRONT_ROUTES.ADMIN} className={HEADER_STYLES.MOBILE_ITEM} onClick={closeMobileNav}>
+                    <ShieldCheck className="w-4 h-4 lg:w-6 lg:h-6"/> {dict.admin}
+                  </Link>
+                )}
                 <button className={HEADER_STYLES.MOBILE_ITEM_DANGER} onClick={() => { closeMobileNav(); logout(); }}>
                   <LogoutIcon/> {dict.logout}
                 </button>

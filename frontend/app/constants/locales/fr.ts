@@ -194,6 +194,7 @@ export const fr = {
     login: "Se connecter",
     live: "Direct",
     settings: "Paramètres",
+    admin: "Administration",
   },
   about: {
     title: "À propos",
