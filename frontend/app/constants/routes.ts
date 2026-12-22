@@ -68,6 +68,7 @@ export const API_ENDPOINTS = {
   ITEM_DETAIL: `${API_MY_DATA}/{entity}/{id}/detail`,
 
   ERRORS: `${API_ADMIN}/errors`,
+  ERRORS_NORMALIZE: `${API_ADMIN}/errors/normalize`,
   MERGE_REQUESTS: `${API_ADMIN}/merge-requests`,
   CREATE_REQUESTS: `${API_ADMIN}/create-requests`,
 };

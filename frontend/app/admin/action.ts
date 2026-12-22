@@ -70,6 +70,9 @@ export const useApiAdmin = () => {
   const { loading, request } = useApi();
 
   const getTracksError = useCallback(() => request<TrackInfo[]>(`${API_ENDPOINTS.ERRORS}`), [request]);
+  /** Ramène à la durée du titre les écoutes qui la dépassent de peu (arrondis de l'export Spotify). */
+  const normalizeTracks = useCallback(() =>
+    request<{ history_updated: number; tolerance_ms: number }>(API_ENDPOINTS.ERRORS_NORMALIZE, { method: "POST" }), [request]);
   const updateTrack = useCallback((data:TrackInfo) => {
     return request(API_ENDPOINTS.ERRORS, {
       method: "POST",
@@ -105,6 +108,6 @@ export const useApiAdmin = () => {
 
   const getCreateRequestById = useCallback((id: number) => request<CreateRequest | null>(`${API_ENDPOINTS.CREATE_REQUESTS}/${id}`), [request]);
 
-  return useMemo(() => ({loading, getTracksError, updateTrack, getMergeRequests, resolveMergeRequest, getCreateRequests, getCreateRequestById, resolveCreateRequest}),
-  [loading, getTracksError, updateTrack, getMergeRequests, resolveMergeRequest, getCreateRequests, getCreateRequestById, resolveCreateRequest]);
+  return useMemo(() => ({loading, getTracksError, normalizeTracks, updateTrack, getMergeRequests, resolveMergeRequest, getCreateRequests, getCreateRequestById, resolveCreateRequest}),
+  [loading, getTracksError, normalizeTracks, updateTrack, getMergeRequests, resolveMergeRequest, getCreateRequests, getCreateRequestById, resolveCreateRequest]);
 };

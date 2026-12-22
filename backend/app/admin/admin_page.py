@@ -3,10 +3,11 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import joinedload, selectinload
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from typing import List
 from app.database import get_session
 from app.models import Album, Track, TrackHistory
+from app.utils.durations import OVERSHOOT_TOLERANCE_MS, cap_small_overshoots
 
 class TrackHistoryInfo(BaseModel):
     id: int
@@ -23,19 +24,21 @@ class TrackInfo(BaseModel):
 
 router = APIRouter(prefix="/errors")
 
-def _suspect_track_ids(db, limit: int, offset: int, multiple_of_100: bool):
-    """Ids des tracks dont une écoute dépasse la durée (lecture seule), ordre déterministe."""
+def _conflict_track_ids(db, limit: int, offset: int):
+    """
+    Ids des titres dont une écoute dépasse la durée de plus que la tolérance (lecture seule), ordre déterministe.
+    Les petits dépassements sont corrigés automatiquement (POST /errors/normalize) ; une durée de 0 signifie
+    « inconnue de Spotify » et n'est pas un conflit.
+    """
     excess = TrackHistory.ms_played - Track.duration_ms
-    cond = (Track.duration_ms % 100 == 0) if multiple_of_100 else (Track.duration_ms % 100 != 0)
     q = (
         select(Track.id)
         .join(TrackHistory, TrackHistory.track_id == Track.id)
-        .where(Track.duration_ms.is_not(None), TrackHistory.ms_played > Track.duration_ms, cond)
+        .where(Track.duration_ms > 0, excess > OVERSHOOT_TOLERANCE_MS)
         .group_by(Track.id)
         .order_by(func.min(excess).asc(), Track.id.asc())
+        .offset(offset).limit(limit)
     )
-    if limit is not None:
-        q = q.offset(offset).limit(limit)
     return list(db.execute(q).scalars().all())
 
 
@@ -45,9 +48,8 @@ def get_tracks_with_errors(
     limit: int = Query(default=250, ge=1, le=1000),
     offset: int = Query(default=0, ge=0)
 ):
-    """Lecture seule : titres à corriger à la main (durée multiple de 100).
-    Les durées non multiples de 100 se normalisent via POST /errors/normalize."""
-    ids = _suspect_track_ids(db, limit, offset, True)
+    """Lecture seule : titres dont une écoute dépasse la durée de plus de OVERSHOOT_TOLERANCE_MS, à corriger à la main."""
+    ids = _conflict_track_ids(db, limit, offset)
     if not ids:
         return []
     tracks = db.execute(
@@ -77,20 +79,10 @@ def get_tracks_with_errors(
 
 @router.post("/normalize")
 def normalize_track_errors(db: Session = Depends(get_session)):
-    """Action explicite : pour les tracks dont la durée n'est pas un multiple de 100, plafonne
-    ms_played à la durée sur toutes leurs écoutes."""
-    ids = _suspect_track_ids(db, None, 0, False)
-    updated = 0
-    if ids:
-        for track in db.execute(select(Track).where(Track.id.in_(ids))).scalars():
-            res = db.execute(
-                update(TrackHistory)
-                .where(TrackHistory.track_id == track.id, TrackHistory.ms_played > track.duration_ms)
-                .values(ms_played=track.duration_ms)
-            )
-            updated += res.rowcount
-        db.commit()
-    return {"tracks": len(ids), "history_updated": updated}
+    """Ramène à la durée du titre toutes les écoutes qui la dépassent d'au plus OVERSHOOT_TOLERANCE_MS (une requête)."""
+    updated = cap_small_overshoots(db)
+    db.commit()
+    return {"history_updated": updated, "tolerance_ms": OVERSHOOT_TOLERANCE_MS}
 
 @router.post("")
 def update_track_errors(data: TrackInfo, db: Session = Depends(get_session)):
@@ -113,6 +105,9 @@ def update_track_errors(data: TrackInfo, db: Session = Depends(get_session)):
         db.commit()
         return {"message": "Update successful"}
 
+    except HTTPException:
+        db.rollback()
+        raise
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=str(e))

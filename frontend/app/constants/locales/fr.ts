@@ -692,6 +692,7 @@ export const fr = {
       empty: "Aucune donnée incohérente détectée. Nickel !",
       saved: "Sauvegarde effectuée !",
       saveError: "Erreur lors de la sauvegarde",
+      autoFixed: (count: number) => `${count} écoute(s) dépassant la durée du titre de 2 s au plus corrigée(s) automatiquement. Seuls les dépassements plus grands restent ci-dessous.`,
     },
     mergeList: {
       loading: "Chargement...",

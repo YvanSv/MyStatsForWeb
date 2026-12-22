@@ -10,18 +10,23 @@ import { useLanguage } from "../../context/languageContext";
 export default function ConflitsPage() {
   const { t, t: dict } = useLanguage();
   const [tracks,setTracks] = useState<TrackInfo[] | null>(null);
+  const [autoFixed, setAutoFixed] = useState<number | null>(null);
 
-  const { loading, getTracksError, updateTrack } = useApiAdmin();
+  const { loading, getTracksError, normalizeTracks, updateTrack } = useApiAdmin();
 
   useEffect(() => {
     const fetchData = async () => {
+      // Les petits dépassements (arrondis de l'export) sont corrigés d'abord : il ne reste que les vrais conflits
+      try {
+        setAutoFixed((await normalizeTracks()).history_updated);
+      } catch (e) {console.error("Correction automatique impossible", e)}
       try {
         setTracks(await getTracksError());
       } catch (e) {toast.error(errorMessage(e, t), TOAST_ERROR_OPTIONS)}
     }
 
     fetchData();
-  }, [getTracksError]);
+  }, [getTracksError, normalizeTracks]);
 
   const handleLocalChange = (trackId: number, historyId: number | null, value: number) => {
     setTracks(prev => {
@@ -64,6 +69,7 @@ export default function ConflitsPage() {
       <h1 className="text-3xl font-black mb-8 italic uppercase tracking-tighter">
         {dict.admin.conflicts.title}
       </h1>
+      {autoFixed !== null && <p role="status" className="-mt-4 mb-8 text-sm text-gray-400">{dict.admin.conflicts.autoFixed(autoFixed)}</p>}
 
       <div className="space-y-6">
         {tracks && tracks.map((track) => (

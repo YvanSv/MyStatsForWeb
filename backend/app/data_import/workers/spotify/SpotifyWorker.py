@@ -5,6 +5,7 @@ from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from sqlmodel import Session, select, update
 from app.database import get_session
 from app.models import Album, AlbumMapping, ArtistMapping, MusicProvider, Track, Artist, TrackHistory, TrackMapping
+from app.utils.durations import cap_small_overshoots
 from .utils.spotify_api import SpotifyConfigurationError, get_spotify_client
 from .utils.spotify_status import spotify_status
 from .utils.api_call import run_spotify_task
@@ -228,6 +229,8 @@ class SpotifyWorker:
                     .values(artist_id=artist_id, album_id=album_id)
                 )
                 db.exec(stmt)
+                # La durée vient d'être connue : les écoutes importées avant peuvent la dépasser de quelques ms
+                cap_small_overshoots(db, [track.id])
 
     def _update_artist_metadata(self, db: Session, sp_artist: dict):
         """

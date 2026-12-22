@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ConflitsPage from "./page";
+import { languages } from "../../constants/locales/lang";
 
 const lang = vi.hoisted(() => ({ current: "fr" as "fr" | "en" }));
 vi.mock("../../context/languageContext", async () => {
@@ -12,13 +13,14 @@ vi.mock("../../context/languageContext", async () => {
 
 const h = vi.hoisted(() => ({
   getTracksError: vi.fn(),
+  normalizeTracks: vi.fn(),
   updateTrack: vi.fn(),
   loading: false,
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("../action", () => ({
-  useApiAdmin: () => ({ loading: h.loading, getTracksError: h.getTracksError, updateTrack: h.updateTrack }),
+  useApiAdmin: () => ({ loading: h.loading, getTracksError: h.getTracksError, normalizeTracks: h.normalizeTracks, updateTrack: h.updateTrack }),
 }));
 vi.mock("react-hot-toast", () => ({ default: h.toast }));
 
@@ -43,6 +45,7 @@ async function renderPage(tracks: unknown) {
 
 beforeEach(() => {
   h.getTracksError.mockReset();
+  h.normalizeTracks.mockReset().mockResolvedValue({ history_updated: 0, tolerance_ms: 2000 });
   h.updateTrack.mockReset();
   h.updateTrack.mockResolvedValue(undefined);
   h.toast.success.mockReset();
@@ -54,6 +57,21 @@ describe("ConflitsPage", () => {
   it("charge les pistes au montage (un seul appel)", async () => {
     await renderPage([]);
     expect(h.getTracksError).toHaveBeenCalledTimes(1);
+  });
+
+  it("corrige d'abord les petits dépassements puis affiche le nombre d'écoutes corrigées", async () => {
+    h.normalizeTracks.mockResolvedValue({ history_updated: 17974, tolerance_ms: 2000 });
+    await renderPage([]);
+    expect(h.normalizeTracks.mock.invocationCallOrder[0]).toBeLessThan(h.getTracksError.mock.invocationCallOrder[0]);
+    expect(await screen.findByRole("status")).toHaveTextContent(languages.fr.admin.conflicts.autoFixed(17974));
+  });
+
+  it("charge quand même les conflits si la correction automatique échoue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.normalizeTracks.mockRejectedValue(new Error("boom"));
+    await renderPage([]);
+    expect(h.getTracksError).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("affiche le titre de la page", async () => {

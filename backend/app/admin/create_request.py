@@ -4,6 +4,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import func, update
 from sqlmodel import Session, select
 from sqlalchemy.orm import joinedload
+from app.utils.durations import cap_small_overshoots
 from app.database import get_session
 from app.models import Album, AlbumMapping, AppleTrackEnrichment, Artist, ArtistMapping, CreateRequest, MusicProvider, Track, TrackHistory, TrackMapping
 
@@ -140,6 +141,7 @@ def apply_spotify_metadata(db: Session, track: Track, sp_data: dict):
     
     db.add(track)
     db.flush()
+    cap_small_overshoots(db, [track.id])
 
     # 4. MAPPINGS
     if sp_data.get("isrc"):

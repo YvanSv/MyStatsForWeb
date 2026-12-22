@@ -81,20 +81,25 @@ def test_resolve_ok_et_rejet_track_supprimee(admin, db):
     assert admin.post(f"/admin/create-requests/{cr2}/resolve", json={"approve": False}).status_code == 200
 
 
-def test_errors_get_ne_modifie_pas_la_base(admin, db, make_user):
+def test_errors_get_ne_liste_que_les_vrais_depassements_sans_modifier_la_base(admin, db, make_user):
+    """Tolérance de 2 s : petit dépassement (corrigé automatiquement ailleurs), durée 0 (inconnue) et
+    durée multiple de 100 ne sont plus des conflits ; seul un dépassement de plus de 2 s l'est."""
     u = make_user()
-    odd = Track(title="odd", duration_ms=192812)
-    even = Track(title="even", duration_ms=1000)
-    db.add(odd); db.add(even); db.commit()
-    hist(db, u.id, odd.id, 999999); hist(db, u.id, even.id, 5000); hist(db, u.id, even.id, 100)
+    small = Track(title="petit", duration_ms=192812)
+    round_duration = Track(title="rond", duration_ms=180000)
+    unknown = Track(title="inconnue", duration_ms=0)
+    big = Track(title="gros", duration_ms=1000)
+    db.add_all([small, round_duration, unknown, big]); db.commit()
+    hist(db, u.id, small.id, 192812 + 2000); hist(db, u.id, round_duration.id, 180500)
+    hist(db, u.id, unknown.id, 60000); hist(db, u.id, big.id, 5000); hist(db, u.id, big.id, 100)
     db.commit()
     r = admin.get("/admin/errors")
     assert r.status_code == 200
     body = r.json()
-    assert [t["title"] for t in body] == ["even"]
-    assert len(body[0]["history"]) == 1
+    assert [t["title"] for t in body] == ["gros"]
+    assert [h["ms_played"] for h in body[0]["history"]] == [5000]
     db.expire_all()
-    assert db.query(TrackHistory).filter(TrackHistory.track_id == odd.id).one().ms_played == 999999
+    assert db.query(TrackHistory).filter(TrackHistory.track_id == small.id).one().ms_played == 194812
 
 
 def test_errors_pagination_stable_sans_doublon(admin, db, make_user):
@@ -103,7 +108,7 @@ def test_errors_pagination_stable_sans_doublon(admin, db, make_user):
     for i in range(4):
         t = Track(title=f"t{i}", duration_ms=1000)
         db.add(t); db.commit(); ids.append(t.id)
-        hist(db, u.id, t.id, 2000 + i); hist(db, u.id, t.id, 3000 + i)
+        hist(db, u.id, t.id, 5000 + i); hist(db, u.id, t.id, 6000 + i)
     db.commit()
     p1 = admin.get("/admin/errors?limit=2&offset=0").json()
     p2 = admin.get("/admin/errors?limit=2&offset=2").json()
@@ -111,13 +116,22 @@ def test_errors_pagination_stable_sans_doublon(admin, db, make_user):
     assert got == ids and all(len(t["history"]) == 2 for t in p1 + p2)
 
 
-def test_errors_normalize_post(admin, db, make_user):
+def test_errors_normalize_ne_corrige_que_les_petits_depassements(admin, db, make_user):
     u = make_user()
-    odd = Track(title="odd", duration_ms=192812)
-    db.add(odd); db.commit()
-    hist(db, u.id, odd.id, 999999); hist(db, u.id, odd.id, 100)
+    track = Track(title="t", duration_ms=180000)
+    unknown = Track(title="inconnue", duration_ms=0)
+    db.add_all([track, unknown]); db.commit()
+    for ms in (180001, 182000, 182001, 100):
+        hist(db, u.id, track.id, ms)
+    hist(db, u.id, unknown.id, 60000)
     db.commit()
     r = admin.post("/admin/errors/normalize")
-    assert r.status_code == 200 and r.json()["history_updated"] == 1
+    assert r.status_code == 200 and r.json() == {"history_updated": 2, "tolerance_ms": 2000}
     db.expire_all()
-    assert sorted(h.ms_played for h in db.query(TrackHistory)) == [100, 192812]
+    assert sorted(h.ms_played for h in db.query(TrackHistory).filter(TrackHistory.track_id == track.id)) == [100, 180000, 180000, 182001]
+    assert db.query(TrackHistory).filter(TrackHistory.track_id == unknown.id).one().ms_played == 60000
+
+
+def test_errors_update_track_inconnue_renvoie_404(admin):
+    r = admin.post("/admin/errors", json={"id": 999999, "duration_ms": 1000, "title": "x", "history": []})
+    assert r.status_code == 404

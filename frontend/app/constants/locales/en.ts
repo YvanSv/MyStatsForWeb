@@ -692,6 +692,7 @@ export const en = {
       empty: "No inconsistent data detected. All good!",
       saved: "Saved!",
       saveError: "Error while saving",
+      autoFixed: (count: number) => `${count} play(s) exceeding the track duration by 2 s or less fixed automatically. Only larger overshoots remain below.`,
     },
     mergeList: {
       loading: "Loading...",

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from sqlalchemy import update
+from app.utils.durations import cap_small_overshoots
 from sqlmodel import Session, select, func
 from app.database import get_session
 from app.models import Album, AlbumMapping, AppleTrackEnrichment, Artist, ArtistMapping, CreateRequest, MergeEntityType, MergeRequest, MergeStatus, MusicProvider, Track, TrackHistory, TrackMapping
@@ -158,6 +159,7 @@ class AppleMusicWorker:
         
         db.add(track)
         db.flush() # Pour figer les IDs avant les mappings
+        cap_small_overshoots(db, [track.id])
 
         # 4. MAPPINGS (ISRC & Spotify ID)
         # On ajoute l'ISRC si présent

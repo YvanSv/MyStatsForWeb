@@ -6,6 +6,7 @@ from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
 from app.models import MusicProvider, Track, TrackHistory, TrackMapping
+from app.utils.durations import cap_small_overshoots
 from .workers.AppleMusicWorker import apple_music_worker
 from starlette.concurrency import run_in_threadpool
 from uuid import UUID
@@ -100,6 +101,8 @@ def _save_apple(files, batch_key, skipped_rows, user_id, db):
 
     if history_to_insert:
         db.add_all(history_to_insert)
+        db.flush()
+    cap_small_overshoots(db, (track.id for track in tracks.values()))
 
     added_count = len(history_to_insert)
     record_batch(batch, added=added_count, duplicates=duplicate_count, skipped=skipped_count)

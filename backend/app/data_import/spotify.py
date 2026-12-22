@@ -15,6 +15,7 @@ from .history import existing_plays, mapped_tracks, parse_played_at
 from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
 from app.utils.progress_manager import set_progress
+from app.utils.durations import cap_small_overshoots
 
 router = APIRouter()
 
@@ -154,6 +155,9 @@ def _save_spotify(parsed_entries, total_entries, user_id, db, transfer_id=None):
 
     if history_to_insert:
         db.add_all(history_to_insert)
+        db.flush()
+    # Arrondis de l'export (écoute complète quelques ms au-dessus de la durée) : corrigés tout de suite
+    cap_small_overshoots(db, (track.id for track in tracks.values()))
 
     record_batch(batch, added=processed_count, duplicates=duplicate_count, skipped=skipped_count)
     db.commit()

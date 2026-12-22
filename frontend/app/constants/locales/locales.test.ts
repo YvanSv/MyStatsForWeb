@@ -99,6 +99,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
   it("expose les fonctions de dictionnaire attendues", () => {
     expect(functions.map((f) => f.path).sort()).toEqual([
       "account.confirmMismatch",
+      "admin.conflicts.autoFixed",
       "admin.createDetail.createdOn",
       "admin.createDetail.notFound",
       "admin.createList.plays",
