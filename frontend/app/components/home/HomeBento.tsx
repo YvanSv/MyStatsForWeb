@@ -19,9 +19,8 @@ import DailyChart from "./DailyChart";
 
 export type TodayStats = { streams: number; minutes: number } | null | undefined;
 
-// Toutes les cartes de la grille partagent ce cadre ; les cartes cliquables y ajoutent CLICKABLE
-const CARD = "relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:p-5";
-const CLICKABLE = "transition-colors hover:bg-white/[0.06]";
+// Blocs sans fond ni cadre : un simple trait au-dessus, comme une mise en page de magazine
+const CARD = "relative flex min-w-0 flex-col border-t border-white/10 pt-5";
 // Petite étiquette en capitales au-dessus de chaque carte, puis une phrase forte avec le chiffre clé en vert
 const LABEL = "flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gray-400";
 const SENTENCE = "text-xl font-bold leading-tight tracking-tight sm:text-2xl";
@@ -57,7 +56,7 @@ export default function HomeBento({ today, weekly, loadMemories }: {
   return (
     <section aria-labelledby="bento-title" className="mx-auto w-full max-w-6xl px-4 pt-6 pb-4 sm:px-6">
       <h2 id="bento-title" className="sr-only">{t.home.weekly.title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         <WeekCard weekly={weekly} />
         <RisingCard weekly={weekly} />
         <TodayCard today={today} weekly={weekly} />
@@ -75,7 +74,7 @@ export default function HomeBento({ today, weekly, loadMemories }: {
             </button>
           </div>
         ))}
-        <div className={`${CARD} gap-3 border-vert/25 bg-vert/[0.06]`}>
+        <div className={`${CARD} gap-3 border-vert/60`}>
           <h3 className="flex items-center gap-2 font-semibold"><Sparkles {...ICON} />{t.home.shareTitle}</h3>
           <p className={DETAIL}>{t.home.shareSub}</p>
           <Link href={FRONT_ROUTES.RESUME} className={`${PILL_ACTION} mt-auto`}>
@@ -104,12 +103,12 @@ function WeekCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
   const comparison = new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date });
 
   return (
-    <article aria-labelledby="week-label" className={`${CARD} ${CLICKABLE} ${span} gap-4`}>
+    <article aria-labelledby="week-label" className={`${CARD} ${span} gap-4`}>
       <p id="week-label" className={LABEL}>
         <Clock3 {...ICON} />{feed.weekLabel} · {date.format(dateAtUtc(weekly.start_date))} – {date.format(dateAtUtc(weekly.end_date))}
       </p>
       <div>
-        <p className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+        <p className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
           {feed.weekBefore} <Hi>{formatDuration(weekly.minutes, locale)}</Hi> {feed.weekAfter}
         </p>
         <p className={`mt-2 ${DETAIL}`}>
@@ -146,14 +145,15 @@ function RisingCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
 
   const extra = new Intl.NumberFormat(t.common.locale).format(artist.extra_streams);
   return (
-    <article aria-labelledby="rising-label" className={`${CARD} ${span} group isolate min-h-40 justify-center gap-3`}>
-      {artist.image && (
-        <div aria-hidden="true" className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-60 blur-2xl transition-transform duration-700 group-hover:scale-150"
-          style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
-      )}
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/55 to-black/25" />
+    <article aria-labelledby="rising-label" className={`${CARD} ${span} gap-3`}>
       {label}
-      <div className="flex items-center gap-4">
+      {/* Seule image de fond de l'accueil : la photo floutée de l'artiste */}
+      <div className="group relative isolate flex flex-1 items-center gap-4 overflow-hidden rounded-2xl p-5">
+        {artist.image && (
+          <div aria-hidden="true" className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-60 blur-2xl transition-transform duration-700 group-hover:scale-150"
+            style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
+        )}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/55 to-black/25" />
         <ArtistImage artist={artist} className="size-16 rounded-xl text-2xl shadow-2xl ring-1 ring-white/10 sm:size-20" />
         <div className="min-w-0">
           <Link href={itemDetailPath("artist", artist.id)}
