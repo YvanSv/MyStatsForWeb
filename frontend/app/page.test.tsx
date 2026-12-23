@@ -332,24 +332,20 @@ describe("HomePage - visiteur connecté", () => {
     expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
   });
 
-  it("rend les cartes de la semaine et de l'artiste en hausse cliquables en entier", async () => {
+  it("rend toute la bannière de l'artiste en hausse cliquable", async () => {
     await renderHome();
-    const tracks = screen.getByRole("link", { name: dict.weekly.viewTracks });
     const artist = screen.getByRole("link", { name: /Bekar/ });
     expect(artist).toHaveTextContent(`${dict.feed.risingBefore} Bekar`);
-    for (const link of [tracks, artist]) {
-      expect(link.className).toContain("after:inset-0");
-      expect(link.closest("article")).toHaveClass("relative");
-    }
-    // Le second lien de la carte passe au-dessus de la zone cliquable
-    expect(screen.getByRole("link", { name: dict.weekly.compareWeeks }).className).toContain("z-10");
+    expect(artist.className).toContain("after:inset-0");
+    expect(artist.parentElement!.parentElement).toHaveClass("relative");
   });
 
   it("affiche les états vides si aucun artiste ne se démarque", async () => {
     h.getWeeklyStats.mockResolvedValue({ ...WEEKLY, minutes: 0, previous_minutes: 0, rising_artist: null, discoveries: [] });
     await renderHome();
-    expect(screen.getByText(dict.weekly.noRisingArtist)).toBeVisible();
-    expect(screen.getByText(dict.weekly.noDiscoveries)).toBeVisible();
+    // Rien à raconter : ces sections ne s'affichent pas
+    expect(screen.queryByRole("article", { name: dict.weekly.risingArtist })).toBeNull();
+    expect(screen.queryByRole("article", { name: dict.weekly.discoveries })).toBeNull();
     expect(screen.getByRole("article", { name: new RegExp(dict.feed.weekLabel) })).toHaveTextContent(dict.feed.same);
   });
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
-import HomeBento, { type TodayStats } from "./components/home/HomeBento";
+import HomeSections, { type TodayStats } from "./components/home/HomeSections";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
@@ -114,7 +114,7 @@ export default function HomePage() {
       {user?.is_logged_in ? (
         <>
           <HomeHeader name={user.user_name} />
-          <HomeBento key={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
+          <HomeSections key={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
         </>
       ) : (
         <>

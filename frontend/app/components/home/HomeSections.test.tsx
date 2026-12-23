@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { languages } from "../../constants/locales/lang";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import type { Memories } from "../../services/explore";
-import HomeBento from "./HomeBento";
+import HomeSections from "./HomeSections";
 
 vi.mock("../../context/languageContext", async () => {
   const { languages } = await import("../../constants/locales/lang");
@@ -30,15 +30,15 @@ const MEMORIES = {
   forgotten: [],
 } as unknown as Memories;
 
-const renderBento = async (props: Partial<Parameters<typeof HomeBento>[0]> = {}) => {
+const renderSections = async (props: Partial<Parameters<typeof HomeSections>[0]> = {}) => {
   await act(async () => {
-    render(<HomeBento today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
+    render(<HomeSections today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
   });
 };
 
-describe("HomeBento", () => {
+describe("HomeSections", () => {
   it("raconte la semaine en une phrase, avec l'écart et une barre par jour", async () => {
-    await renderBento();
+    await renderSections();
     const week = screen.getByRole("article", { name: /Cette semaine · 6 déc\. – 12 déc\./ });
     expect(week).toHaveTextContent(`${feed.weekBefore} 3 h 30 ${feed.weekAfter}`);
     expect(week).toHaveTextContent(`1 h ${feed.more}.`);
@@ -52,16 +52,15 @@ describe("HomeBento", () => {
     expect(days[0].querySelector<HTMLElement>("[style]")!.style.height).toBe("0%");
   });
 
-  it("rend la carte du temps d'écoute cliquable, la comparaison restant accessible", async () => {
-    await renderBento();
+  it("propose le classement et la comparaison de la semaine", async () => {
+    await renderSections();
     const tracks = screen.getByRole("link", { name: t.home.weekly.viewTracks });
     expect(tracks).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
-    expect(tracks.className).toContain("after:inset-0");
     expect(screen.getByRole("link", { name: t.home.weekly.compareWeeks })).toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12");
   });
 
   it("affiche l'artiste en hausse avec sa photo et un fond flouté", async () => {
-    const { container } = render(<HomeBento today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
+    const { container } = render(<HomeSections today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
     await act(async () => {});
     expect(screen.getByRole("link", { name: `${feed.risingBefore} Bekar` })).toHaveAttribute("href", "/my/artists/8");
     expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });
@@ -69,14 +68,14 @@ describe("HomeBento", () => {
   });
 
   it("annonce les découvertes avec leur nombre, en pastilles avec photo ou initiale", async () => {
-    await renderBento();
+    await renderSections();
     expect(screen.getByRole("article", { name: t.home.weekly.discoveries })).toHaveTextContent("2 nouveaux artistes");
     expect(screen.getByRole("link", { name: "nouveau groupe" })).toHaveTextContent(/^Nnouveau groupe$/);
     expect(screen.getByRole("link", { name: "Avec image" }).querySelector("img")).toHaveAttribute("src", "https://img/16.jpg");
   });
 
   it("affiche l'activité du jour et la moyenne quotidienne", async () => {
-    await renderBento();
+    await renderSections();
     const today = screen.getByRole("article", { name: t.home.today });
     expect(today).toHaveTextContent(`3 ${t.home.todayStreams}`);
     expect(today).toHaveTextContent(`1 h 15 ${t.home.todayTime}`);
@@ -84,15 +83,15 @@ describe("HomeBento", () => {
   });
 
   it("limite les souvenirs à trois titres et affiche l'état vide", async () => {
-    await renderBento();
+    await renderSections();
     expect(screen.getByText("Titre 3")).toBeVisible();
     expect(screen.queryByText("Titre 4")).toBeNull();
     expect(screen.getByText(t.explore.noForgotten)).toBeVisible();
   });
 
-  it("ouvre la playlist correspondant à la carte", async () => {
+  it("ouvre la playlist correspondant à la section", async () => {
     const user = userEvent.setup();
-    await renderBento();
+    await renderSections();
     const buttons = screen.getAllByRole("button", { name: t.explore.playlistButton });
     expect(buttons).toHaveLength(5);
     await user.click(buttons[0]);
@@ -102,26 +101,28 @@ describe("HomeBento", () => {
   });
 
   it("propose de créer le résumé", async () => {
-    await renderBento();
+    await renderSections();
     expect(screen.getByRole("link", { name: t.home.btnShare })).toHaveAttribute("href", "/resume");
   });
 
   it("affiche des squelettes pendant le chargement de la semaine et du jour", async () => {
-    await renderBento({ today: undefined, weekly: undefined, loadMemories: () => new Promise(() => {}) });
+    await renderSections({ today: undefined, weekly: undefined, loadMemories: () => new Promise(() => {}) });
     expect(screen.getByRole("article", { name: t.home.today })).toHaveAttribute("aria-busy", "true");
     expect(screen.getAllByText(t.home.loading)).toHaveLength(2);
     expect(screen.queryByRole("link", { name: t.home.weekly.viewTracks })).toBeNull();
   });
 
   it("signale une semaine indisponible et une journée en erreur", async () => {
-    await renderBento({ today: null, weekly: null });
+    await renderSections({ today: null, weekly: null });
     expect(screen.getByText(t.home.weekly.unavailable)).toBeVisible();
-    expect(screen.getByText(t.home.weekly.noRisingArtist)).toBeVisible();
+    // Sans semaine, ni artiste en hausse ni découvertes : leurs sections ne s'affichent pas
+    expect(screen.queryByRole("article", { name: t.home.weekly.risingArtist })).toBeNull();
+    expect(screen.queryByRole("article", { name: t.home.weekly.discoveries })).toBeNull();
     expect(screen.getAllByText("–")).toHaveLength(2);
   });
 
   it("titre les souvenirs par une phrase", async () => {
-    await renderBento();
+    await renderSections();
     expect(screen.getByRole("article", { name: t.explore.yearAgo })).toHaveTextContent(feed.yearAgo);
     expect(screen.getByRole("article", { name: t.explore.forgotten })).toHaveTextContent(feed.forgotten);
   });
