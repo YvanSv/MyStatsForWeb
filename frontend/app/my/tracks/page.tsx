@@ -5,6 +5,7 @@ import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import RankingView from "../../components/rankings/RankingView";
 import { useApiMyDatas } from "@/app/hooks/useApiMyDatas";
 import { useRankingLogic } from "@/app/hooks/useRankingLogic";
+import { useCurrentUserId } from "@/app/context/authContext";
 import { useLanguage } from "@/app/context/languageContext";
 
 export default function TracksPage() {
@@ -19,7 +20,7 @@ function TracksContent() {
   const { t } = useLanguage();
   const { getTracks, getTracksMetadata } = useApiMyDatas();
   const { items, status, currentSort, filterConfig, handleSort, fetchData } =
-    useRankingLogic(getTracks, getTracksMetadata, 'track');
+    useRankingLogic(getTracks, getTracksMetadata, 'track', { userId: useCurrentUserId(), key: "my:tracks" });
 
   return (
     <RankingView 

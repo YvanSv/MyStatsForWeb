@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/app/hooks/useApiMyDatas", () => ({ useApiMyDatas: () => h.api }));
+vi.mock("@/app/context/authContext", () => ({ useCurrentUserId: () => 1 }));
 vi.mock("@/app/hooks/useRankingLogic", () => ({ useRankingLogic: (...a: unknown[]) => h.useRankingLogic(...a) }));
 vi.mock("@/app/context/languageContext", async () => {
   const { languages } = await import("../constants/locales/lang");
@@ -59,7 +60,7 @@ describe.each([
 ] as const)("page /my/$name", ({ Page, type, fetch, meta }) => {
   it("branche les données personnelles de l'utilisateur sur la logique de classement", () => {
     render(<Page />);
-    expect(h.useRankingLogic).toHaveBeenCalledWith(h.api[fetch], h.api[meta], type);
+    expect(h.useRankingLogic).toHaveBeenCalledWith(h.api[fetch], h.api[meta], type, { userId: 1, key: `my:${type}s` });
   });
 
   it("affiche le classement avec le titre « mes classements » et le bon type", () => {

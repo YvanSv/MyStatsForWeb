@@ -4,6 +4,7 @@ import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import SkeletonRanking from "@/app/components/rankings/SkeletonRanking";
 import { useApiMyDatas } from "@/app/hooks/useApiMyDatas";
 import { useRankingLogic } from "@/app/hooks/useRankingLogic";
+import { useCurrentUserId } from "@/app/context/authContext";
 import RankingView from "@/app/components/rankings/RankingView";
 import { useLanguage } from "@/app/context/languageContext";
 
@@ -19,7 +20,7 @@ function ArtistsContent() {
   const { t } = useLanguage();
   const { getArtists, getArtistsMetadata } = useApiMyDatas();
   const { items, status, currentSort, filterConfig, handleSort, fetchData } =
-    useRankingLogic(getArtists, getArtistsMetadata, 'artist');
+    useRankingLogic(getArtists, getArtistsMetadata, 'artist', { userId: useCurrentUserId(), key: "my:artists" });
 
   return (
     <RankingView 

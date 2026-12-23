@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useRankingLogic } from "./useRankingLogic";
+import { cacheKey, readCache, writeCache } from "../services/cache";
 
 const h = vi.hoisted(() => ({
   push: vi.fn(),
@@ -219,5 +220,53 @@ describe("useRankingLogic – handleSort", () => {
     await waitFor(() => expect(result.current.status.loading).toBe(false));
     act(() => result.current.handleSort("play_count"));
     expect(new URLSearchParams(h.push.mock.calls[0][0].split("?")[1]).get("direction")).toBe("asc");
+  });
+});
+
+describe("useRankingLogic – cache de la dernière version vue", () => {
+  const CACHE = { userId: 1, key: "my:tracks" };
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((res) => { resolve = res; });
+    return { promise, resolve };
+  };
+
+  it("affiche tout de suite la première page gardée pour ces filtres, puis la fraîche", async () => {
+    h.search = "sort=rating";
+    writeCache(cacheKey(1, "my:tracks:sort=rating"), page(2));
+    const d = deferred<ReturnType<typeof page>>();
+    const fetchFn = vi.fn(() => d.promise);
+    const metadataFn = vi.fn().mockResolvedValue(null);
+    const { result } = renderHook(() => useRankingLogic(fetchFn as never, metadataFn, "track", CACHE));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await act(async () => d.resolve(page(4)));
+    expect(result.current.items).toHaveLength(4);
+    expect(readCache(cacheKey(1, "my:tracks:sort=rating"))?.data).toHaveLength(4);
+  });
+
+  it("ne garde que la première page (pas les suivantes du défilement)", async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(page(50)).mockResolvedValueOnce(page(10, 50));
+    const metadataFn = vi.fn().mockResolvedValue(null);
+    const { result } = renderHook(() => useRankingLogic(fetchFn, metadataFn, "track", CACHE));
+    await waitFor(() => expect(result.current.items).toHaveLength(50));
+    await act(async () => { await result.current.fetchData(50, false); });
+    expect(result.current.items).toHaveLength(60);
+    expect(readCache(cacheKey(1, "my:tracks:"))?.data).toHaveLength(50);
+  });
+
+  it("affiche tout de suite les bornes des filtres gardées", async () => {
+    writeCache(cacheKey(1, "my:tracks:metadata"), { max_streams: 99, max_minutes: 10, max_rating: 5, date_min: "2015-01-01", date_max: "2025-01-01" });
+    const fetchFn = vi.fn().mockResolvedValue([]);
+    const metadataFn = vi.fn(() => new Promise<null>(() => {}));
+    const { result } = renderHook(() => useRankingLogic(fetchFn, metadataFn, "track", CACHE));
+    await waitFor(() => expect(result.current.metadata.max_streams).toBe(99));
+    expect(result.current.metadata.date_min).toBe("2015-01-01");
+  });
+
+  it("sans cache demandé, rien n'est gardé", async () => {
+    const { result } = setup(vi.fn().mockResolvedValue(page(3)));
+    await waitFor(() => expect(result.current.items).toHaveLength(3));
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("mystats:cache:"))).toEqual([]);
   });
 });
