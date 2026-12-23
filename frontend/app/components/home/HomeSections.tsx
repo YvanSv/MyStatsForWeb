@@ -179,7 +179,7 @@ function ArtistsRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
   const dict = t.home.weekly;
   const feed = t.home.feed;
   const number = new Intl.NumberFormat(t.common.locale);
-  if (weekly === undefined) return <div className={ROW} aria-hidden="true"><Pulse className="h-24 w-full" /><Pulse className={`aspect-[4/3] w-full ${VISUAL_FIRST}`} /></div>;
+  if (weekly === undefined) return <div className={ROW} aria-hidden="true"><Pulse className="h-24 w-full" /><Pulse className={`mx-auto aspect-[4/3] w-full max-w-md lg:max-w-none ${VISUAL_FIRST}`} /></div>;
   const artist = weekly?.rising_artist;
   const discoveries = weekly?.discoveries ?? [];
   // Rien à raconter : la ligne ne s'affiche pas
@@ -228,13 +228,13 @@ function ArtistsRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
         {artist ? (
           // Doublon visuel du lien de la phrase : retiré de la tabulation et des lecteurs d'écran
           <Link href={itemDetailPath("artist", artist.id)} tabIndex={-1} aria-hidden="true"
-            className="group relative isolate grid aspect-[4/3] place-items-center overflow-hidden rounded-3xl">
+            className="group relative isolate mx-auto grid aspect-[4/3] w-full max-w-md place-items-center overflow-hidden rounded-3xl lg:max-w-none">
             {artist.image && (
               <span data-testid="rising-backdrop" className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-60 blur-2xl transition-transform duration-700 group-hover:scale-150"
                 style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
             )}
             <span className="absolute inset-0 -z-10 bg-black/40" />
-            <ArtistImage artist={artist} className="size-40 rounded-3xl text-6xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105 sm:size-56 2xl:size-72" />
+            <ArtistImage artist={artist} className="size-40 rounded-3xl text-6xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105 sm:size-48 lg:size-56 2xl:size-72" />
           </Link>
         ) : (
           <div aria-hidden="true" className="flex justify-center -space-x-8">
