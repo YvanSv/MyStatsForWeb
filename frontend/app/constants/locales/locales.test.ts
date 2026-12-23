@@ -104,6 +104,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "admin.createDetail.notFound",
       "admin.createList.plays",
       "admin.createList.suggested",
+      "admin.kpi.api.hours",
       "admin.kpi.days",
       "admin.kpi.usersCount",
       "admin.kpi.uses",

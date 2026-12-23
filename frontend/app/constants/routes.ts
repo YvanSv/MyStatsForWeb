@@ -71,6 +71,8 @@ export const API_ENDPOINTS = {
   MERGE_REQUESTS: `${API_ADMIN}/merge-requests`,
   CREATE_REQUESTS: `${API_ADMIN}/create-requests`,
   KPI: `${API_ADMIN}/kpi`,
+  KPI_API_CALLS: `${API_ADMIN}/kpi/api-calls`,
+  KPI_API_QUEUE: `${API_ADMIN}/kpi/api-queue`,
   EVENTS: `${API_BASE_URL}/events`,
 };
 

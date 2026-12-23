@@ -217,6 +217,8 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     MERGE_REQUESTS: "/admin/merge-requests",
     CREATE_REQUESTS: "/admin/create-requests",
     KPI: "/admin/kpi",
+    KPI_API_CALLS: "/admin/kpi/api-calls",
+    KPI_API_QUEUE: "/admin/kpi/api-queue",
     EVENTS: "/events",
   };
 
@@ -270,6 +272,6 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
   it("réserve /admin aux routes d'administration", async () => {
     const { API_ENDPOINTS } = await loadRoutes();
     const admin = Object.entries(API_ENDPOINTS).filter(([, url]) => url.includes("/admin/"));
-    expect(admin.map(([key]) => key).sort()).toEqual(["CREATE_REQUESTS", "ERRORS", "ERRORS_NORMALIZE", "KPI", "MERGE_REQUESTS"]);
+    expect(admin.map(([key]) => key).sort()).toEqual(["CREATE_REQUESTS", "ERRORS", "ERRORS_NORMALIZE", "KPI", "KPI_API_CALLS", "KPI_API_QUEUE", "MERGE_REQUESTS"]);
   });
 });

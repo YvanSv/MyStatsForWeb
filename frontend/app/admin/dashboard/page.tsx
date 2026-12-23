@@ -8,6 +8,7 @@ import { API_ENDPOINTS, FRONT_ROUTES } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
 import { useAsyncData } from "@/app/hooks/useAsyncData";
 import { apiRequest } from "@/app/services/api";
+import ApiCallsSection from "./ApiCalls";
 
 /** Réponse de GET /admin/kpi (voir backend app/admin/kpi.py) : agrégats, et l'email pour seule donnée personnelle. */
 export type Kpi = {
@@ -67,6 +68,8 @@ export default function AdminDashboardPage() {
       ) : (
         <Dashboard data={data} />
       )}
+
+      <ApiCallsSection />
     </main>
   );
 }

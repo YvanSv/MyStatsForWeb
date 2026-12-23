@@ -31,6 +31,9 @@ const KPI: Kpi = {
           { email: "idle@test.fr", first_seen: null, last_seen: null, events: 0, page_views: 0, spotify: false, imports: 0 }],
 };
 
+// La section des appels API a ses propres tests (ApiCalls.test.tsx) : ici elle reste vide
+vi.mock("./ApiCalls", () => ({ default: () => null }));
+
 beforeEach(() => {
   h.apiRequest.mockReset().mockResolvedValue(KPI);
 });
