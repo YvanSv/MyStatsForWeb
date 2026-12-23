@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
+from app.analytics import record_event
 from app.models import MusicProvider, Track, TrackHistory, TrackMapping
 from app.utils.durations import cap_small_overshoots
 from .workers.AppleMusicWorker import apple_music_worker
@@ -38,6 +39,8 @@ async def upload_apple_json(
     if not files and not skipped_rows: return {"status": "success", "added": 0}
 
     result = await run_in_threadpool(_save_apple, files, batch_key, skipped_rows, user_id, db)
+    if files:
+        record_event(db, "import", user_id, {"provider": "apple", "added": result.get("added", 0)})
     if files:
         await apple_music_worker.repair_metadata()
     return result

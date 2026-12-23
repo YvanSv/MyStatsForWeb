@@ -127,3 +127,24 @@ def test_callback_cookie_session_dev(client, db, monkeypatch):
 def test_callback_cookie_session_prod(client, monkeypatch):
     f = flags(set_cookie_header(_callback(client, monkeypatch, True)))
     assert f["samesite"].lower() == "none" and f["secure"] is True
+
+
+def test_callback_compte_les_inscriptions_connexions_et_liaisons(client, db, make_user, monkeypatch):
+    from app.models import UsageEvent
+
+    def names():
+        db.expire_all()
+        return [(e.name, e.props) for e in db.exec(select(UsageEvent).order_by(UsageEvent.id)).all()]
+
+    _callback(client, monkeypatch, False)  # nouveau compte via Spotify
+    assert names() == [("signup", {"method": "spotify"}), ("spotify_link", None)]
+    _callback(client, monkeypatch, False)  # compte déjà lié : simple connexion
+    assert names()[2:] == [("login", {"method": "spotify"})]
+    make_user(session_id="sess-2", email="other@test.fr")
+    db.exec(select(UserAccount)).one()  # le compte Spotify reste lié au premier utilisateur
+    u = make_user(session_id="sess-3", email="third@test.fr")
+    db.delete(db.exec(select(UserAccount)).one())
+    db.commit()
+    _callback(client, monkeypatch, False, cookies={"session_id": "sess-3"})  # liaison depuis un compte connecté
+    assert names()[3:] == [("spotify_link", None)]
+    assert db.exec(select(UsageEvent).where(UsageEvent.name == "spotify_link")).all()[-1].user_id == u.id

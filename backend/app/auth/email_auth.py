@@ -7,7 +7,8 @@ from pydantic_core import PydanticCustomError
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlmodel import Session, select
 from app.database import get_session
-from app.models import MusicProvider, User
+from app.models import MusicProvider, UsageEvent, User
+from app.analytics import record_event
 from .utils.auth_utils import IS_PRODUCTION, create_uuid_session, get_password_hash, set_session_cookie, verify_password
 from app.utils.profile_defaults import default_avatar
 from app.response_message import BaseResponse, MessageResponse
@@ -123,6 +124,7 @@ async def login_email(data: LoginSchema, response: Response, session: Session = 
         raise HTTPException(status_code=500, detail="Erreur lors de la création de la session.")
 
     set_session_cookie(response, new_session_id)
+    record_event(session, "login", user.id, {"method": "email"})
 
     return LoginSuccessResponse(user_id=user.id)
 
@@ -155,6 +157,7 @@ async def register(data: RegisterSchema, session: Session = Depends(get_session)
         session.add(new_user)
         session.commit()
         session.refresh(new_user)
+        record_event(session, "signup", new_user.id, {"method": "email"})
         return RegisterSuccessResponse(
             user_id=new_user.id,
             message="Compte créé avec succès"
@@ -180,6 +183,7 @@ async def logout(response: Response,session: Session = Depends(get_session),sess
             user.session_id = None
             session.add(user)
             session.commit()
+            record_event(session, "logout", user.id)
     response.delete_cookie(key="session_id",path="/")
     return LogoutResponse()
 
@@ -293,7 +297,9 @@ async def delete_account(
     if not user: raise HTTPException(status_code=401, detail="Session invalide")
 
     try:
-        # Suppression de l'utilisateur
+        # Suppression de l'utilisateur et de sa trace d'usage (SQLite ne cascade pas toujours)
+        for event in session.exec(select(UsageEvent).where(UsageEvent.user_id == user.id)).all():
+            session.delete(event)
         session.delete(user)
         session.commit()
         # Nettoyage du cookie côté client

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from starlette.concurrency import run_in_threadpool
 from sqlmodel import Session
 from app.database import get_session
+from app.analytics import record_event
 from app.models import MusicProvider, Track, TrackHistory, TrackMapping
 from .workers.spotify.SpotifyWorker import spotify_worker
 from .spotify_enrichment import get_enrichment_status, SpotifyEnrichmentResponse
@@ -66,7 +67,9 @@ async def upload_spotify_json(
 ):
     set_progress(user_id, 5, transfer_id)
     try:
-        return await _import_spotify(files, user_id, db, transfer_id)
+        result = await _import_spotify(files, user_id, db, transfer_id)
+        record_event(db, "import", user_id, {"provider": "spotify", "added": result.get("added", 0)})
+        return result
     except HTTPException:
         db.rollback()
         raise

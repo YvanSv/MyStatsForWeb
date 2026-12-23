@@ -10,6 +10,7 @@ import httpx
 from sqlmodel import Session, select
 from app.models import MusicProvider, User, UserAccount
 from app.database import get_session
+from app.analytics import record_event
 from .utils.auth_utils import create_uuid_session, delete_spotify_state_cookie, set_session_cookie, set_spotify_state_cookie, SPOTIFY_STATE_COOKIE
 
 load_dotenv()
@@ -173,6 +174,7 @@ async def callback(
         # L'utilisateur est déjà connecté à son compte MyStatsfy (Email/Pass)
         user = session.exec(select(User).where(User.session_id == current_session_id)).first()
         if user: target_path = "/account?linked=true"
+    already_logged_in = user is not None
     
     if not user and existing_account:
         # Reconnexion simple : On a trouvé le compte Spotify, on prend l'user associé
@@ -185,6 +187,7 @@ async def callback(
             return fail("/auth", "spotify_email_already_registered")
 
     # C. Création de l'utilisateur si vraiment rien trouvé
+    is_new_user = not user
     if not user:
         user = User(
             email=spotify_email or f"{spotify_id}@spotify.user",
@@ -200,6 +203,7 @@ async def callback(
         # Sécurité : Le compte Spotify est déjà lié à un AUTRE utilisateur
         return fail("/account", "spotify_already_linked")
 
+    is_new_link = not existing_account
     if not existing_account:
         existing_account = UserAccount(
             provider=MusicProvider.SPOTIFY,
@@ -222,6 +226,14 @@ async def callback(
         session.add(user)
 
     session.commit()
+
+    # Mesure d'audience (après le commit : un échec ici ne bloque pas la connexion)
+    if is_new_user:
+        record_event(session, "signup", user.id, {"method": "spotify"})
+    elif not already_logged_in:
+        record_event(session, "login", user.id, {"method": "spotify"})
+    if is_new_link:
+        record_event(session, "spotify_link", user.id)
     
     # --- RÉPONSE ET COOKIE (Inchangé) ---
     response = RedirectResponse(url=f"{FRONTEND_URL}{target_path}")

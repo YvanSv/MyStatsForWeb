@@ -30,6 +30,7 @@ from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
 from app.data_import.workers.spotify.utils.spotify_token import SpotifyAccountNotLinkedError, get_valid_access_token
 from app.database import get_session
+from app.analytics import record_event
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory, TrackMapping, User
 from app.utils.rating import get_formulas
 
@@ -184,6 +185,7 @@ class PlaylistCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=300)
     track_ids: list[int] = Field(min_length=1, max_length=CANDIDATES)
+    kind: str | None = Field(default=None, max_length=20)  # playlist d'origine, pour la mesure d'audience
 
     @field_validator("name", "description", mode="before")
     @classmethod
@@ -221,4 +223,5 @@ async def create_playlist(body: PlaylistCreate, user_id: UserId, db: Database):
             # Les comptes liés avant l'ajout du scope playlist-modify-private doivent ré-autoriser l'application
             raise HTTPException(409, "Reconnecte ton compte Spotify pour autoriser la création de playlists.")
         raise HTTPException(429 if e.http_status == 429 else 502, "Spotify n’a pas pu créer la playlist.")
+    record_event(db, "playlist_create", user_id, {"kind": body.kind or "other", "tracks": len(uris)})
     return {"url": (playlist.get("external_urls") or {}).get("spotify") or "", "added": len(uris)}

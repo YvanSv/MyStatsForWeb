@@ -237,6 +237,21 @@ BEGIN
         FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
     );
     CREATE INDEX ix_importbatch_user_id ON importbatch (user_id);
+    CREATE TABLE usageevent (
+        id SERIAL NOT NULL,
+        name VARCHAR(40) NOT NULL,
+        path VARCHAR(120),
+        props JSON,
+        user_id INTEGER,
+        visitor_id VARCHAR(36),
+        created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+        PRIMARY KEY (id),
+        FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
+    );
+    CREATE INDEX ix_usageevent_created_at ON usageevent (created_at);
+    CREATE INDEX ix_usageevent_name_created ON usageevent (name, created_at);
+    CREATE INDEX ix_usageevent_user_id ON usageevent (user_id);
+    CREATE INDEX ix_usageevent_visitor_id ON usageevent (visitor_id);
     CREATE TABLE trackhistory (
         id SERIAL NOT NULL,
         played_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,

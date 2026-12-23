@@ -132,6 +132,24 @@ class TrackHistory(SQLModel, table=True):
     artist: Optional["Artist"] = Relationship(back_populates="history")
     model_config = {"arbitrary_types_allowed": True}
 
+# --- MESURE D'AUDIENCE (KPI) ---
+
+class UsageEvent(SQLModel, table=True):
+    """
+    Une utilisation du site (page vue, connexion, import…), pour le dashboard admin.
+    Aucune donnée personnelle : la page est normalisée (/profile/:id), pas de texte saisi ; l'utilisateur n'est
+    désigné que par son id (son email est lu dans `user` à l'affichage) et ses événements partent avec son compte.
+    `visitor_id` : identifiant aléatoire du navigateur, pour compter les visiteurs non connectés.
+    """
+    __table_args__ = (Index("ix_usageevent_name_created", "name", "created_at"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(max_length=40)
+    path: Optional[str] = Field(default=None, max_length=120)
+    props: Optional[Dict[str, object]] = Field(default=None, sa_column=Column(JSON))
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", ondelete="CASCADE", index=True)
+    visitor_id: Optional[str] = Field(default=None, max_length=36, index=True)
+    created_at: datetime = Field(index=True)
+
 # --- MAPPINGS (TRADUCTEURS D'IDS EXTERNES) ---
 
 class ArtistMapping(SQLModel, table=True):

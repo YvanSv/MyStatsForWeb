@@ -16,6 +16,7 @@ from .utils.cors import ALLOWED_ORIGINS
 from .utils.cache_backend import BoundedMemoryCache
 from .data_import import router as import_router
 from .admin import router as admin_router
+from .analytics import router as analytics_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -52,6 +53,7 @@ app.include_router(all_data_router)
 app.include_router(profile_router)
 app.include_router(overview_router)
 app.include_router(admin_router)
+app.include_router(analytics_router)
 
 @app.get("/")
 def read_root(): return {"status": "online", "message": "API MyStatsWeb opérationnelle"}

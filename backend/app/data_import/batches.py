@@ -6,6 +6,7 @@ from sqlmodel import Session, delete, select
 
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
+from app.analytics import record_event
 from app.models import ImportBatch, MusicProvider, TrackHistory
 from .history import lock_user_history
 
@@ -59,5 +60,7 @@ def undo_batch(batch_id: int, user_id: int = Depends(get_current_user_id), db: S
     deleted = db.exec(delete(TrackHistory).where(TrackHistory.user_id == user_id, TrackHistory.import_batch_id == batch_id))
     batch.undone_at = _now()
     db.add(batch)
+    provider = "apple" if batch.provider == MusicProvider.APPLE_MUSIC else "spotify"
     db.commit()
+    record_event(db, "import_undo", user_id, {"provider": provider, "removed": deleted.rowcount})
     return {"removed": deleted.rowcount}
