@@ -8,7 +8,8 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
-import { useAsyncData } from "@/app/hooks/useAsyncData";
+import { useCachedData } from "@/app/hooks/useCachedData";
+import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
 import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
@@ -178,7 +179,7 @@ function SubLink({ type, id, period, title, children }: { type: "artist" | "albu
 
 function ComparisonResults({ selection, query }: { selection: Selection; query: string }) {
   const { t: { explore: dict, common: { locale }, ranking } } = useLanguage();
-  const { data, loading, error, retry } = useAsyncData(() => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`), [query]);
+  const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `compare:${query}`, () => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`));
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("track");
@@ -189,7 +190,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
       <span className="sr-only">{dict.loading}</span>
     </div>
   );
-  if (error != null) return <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-300">{dict.failed} <button type="button" className="underline" onClick={retry}>{dict.retry}</button></p>;
+  if (error != null && !data) return <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-300">{dict.failed} <button type="button" className="underline" onClick={retry}>{dict.retry}</button></p>;
   if (!data) return null;
 
   const chartValue = (point: ComparisonDay | undefined) => {

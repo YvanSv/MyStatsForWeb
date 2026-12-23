@@ -7,7 +7,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS, FRONT_ROUTES } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
-import { useAsyncData } from "@/app/hooks/useAsyncData";
+import { useCachedData } from "@/app/hooks/useCachedData";
+import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
 import { dateAtUtc, SOURCE_NAMES, todayUtc, utcPeriodQuery, type JournalData } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
@@ -42,7 +43,8 @@ function JournalContent() {
     if (value) query.set(key, value);
   }
   const queryString = query.toString();
-  const { data, loading, error, retry } = useAsyncData(() => apiRequest<JournalData>(`${API_ENDPOINTS.JOURNAL}?${queryString}`), [queryString]);
+  // Le dernier journal vu pour ces filtres s'affiche tout de suite, la réponse fraîche le remplace
+  const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `journal:${queryString}`, () => apiRequest<JournalData>(`${API_ENDPOINTS.JOURNAL}?${queryString}`));
   const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
@@ -120,7 +122,7 @@ function JournalContent() {
         <section aria-labelledby="journal-plays" aria-busy={loading} className="min-w-0 space-y-3">
           <h2 id="journal-plays" className="text-lg font-semibold">{dict.plays}</h2>
           {loading && <p role="status" className="text-sm text-gray-400">{dict.loading}</p>}
-          {!loading && error != null && <p role="status" className="text-sm text-amber-300">{dict.failed} <button type="button" className="ml-1 underline" onClick={retry}>{dict.retry}</button></p>}
+          {!loading && error != null && !data && <p role="status" className="text-sm text-amber-300">{dict.failed} <button type="button" className="ml-1 underline" onClick={retry}>{dict.retry}</button></p>}
           {!loading && data?.plays.length === 0 && <p className="text-sm text-gray-400">{dict.empty}</p>}
           {data && data.plays.length > 0 && <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.03] px-3 sm:px-4">
             {data.plays.map((play) => {

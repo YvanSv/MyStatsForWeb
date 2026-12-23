@@ -164,6 +164,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Id de l'utilisateur connecté, ou null (sans lever d'erreur hors du AuthProvider) : sert à ranger le cache par compte */
+export const useCurrentUserId = (): number | null => useContext(AuthContext)?.user?.id ?? null;
+
 export const useAuth = () => {
   const { t } = useLanguage();
   const context = useContext(AuthContext);

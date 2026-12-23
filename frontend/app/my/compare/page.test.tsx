@@ -5,6 +5,7 @@ import { languages } from "@/app/constants/locales/lang";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { apiRequest } from "@/app/services/api";
 import ComparePage from "./page";
+import { cacheKey, writeCache } from "@/app/services/cache";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -17,6 +18,7 @@ vi.mock("@/app/components/auth/ProtectedRoute", () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/app/services/api", () => ({ apiRequest: vi.fn() }));
+vi.mock("@/app/context/authContext", () => ({ useCurrentUserId: () => 1 }));
 const chart = vi.hoisted(() => ({ line: vi.fn(), tooltip: vi.fn() }));
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => children,
@@ -163,4 +165,14 @@ it("affiche les écoutes par jour et conserve les deux mesures dans l’infobull
   expect(chart.line).toHaveBeenLastCalledWith([{ day: 1, a: 4, b: 2 }, { day: 2, a: null, b: 0 }]);
   const formatter = chart.tooltip.mock.lastCall?.[0];
   expect(formatter(2, dict.periodB, { dataKey: "b", payload: { day: 1 } })).toBe("3 min · 2 écoutes");
+});
+
+it("affiche tout de suite la dernière comparaison gardée, et la garde si l'appel échoue", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  writeCache(cacheKey(1, `compare:${initialQuery}`), { a: [], b: [], up: [], down: [] });
+  request.mockRejectedValue(new Error("réseau"));
+  render(<ComparePage />);
+  expect(screen.getByRole("heading", { name: dict.minutesPerDay })).toBeInTheDocument();
+  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText(dict.failed, { exact: false })).not.toBeInTheDocument();
 });
