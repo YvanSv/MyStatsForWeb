@@ -237,13 +237,15 @@ describe("HomePage - visiteur connecté", () => {
     expect(h.getHomeData).not.toHaveBeenCalled();
   });
 
-  it("le champ de recherche ouvre la recherche de la bibliothèque", async () => {
+  it("le champ de recherche se remplit directement, sans ouvrir la fenêtre de recherche", async () => {
     const opened = vi.fn();
     window.addEventListener(OPEN_LIBRARY_SEARCH, opened);
     await renderHome();
-    await userEvent.setup().click(screen.getByRole("button", { name: new RegExp(dict.searchHint) }));
+    const field = screen.getByRole("combobox", { name: dict.searchHint });
+    await userEvent.setup().type(field, "da");
     window.removeEventListener(OPEN_LIBRARY_SEARCH, opened);
-    expect(opened).toHaveBeenCalledTimes(1);
+    expect(field).toHaveValue("da");
+    expect(opened).not.toHaveBeenCalled();
   });
 
   it("affiche un squelette dans l'activité du jour avant la réponse, sans « ... »", async () => {
@@ -514,7 +516,7 @@ describe("HomePage - accessibilité", () => {
     const user = userEvent.setup();
     await renderHome();
     await user.tab();
-    expect(screen.getByRole("button", { name: new RegExp(dict.searchHint) })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: dict.searchHint })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: dict.weekly.viewTracks })).toHaveFocus();
   });

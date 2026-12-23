@@ -7,7 +7,6 @@ import HomeSections, { type TodayStats } from "./components/home/HomeSections";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
-import { Search } from "lucide-react";
 import { useLanguage } from "./context/languageContext";
 import { FRONT_ROUTES } from "./constants/routes";
 import { TECHNOS } from "./constants/technos";
@@ -15,7 +14,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { errorMessage } from "./services/errors";
 import { TOAST_ERROR_OPTIONS } from "./constants/ui";
-import { openLibrarySearch } from "./components/LibrarySearch";
+import HomeSearch from "./components/home/HomeSearch";
 import { useCachedData } from "./hooks/useCachedData";
 import { localDateKey } from "./services/cache";
 
@@ -182,12 +181,8 @@ function HomeHeader({ name }: { name: string }) {
         <h1 id="home-title" className="min-w-0 wrap-anywhere text-3xl font-bold tracking-tight sm:text-4xl">
           {greeting ? `${greeting}, ${name}` : name}
         </h1>
-        <button type="button" onClick={openLibrarySearch}
-          className="flex w-full items-center gap-3 rounded-full border border-white/10 bg-white/[0.035] px-4 py-2.5 text-left text-sm text-gray-400 transition-colors hover:border-vert/50 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-vert sm:w-96">
-          <Search size={16} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{dict.searchHint}</span>
-          <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 font-sans text-[11px] text-gray-400 sm:inline">Ctrl K</kbd>
-        </button>
+        {/* On écrit directement dans le champ ; les résultats s'affichent dessous */}
+        <HomeSearch />
       </div>
     </section>
   );
