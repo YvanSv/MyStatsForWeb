@@ -295,3 +295,25 @@ def test_sans_reponse_de_spotify_l_apercu_reste_disponible(client, library, monk
     response = client.get("/data/my/playlists/rediscover")
     assert response.status_code == 200
     assert "favori" in ids(response, library)
+
+
+def test_la_disponibilite_est_gardee_et_n_est_pas_redemandee(client, library, catalog):
+    client.get("/data/my/playlists/rediscover")
+    asked = len(catalog.calls)
+    assert asked > 0
+    response = client.get("/data/my/playlists/rediscover")
+    assert len(catalog.calls) == asked  # rien de nouveau à demander à Spotify
+    assert "favori" not in ids(response, library)  # le titre retiré reste écarté
+
+
+def test_une_file_spotify_trop_lente_ne_bloque_pas_l_apercu(client, library, catalog, monkeypatch):
+    import asyncio
+
+    async def stuck_task(func, *args, **kwargs):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(spotify_availability, "run_spotify_task", stuck_task)
+    monkeypatch.setattr(spotify_availability, "AVAILABILITY_TIMEOUT", 0.05)
+    response = client.get("/data/my/playlists/rediscover")
+    assert response.status_code == 200
+    assert "favori" in ids(response, library)  # non vérifié : gardé

@@ -68,3 +68,12 @@ def make_user(db):
         db.refresh(u)
         return u
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _reset_spotify_availability():
+    """La disponibilité des titres est gardée en mémoire (12 h) : un test ne doit pas hériter du précédent."""
+    from app.data.my import spotify_availability
+    spotify_availability._checked.clear()
+    yield
+    spotify_availability._checked.clear()

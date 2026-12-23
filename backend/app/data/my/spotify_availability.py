@@ -2,7 +2,9 @@
 
 Partagé par les playlists intelligentes et les souvenirs de l'accueil.
 """
+import asyncio
 import logging
+from time import monotonic
 
 from sqlalchemy import func
 from sqlmodel import select
@@ -14,6 +16,13 @@ from app.models import Artist, MusicProvider, Track, TrackHistory, TrackMapping,
 
 # Lot maximal de l'endpoint Spotify « plusieurs titres »
 SPOTIFY_TRACKS_CHUNK = 50
+# Les appels Spotify passent par une file unique (2,25 s entre deux appels, voir run_spotify_task) :
+# une réponse est gardée 12 h, et la vérification n'attend jamais plus de quelques secondes
+AVAILABILITY_TTL = 12 * 60 * 60
+AVAILABILITY_TIMEOUT = 4.0
+
+# (id utilisateur, id Spotify) -> (illisible, vérifié à) ; la disponibilité dépend du pays du compte
+_checked: dict[tuple[int, str], tuple[bool, float]] = {}
 
 logger = logging.getLogger(__name__)
 
@@ -52,26 +61,38 @@ def listens_only_on_spotify(db, user_id):
     return other is None
 
 
+def _known(user_id, spotify_id):
+    entry = _checked.get((user_id, spotify_id))
+    return entry if entry and monotonic() - entry[1] < AVAILABILITY_TTL else None
+
+
+async def _check(user_id, db, ids):
+    """Demande à Spotify, par lots, si ces titres sont lisibles ; chaque réponse est gardée dès son arrivée."""
+    user = db.get(User, user_id)
+    if not user:
+        return
+    sp = get_spotify_users_client(await get_valid_access_token(user, db))
+    for start in range(0, len(ids), SPOTIFY_TRACKS_CHUNK):
+        chunk = ids[start:start + SPOTIFY_TRACKS_CHUNK]
+        # market=from_token : Spotify renvoie is_playable pour le pays du compte
+        found = (await run_spotify_task(sp.tracks, chunk, market="from_token")).get("tracks") or []
+        now = monotonic()
+        for spotify_id, track in zip(chunk, found):
+            _checked[(user_id, spotify_id)] = (track is None or track.get("is_playable") is False, now)
+
+
 async def unplayable_spotify_ids(user_id, db, ids):
     """
     Identifiants Spotify que le compte de l'utilisateur ne peut plus lire (titre retiré ou indisponible dans son pays).
-    Sans compte lié, ou si Spotify ne répond pas, rien n'est écarté : la page reste disponible.
+    Seuls les titres pas encore vérifiés (ou vérifiés il y a plus de 12 h) sont demandés à Spotify, en
+    AVAILABILITY_TIMEOUT secondes au plus. Sans compte lié, si Spotify ne répond pas ou trop lentement, les titres
+    non vérifiés sont gardés : la page reste disponible.
     """
     ids = [i for i in dict.fromkeys(ids) if i]
-    user = db.get(User, user_id)
-    if not user or not ids:
-        return set()
-    try:
-        sp = get_spotify_users_client(await get_valid_access_token(user, db))
-        unplayable = set()
-        for start in range(0, len(ids), SPOTIFY_TRACKS_CHUNK):
-            chunk = ids[start:start + SPOTIFY_TRACKS_CHUNK]
-            # market=from_token : Spotify renvoie is_playable pour le pays du compte
-            found = (await run_spotify_task(sp.tracks, chunk, market="from_token")).get("tracks") or []
-            for spotify_id, track in zip(chunk, found):
-                if track is None or track.get("is_playable") is False:
-                    unplayable.add(spotify_id)
-        return unplayable
-    except Exception as e:  # compte non lié, jeton expiré, quota… : on garde tous les titres
-        logger.info("Disponibilité Spotify non vérifiée : %s", e)
-        return set()
+    unknown = [i for i in ids if _known(user_id, i) is None]
+    if unknown:
+        try:
+            await asyncio.wait_for(_check(user_id, db, unknown), AVAILABILITY_TIMEOUT)
+        except Exception as e:  # compte non lié, jeton expiré, quota, file d'attente trop longue…
+            logger.info("Disponibilité Spotify non vérifiée : %r", e)
+    return {i for i in ids if (entry := _known(user_id, i)) and entry[0]}
