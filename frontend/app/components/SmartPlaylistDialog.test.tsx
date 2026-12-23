@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
 import { ApiError } from "../services/api";
 import SmartPlaylistDialog from "./SmartPlaylistDialog";
+import { cacheKey, localDateKey, writeCache } from "../services/cache";
+import { playlistCacheKey } from "../services/explore";
 
 const dict = languages.fr.explore;
 
@@ -49,6 +51,17 @@ describe("SmartPlaylistDialog", () => {
     await waitFor(() => expect(titles()).toHaveLength(2));
     expect(screen.queryByTestId("playlist-skeleton-row")).toBeNull();
     expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("s'ouvre tout de suite sur la liste déjà chargée (pochettes de l'accueil), puis l'actualise", async () => {
+    writeCache(cacheKey(1, playlistCacheKey("rediscover", localDateKey())), PLAYLIST);
+    let resolve!: (value: unknown) => void;
+    h.getSmartPlaylist.mockReturnValue(new Promise((done) => { resolve = done; }));
+    render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
+    expect(titles()).toHaveLength(2);
+    expect(screen.queryByTestId("playlist-skeleton-row")).toBeNull();
+    await act(async () => resolve({ ...PLAYLIST, tracks: [track(7), track(8)] }));
+    expect(screen.getByText("Titre 7")).toBeInTheDocument();
   });
 
   it("remplace un titre retiré par le suivant puis crée la playlist dans cet ordre", async () => {

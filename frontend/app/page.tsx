@@ -32,7 +32,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const formatter = useMemo(() => new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0}), [t.common.locale]);
-  const { refreshUserData, getTodayStats, getWeeklyStats, getMemories } = useApiMyDatas();
+  const { refreshUserData, getTodayStats, getWeeklyStats, getMemories, getSmartPlaylist } = useApiMyDatas();
   // null : stats globales en cours de chargement (indépendant des stats du jour)
   const [globalStats, setGlobalStats] = useState<typeof INITIALS_STATS | null>(null);
   const stats = globalStats ?? INITIALS_STATS;
@@ -103,7 +103,7 @@ export default function HomePage() {
       {user?.is_logged_in ? (
         <>
           <HomeHeader name={user.user_name} />
-          <HomeSections key={user.id} userId={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
+          <HomeSections key={user.id} userId={user.id} today={today} weekly={weekly} loadMemories={getMemories} loadPlaylist={getSmartPlaylist} />
         </>
       ) : (
         <>

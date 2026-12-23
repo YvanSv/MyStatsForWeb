@@ -6,9 +6,11 @@ import { useLanguage } from "../context/languageContext";
 import { useAuth } from "../context/authContext";
 import { useApiMyDatas } from "../hooks/useApiMyDatas";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { useCachedData } from "../hooks/useCachedData";
+import { localDateKey } from "../services/cache";
 import { ApiError } from "../services/api";
 import { errorMessage } from "../services/errors";
-import { dateAtUtc, type CreatedPlaylist, type PlaylistKind, type SmartPlaylist } from "../services/explore";
+import { dateAtUtc, playlistCacheKey, type CreatedPlaylist, type PlaylistKind, type SmartPlaylist } from "../services/explore";
 import { TOAST_ERROR_OPTIONS } from "../constants/ui";
 import { PrimaryButton, SecondaryButton } from "./Atomic/Buttons";
 import { SpotifyIcon } from "./Atomic/Icons";
@@ -26,8 +28,6 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
   const hasSpotify = user?.providers?.SPOTIFY?.has === true;
   const id = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<SmartPlaylist | null>(null);
-  const [failed, setFailed] = useState(false);
   const [removed, setRemoved] = useState<Set<number>>(() => new Set());
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedPlaylist | null>(null);
@@ -36,16 +36,10 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
   useEffect(() => { tRef.current = t }, [t]);
   useFocusTrap(dialogRef, true, () => { if (!creating) onClose() });
 
-  useEffect(() => {
-    let cancelled = false;
-    getSmartPlaylist(kind)
-      .then((result) => { if (!cancelled) setData(result) })
-      .catch((e) => {
-        console.error(`Erreur lors du chargement de la playlist ${kind}`, e);
-        if (!cancelled) setFailed(true);
-      });
-    return () => { cancelled = true };
-  }, [getSmartPlaylist, kind]);
+  // Même cache que les pochettes de l'accueil : la liste déjà chargée s'affiche tout de suite, puis s'actualise
+  const query = useCachedData<SmartPlaylist>(user?.id, playlistCacheKey(kind, localDateKey()), () => getSmartPlaylist(kind), [getSmartPlaylist, kind]);
+  const data = query.data;
+  const failed = query.error != null && !data;
 
   const visible = useMemo(
     () => (data ? data.tracks.filter((track) => !removed.has(track.id)).slice(0, data.size) : []),

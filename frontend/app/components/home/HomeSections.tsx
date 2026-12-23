@@ -11,7 +11,7 @@ import { useCachedData } from "../../hooks/useCachedData";
 import { localDateKey } from "../../services/cache";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration } from "../../services/duration";
-import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type Memory, type PlaylistKind } from "../../services/explore";
+import { dateAtUtc, journalPath, playlistCacheKey, utcPeriodQuery, type Memories, type Memory, type PlaylistKind, type SmartPlaylist } from "../../services/explore";
 import { itemDetailPath } from "../../services/url";
 import { PILL_ACTION } from "../../styles/general";
 import SmartPlaylistDialog from "../SmartPlaylistDialog";
@@ -32,10 +32,11 @@ const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl 2x
 const DETAIL = "text-base text-gray-400";
 const ICON = { size: 15, className: "shrink-0 text-vert", "aria-hidden": true } as const;
 // Chaque playlist a sa couleur, reprise par sa pochette (couleurs déjà utilisées sur le site : vert, bleu, violet)
+// cover et ink : fond et texte sans pochettes de titres ; veil : voile léger posé sur les pochettes
 const PLAYLISTS = [
-  { kind: "discoveries", Icon: Sparkles, cover: "bg-vert text-black", tile: "bg-vert/15 text-vert" },
-  { kind: "timeless", Icon: InfinityIcon, cover: "bg-bleu text-white", tile: "bg-bleu/15 text-bleu" },
-  { kind: "gems", Icon: Gem, cover: "bg-purple-500 text-white", tile: "bg-purple-500/15 text-purple-400" },
+  { kind: "discoveries", Icon: Sparkles, cover: "bg-vert", ink: "text-black", veil: "bg-vert/35", tile: "bg-vert/15 text-vert" },
+  { kind: "timeless", Icon: InfinityIcon, cover: "bg-bleu", ink: "text-white", veil: "bg-bleu/35", tile: "bg-bleu/15 text-bleu" },
+  { kind: "gems", Icon: Gem, cover: "bg-purple-500", ink: "text-white", veil: "bg-purple-500/35", tile: "bg-purple-500/15 text-purple-400" },
 ] as const;
 
 /** Chiffre ou nom mis en avant dans une phrase */
@@ -50,8 +51,10 @@ const Pulse = ({ className, label }: { className: string; label?: string }) => l
  * Accueil connecté : quatre lignes de deux colonnes en zigzag (texte et visuel alternent de côté),
  * puis les playlists et le résumé en conclusion.
  */
-export default function HomeSections({ userId, today, weekly, loadMemories }: {
+export default function HomeSections({ userId, today, weekly, loadMemories, loadPlaylist }: {
   userId?: number;
+  /** Aperçu d'une playlist : ses 4 premiers titres habillent sa pochette */
+  loadPlaylist?: (kind: PlaylistKind) => Promise<SmartPlaylist>;
   today: TodayStats;
   weekly: WeeklyStats | null | undefined;
   loadMemories: () => Promise<Memories>;
@@ -71,7 +74,7 @@ export default function HomeSections({ userId, today, weekly, loadMemories }: {
           onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
       ))}
 
-      <PlaylistsRow onOpen={setPlaylist} />
+      <PlaylistsRow userId={userId} loadPlaylist={loadPlaylist} onOpen={setPlaylist} />
       <ShareRow weekly={weekly} />
       {playlist && <SmartPlaylistDialog kind={playlist} onClose={() => setPlaylist(null)} />}
     </section>
@@ -317,7 +320,11 @@ function MemoryRow({ kind, memories, loading, onPlaylist }: {
 }
 
 /** Ligne 5 — texte : les trois playlists ; visuel : leurs pochettes en éventail */
-function PlaylistsRow({ onOpen }: { onOpen: (kind: PlaylistKind) => void }) {
+function PlaylistsRow({ userId, loadPlaylist, onOpen }: {
+  userId?: number;
+  loadPlaylist?: (kind: PlaylistKind) => Promise<SmartPlaylist>;
+  onOpen: (kind: PlaylistKind) => void;
+}) {
   const { t } = useLanguage();
   const placement = [
     { left: "0%", top: "16%", rotate: "-9deg" },
@@ -349,16 +356,49 @@ function PlaylistsRow({ onOpen }: { onOpen: (kind: PlaylistKind) => void }) {
       </article>
       {/* Pochettes : la couleur, l'icône et le nom de chaque playlist */}
       <div aria-hidden="true" className="relative mx-auto aspect-[4/3] w-full max-w-md 2xl:max-w-xl">
-        {PLAYLISTS.map(({ kind, Icon, cover }, index) => (
-          <span key={kind} data-testid="playlist-cover"
-            className={`absolute flex aspect-square w-[52%] flex-col justify-between rounded-2xl p-5 shadow-2xl ring-1 ring-white/10 ${cover}`}
-            style={{ left: placement[index].left, top: placement[index].top, transform: `rotate(${placement[index].rotate})`, zIndex: index }}>
-            <Icon size={36} strokeWidth={2.2} />
-            <span className="text-lg font-bold leading-tight sm:text-xl">{t.explore.playlists[kind].title}</span>
-          </span>
+        {PLAYLISTS.map((playlist, index) => (
+          <PlaylistCover key={playlist.kind} playlist={playlist} userId={userId} load={loadPlaylist}
+            title={t.explore.playlists[playlist.kind].title}
+            style={{ left: placement[index].left, top: placement[index].top, transform: `rotate(${placement[index].rotate})`, zIndex: index }} />
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Pochette d'une playlist : les pochettes de ses 4 premiers titres en grille 2×2, sous un voile léger de sa couleur,
+ * l'icône en haut et le nom en bas. Sans titres (chargement, playlist vide), la couleur pleine.
+ */
+function PlaylistCover({ playlist, userId, load, title, style }: {
+  playlist: (typeof PLAYLISTS)[number];
+  userId?: number;
+  load?: (kind: PlaylistKind) => Promise<SmartPlaylist>;
+  title: string;
+  style: React.CSSProperties;
+}) {
+  const { kind, Icon, cover, ink, veil } = playlist;
+  const { data } = useCachedData(load ? userId : null, playlistCacheKey(kind, localDateKey()), () => load!(kind), [load, kind]);
+  const covers = (data?.tracks ?? []).slice(0, 4).map((track) => track.cover);
+  const hasCovers = covers.some(Boolean);
+
+  return (
+    <span data-testid="playlist-cover" style={style}
+      className={`absolute isolate flex aspect-square w-[52%] flex-col justify-between overflow-hidden rounded-2xl p-5 shadow-2xl ring-1 ring-white/10 ${cover} ${hasCovers ? "text-white" : ink}`}>
+      {hasCovers && <>
+        <span className="absolute inset-0 -z-10 grid grid-cols-2 grid-rows-2">
+          {[0, 1, 2, 3].map((i) => covers[i]
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img key={i} data-testid="playlist-track-cover" src={covers[i]!} alt="" className="size-full object-cover" />
+            : <span key={i} className="bg-black/30" />)}
+        </span>
+        {/* Voile de la couleur de la playlist, et un dégradé en bas pour garder le nom lisible */}
+        <span className={`absolute inset-0 -z-10 ${veil}`} />
+        <span className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-black/70 to-transparent" />
+      </>}
+      <Icon size={36} strokeWidth={2.2} className="drop-shadow" />
+      <span className="text-lg font-bold leading-tight drop-shadow sm:text-xl">{title}</span>
+    </span>
   );
 }
 

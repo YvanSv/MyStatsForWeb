@@ -43,6 +43,9 @@ export interface CreatedPlaylist { url: string; added: number }
 export interface ImportBatch { id: number; provider: string; created_at: string; undone_at: string | null; added: number; duplicates: number; skipped: number }
 export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | null }
 
+/** Clé de cache de l'aperçu d'une playlist : partagée par l'accueil (pochettes) et la fenêtre, renouvelée chaque jour */
+export const playlistCacheKey = (kind: PlaylistKind, day: string) => `playlist:${kind}:${day}`;
+
 export const todayUtc = () => new Date().toISOString().slice(0, 10);
 export const dateAtUtc = (value: string) => new Date(`${value}T00:00:00Z`);
 

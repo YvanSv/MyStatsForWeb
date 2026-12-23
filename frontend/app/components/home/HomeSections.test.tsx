@@ -162,6 +162,24 @@ describe("HomeSections", () => {
     expect(covers.map((cover) => cover.className.match(/bg-(vert|bleu|purple-500)\b/)![1])).toEqual(["vert", "bleu", "purple-500"]);
   });
 
+  it("habille chaque pochette des 4 premiers titres de la playlist, sous un voile de sa couleur", async () => {
+    const tracks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, name: `T${i}`, cover: i === 2 ? null : `https://img/p${i}.jpg` }));
+    const loadPlaylist = vi.fn(async (kind: string) => ({ kind, size: 10, cutoff: null, tracks: kind === "gems" ? [] : tracks(6) }) as never);
+    await renderSections({ loadPlaylist });
+    expect(loadPlaylist.mock.calls.map(([kind]) => kind)).toEqual(["discoveries", "timeless", "gems"]);
+    const [discoveries, , gems] = screen.getAllByTestId("playlist-cover");
+    // Grille 2×2 : les 4 premiers titres seulement, une case vide pour un titre sans pochette
+    expect(within(discoveries).getAllByTestId("playlist-track-cover").map((img) => img.getAttribute("src")))
+      .toEqual(["https://img/p0.jpg", "https://img/p1.jpg", "https://img/p3.jpg"]);
+    expect(discoveries.querySelector(".bg-vert\\/35")).not.toBeNull();
+    // L'icône en haut et le nom en bas restent
+    expect(discoveries).toHaveTextContent(t.explore.playlists.discoveries.title);
+    expect(discoveries.querySelector("svg")).not.toBeNull();
+    // Playlist vide : la couleur pleine, sans grille
+    expect(within(gems).queryAllByTestId("playlist-track-cover")).toHaveLength(0);
+    expect(gems).toHaveClass("bg-purple-500");
+  });
+
   it("montre un aperçu du résumé avec les données de la semaine", async () => {
     await renderSections();
     expect(screen.getByRole("article", { name: t.home.shareTitle })).toHaveTextContent(t.home.feed.shareSentence);
