@@ -54,7 +54,6 @@ export const API_ENDPOINTS = {
   JOURNAL: `${API_MY_DATA}/journal`,
   LIBRARY_SEARCH: `${API_MY_DATA}/search`,
   COMPARISON: `${API_MY_DATA}/compare`,
-  MEMORIES: `${API_MY_DATA}/memories`,
   // Gabarit : {kind} vaut rediscover | discoveries | timeless | year_ago | gems
   PLAYLIST_PREVIEW: `${API_MY_DATA}/playlists/{kind}`,
   PLAYLISTS: `${API_MY_DATA}/playlists`,

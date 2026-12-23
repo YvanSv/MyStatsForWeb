@@ -1,6 +1,6 @@
 """Ce que l'utilisateur peut encore écouter : morceaux toutes versions confondues, titres retirés de Spotify.
 
-Partagé par les playlists intelligentes et les souvenirs de l'accueil.
+Utilisé par les playlists intelligentes (dont les lignes « Il y a un an » et « À redécouvrir » de l'accueil sont l'aperçu).
 """
 import asyncio
 import logging
@@ -51,14 +51,6 @@ def spotify_ids(track_ids=None):
     if track_ids is not None:
         query = query.where(TrackMapping.track_id.in_(track_ids))
     return query.group_by(TrackMapping.track_id)
-
-
-def listens_only_on_spotify(db, user_id):
-    """Vrai si toutes les écoutes importées viennent de Spotify : un titre retiré de Spotify lui est alors perdu.
-    Avec une autre source (Apple Music…), il peut encore l'écouter ailleurs."""
-    other = db.exec(select(TrackHistory.id).where(TrackHistory.user_id == user_id,
-                                                  TrackHistory.provider != MusicProvider.SPOTIFY).limit(1)).first()
-    return other is None
 
 
 def _known(user_id, spotify_id):

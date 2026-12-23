@@ -11,7 +11,7 @@ import { useCachedData } from "../../hooks/useCachedData";
 import { localDateKey } from "../../services/cache";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration } from "../../services/duration";
-import { dateAtUtc, journalPath, playlistCacheKey, utcPeriodQuery, type Memories, type Memory, type PlaylistKind, type SmartPlaylist } from "../../services/explore";
+import { dateAtUtc, journalPath, playlistCacheKey, utcPeriodQuery, type Memory, type PlaylistKind, type SmartPlaylist } from "../../services/explore";
 import { itemDetailPath } from "../../services/url";
 import { PILL_ACTION } from "../../styles/general";
 import SmartPlaylistDialog from "../SmartPlaylistDialog";
@@ -51,39 +51,51 @@ const Pulse = ({ className, label }: { className: string; label?: string }) => l
  * Accueil connecté : quatre lignes de deux colonnes en zigzag (texte et visuel alternent de côté),
  * puis les playlists et le résumé en conclusion.
  */
-export default function HomeSections({ userId, today, weekly, loadMemories, loadPlaylist }: {
+export default function HomeSections({ userId, today, weekly, loadPlaylist }: {
   userId?: number;
   /** Aperçu d'une playlist : ses 4 premiers titres habillent sa pochette */
   loadPlaylist?: (kind: PlaylistKind) => Promise<SmartPlaylist>;
   today: TodayStats;
   weekly: WeeklyStats | null | undefined;
-  loadMemories: () => Promise<Memories>;
 }) {
   const { t } = useLanguage();
   const [playlist, setPlaylist] = useState<PlaylistKind | null>(null);
-  // Souvenirs datés (« il y a un an ») : gardés pour la journée, rechargés en arrière-plan
-  const { data: memories, loading: memoriesLoading } = useCachedData(userId, `home:memories:${localDateKey()}`, loadMemories, [loadMemories]);
-  // « À redécouvrir » : les 3 premiers titres de la playlist du même nom (même cache que sa fenêtre)
-  const { data: rediscover, loading: rediscoverLoading } = useCachedData(loadPlaylist ? userId : null,
-    playlistCacheKey("rediscover", localDateKey()), () => loadPlaylist!("rediscover"), [loadPlaylist]);
-  const forgotten: Memory[] | null = rediscover ? rediscover.tracks.map((track) => ({
-    id: track.id, name: track.name, plays: track.plays, last_date: track.last_date ?? "", artist: track.artist, image: track.cover,
-  })) : null;
+  // « Il y a un an » et « À redécouvrir » : les 3 premiers titres des playlists du même nom (même cache que leur fenêtre)
+  const yearAgo = usePlaylistPreview(userId, "year_ago", loadPlaylist);
+  const rediscover = usePlaylistPreview(userId, "rediscover", loadPlaylist);
+  // year_ago : cutoff = 1er du mois visé, l'an dernier
+  const yearAgoRange = yearAgo.playlist?.cutoff ? monthRange(yearAgo.playlist.cutoff) : null;
 
   return (
     <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 2xl:max-w-[88rem]">
       <h2 id="home-sections-title" className="sr-only">{t.home.weekly.title}</h2>
       <WeekRow today={today} weekly={weekly} />
       <ArtistsRow weekly={weekly} />
-      <MemoryRow kind="anniversary" tracks={memories?.anniversary ?? null} range={memories} loading={memoriesLoading}
+      <MemoryRow kind="anniversary" tracks={yearAgo.tracks} range={yearAgoRange} loading={yearAgo.loading}
         onPlaylist={() => setPlaylist("year_ago")} />
-      <MemoryRow kind="forgotten" tracks={forgotten} loading={rediscoverLoading} onPlaylist={() => setPlaylist("rediscover")} />
+      <MemoryRow kind="forgotten" tracks={rediscover.tracks} loading={rediscover.loading} onPlaylist={() => setPlaylist("rediscover")} />
 
       <PlaylistsRow userId={userId} loadPlaylist={loadPlaylist} onOpen={setPlaylist} />
       <ShareRow weekly={weekly} />
       {playlist && <SmartPlaylistDialog kind={playlist} onClose={() => setPlaylist(null)} />}
     </section>
   );
+}
+
+/** Aperçu d'une playlist pour une ligne de l'accueil, au format des souvenirs ; partage le cache de la fenêtre */
+function usePlaylistPreview(userId: number | undefined, kind: PlaylistKind, load?: (kind: PlaylistKind) => Promise<SmartPlaylist>) {
+  const { data, loading } = useCachedData(load ? userId : null, playlistCacheKey(kind, localDateKey()), () => load!(kind), [load, kind]);
+  const tracks: Memory[] | null = data ? data.tracks.map((track) => ({
+    id: track.id, name: track.name, plays: track.plays, last_date: track.last_date ?? "", artist: track.artist, image: track.cover,
+  })) : null;
+  return { playlist: data, tracks, loading };
+}
+
+/** Premier et dernier jour du mois d'une date AAAA-MM-JJ */
+function monthRange(day: string) {
+  const first = dateAtUtc(`${day.slice(0, 7)}-01`);
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0));
+  return { start: first.toISOString().slice(0, 10), end: last.toISOString().slice(0, 10) };
 }
 
 /** Ligne 1 — texte : la semaine en une phrase et aujourd'hui ; visuel : les barres des 7 jours */
@@ -270,8 +282,8 @@ function MemoryRow({ kind, tracks: all, range, loading, onPlaylist }: {
   kind: "anniversary" | "forgotten";
   /** null : pas encore chargés (ou indisponibles) */
   tracks: Memory[] | null;
-  /** Semaine de l'anniversaire, pour « Il y a un an » */
-  range?: Pick<Memories, "start" | "end"> | null;
+  /** Mois visé, pour « Il y a un an » */
+  range?: { start: string; end: string } | null;
   loading: boolean;
   onPlaylist: () => void;
 }) {
@@ -279,6 +291,8 @@ function MemoryRow({ kind, tracks: all, range, loading, onPlaylist }: {
   const dict = t.explore;
   const anniversary = kind === "anniversary";
   const date = new Intl.DateTimeFormat(t.common.locale, { dateStyle: "medium", timeZone: "UTC" });
+  // Comme la fenêtre de la playlist : « décembre 2025 »
+  const month = new Intl.DateTimeFormat(t.common.locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const number = new Intl.NumberFormat(t.common.locale);
   const tracks = all?.slice(0, 3) ?? [];
   const id = `memory-${kind}`;
@@ -293,7 +307,7 @@ function MemoryRow({ kind, tracks: all, range, loading, onPlaylist }: {
         <p className={SENTENCE}>{anniversary ? t.home.feed.yearAgo : t.home.feed.forgotten}</p>
         {anniversary && range && (
           <Link href={journalPath(range.start, range.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
-            {date.format(dateAtUtc(range.start))} – {date.format(dateAtUtc(range.end))}
+            {month.format(dateAtUtc(range.start))}
           </Link>
         )}
         {!all ? (loading ? <div className="mt-5 flex flex-col gap-3"><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /></div> : null)

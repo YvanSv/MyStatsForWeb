@@ -33,7 +33,6 @@ export interface Comparison extends ListeningChanges {
 }
 // artist et image (pochette de l'album) : affichés sur l'accueil
 export type Memory = ItemRef & { plays: number; last_date: string; artist?: string | null; image?: string | null };
-export interface Memories { start: string; end: string; anniversary: Memory[] }
 export const PLAYLIST_KINDS = ["rediscover", "discoveries", "timeless", "year_ago", "gems"] as const;
 export type PlaylistKind = typeof PLAYLIST_KINDS[number];
 export type PlaylistTrack = ItemRef & { artist: string | null; cover: string | null; plays: number; months: number; rating: number; last_date?: string | null };

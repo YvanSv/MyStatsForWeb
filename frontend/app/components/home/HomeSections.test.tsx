@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "../../constants/locales/lang";
 import type { WeeklyStats } from "../../hooks/apiTypes";
-import type { Memories } from "../../services/explore";
+import type { PlaylistKind, SmartPlaylist } from "../../services/explore";
 import HomeSections from "./HomeSections";
 
 vi.mock("../../context/languageContext", async () => {
@@ -23,15 +23,16 @@ const WEEKLY: WeeklyStats = {
   discoveries: [{ id: 15, name: "nouveau groupe", image: null }, { id: 16, name: "Avec image", image: "https://img/16.jpg" }],
   daily: DAILY,
 };
-const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, last_date: "2025-01-02", artist: `Artiste ${id}`, image: id === 1 ? "https://img/c1.jpg" : null });
-const MEMORIES = {
-  start: "2025-12-01", end: "2025-12-31",
-  anniversary: [track(1), track(2), track(3), track(4)],
-} as unknown as Memories;
+const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, months: 1, rating: 5 - id, last_date: "2025-12-02",
+  artist: `Artiste ${id}`, cover: id === 1 ? "https://img/c1.jpg" : null });
+// « Il y a un an ce mois-ci » : 4 titres de décembre 2025 ; les autres playlists sont vides
+const PLAYLISTS = async (kind: PlaylistKind): Promise<SmartPlaylist> => kind === "year_ago"
+  ? { kind, size: 30, cutoff: "2025-12-01", tracks: [track(1), track(2), track(3), track(4)] }
+  : { kind, size: 30, cutoff: null, tracks: [] };
 
 const renderSections = async (props: Partial<Parameters<typeof HomeSections>[0]> = {}) => {
   await act(async () => {
-    render(<HomeSections userId={1} today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
+    render(<HomeSections userId={1} today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadPlaylist={PLAYLISTS} {...props} />);
   });
 };
 
@@ -59,7 +60,7 @@ describe("HomeSections", () => {
   });
 
   it("affiche l'artiste en hausse avec sa photo et un fond flouté", async () => {
-    const { container } = render(<HomeSections userId={1} today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
+    const { container } = render(<HomeSections userId={1} today={null} weekly={WEEKLY} loadPlaylist={PLAYLISTS} />);
     await act(async () => {});
     expect(screen.getByRole("link", { name: `${feed.risingBefore} Bekar` })).toHaveAttribute("href", "/my/artists/8");
     expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });
@@ -86,7 +87,7 @@ describe("HomeSections", () => {
   });
 
   it("limite les souvenirs à trois titres et affiche l'état vide", async () => {
-    await renderSections({ loadPlaylist: async (kind) => ({ kind, size: 30, cutoff: null, tracks: [] }) });
+    await renderSections();
     expect(screen.getByText("Titre 3")).toBeVisible();
     expect(screen.queryByText("Titre 4")).toBeNull();
     expect(screen.getByText(t.explore.noForgotten)).toBeVisible();
@@ -126,7 +127,7 @@ describe("HomeSections", () => {
   });
 
   it("affiche des squelettes pendant le chargement de la semaine et du jour", async () => {
-    await renderSections({ today: undefined, weekly: undefined, loadMemories: () => new Promise(() => {}) });
+    await renderSections({ today: undefined, weekly: undefined, loadPlaylist: () => new Promise(() => {}) });
     expect(screen.getByRole("article", { name: t.home.today })).toHaveAttribute("aria-busy", "true");
     expect(screen.getAllByText(t.home.loading)).toHaveLength(2);
     expect(screen.queryByRole("link", { name: t.home.weekly.viewTracks })).toBeNull();
@@ -151,6 +152,9 @@ describe("HomeSections", () => {
     await renderSections();
     const yearAgo = screen.getByRole("article", { name: t.explore.yearAgo });
     expect(yearAgo).toHaveTextContent("Titre 1Artiste 1");
+    // Le mois de la playlist « Il y a un an ce mois-ci », vers le journal de ce mois
+    expect(within(yearAgo).getByRole("link", { name: "décembre 2025" })).toHaveAttribute("href", "/my/journal?start=2025-12-01&end=2025-12-31");
+    expect(within(yearAgo).getAllByRole("link", { name: /Titre 1/ })[0]).toHaveAttribute("href", expect.stringContaining("2025-12-01"));
     const covers = screen.getAllByTestId("cover");
     // Trois pochettes par souvenir ; un carré neutre quand la pochette manque
     expect(covers).toHaveLength(6);
@@ -183,7 +187,7 @@ describe("HomeSections", () => {
     const tracks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, name: `T${i}`, cover: i === 2 ? null : `https://img/p${i}.jpg` }));
     const loadPlaylist = vi.fn(async (kind: string) => ({ kind, size: 10, cutoff: null, tracks: kind === "gems" ? [] : tracks(6) }) as never);
     await renderSections({ loadPlaylist });
-    expect(new Set(loadPlaylist.mock.calls.map(([kind]) => kind))).toEqual(new Set(["discoveries", "timeless", "gems", "rediscover"]));
+    expect(new Set(loadPlaylist.mock.calls.map(([kind]) => kind))).toEqual(new Set(["discoveries", "timeless", "gems", "rediscover", "year_ago"]));
     const [discoveries, , gems] = screen.getAllByTestId("playlist-cover");
     // Grille 2×2 : les 4 premiers titres seulement, une case vide pour un titre sans pochette
     expect(within(discoveries).getAllByTestId("playlist-track-cover").map((img) => img.getAttribute("src")))

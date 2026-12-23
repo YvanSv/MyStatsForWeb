@@ -15,7 +15,7 @@ export const frExplore = {
   difference: "Écart B − A", changesByType: "Évolution du nombre d’écoutes",
   rises: "Plus écoutés en B", falls: "Moins écoutés en B", noChanges: "Aucun changement sur ces périodes.",
   memories: "Souvenirs musicaux", yearAgo: "Il y a un an", forgotten: "À redécouvrir",
-  noAnniversary: "Aucune écoute enregistrée pour cette semaine-là.", noForgotten: "Aucun ancien favori à redécouvrir.",
+  noAnniversary: "Aucun titre écouté au moins deux fois ce mois-là.", noForgotten: "Aucun ancien favori à redécouvrir.",
   playlistButton: "Créer une playlist", playlistsTitle: "Playlists pour toi",
   playlists: {
     rediscover: {
@@ -80,7 +80,7 @@ export const enExplore: typeof frExplore = {
   difference: "Change B − A", changesByType: "Changes in play counts",
   rises: "Played more in B", falls: "Played less in B", noChanges: "No changes between these periods.",
   memories: "Listening memories", yearAgo: "A year ago", forgotten: "Rediscover",
-  noAnniversary: "No saved plays for that week.", noForgotten: "No old favorites to rediscover.",
+  noAnniversary: "No track played at least twice that month.", noForgotten: "No old favorites to rediscover.",
   playlistButton: "Create a playlist", playlistsTitle: "Playlists for you",
   playlists: {
     rediscover: {

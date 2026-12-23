@@ -5,7 +5,7 @@ import { API_ENDPOINTS } from "../constants/routes";
 import { useApi } from "./useApi";
 import type { ItemDetail, ItemType, QueryFilters, RankingItem, RankingMetadata, TodayStats, WeeklyStats } from "./apiTypes";
 import { pathSegment } from "../services/url";
-import type { CreatedPlaylist, Memories, PlaylistKind, SmartPlaylist } from "../services/explore";
+import type { CreatedPlaylist, PlaylistKind, SmartPlaylist } from "../services/explore";
 import type { DataFormat } from "../resume/interfaces";
 import { rankingQuery } from "../services/rankingQuery";
 
@@ -35,7 +35,6 @@ export const useApiMyDatas = () => {
   const refreshUserData = useCallback(() => request(API_ENDPOINTS.REFRESH_USER_DATA), [request]);
   const getTodayStats = useCallback(() => request<TodayStats>(API_ENDPOINTS.TODAY_STATS), [request]);
   const getWeeklyStats = useCallback(() => request<WeeklyStats>(API_ENDPOINTS.WEEKLY_STATS), [request]);
-  const getMemories = useCallback(() => request<Memories>(API_ENDPOINTS.MEMORIES), [request]);
   const getSmartPlaylist = useCallback((kind: PlaylistKind) =>
     request<SmartPlaylist>(API_ENDPOINTS.PLAYLIST_PREVIEW.replace("{kind}", kind)), [request]);
   const createPlaylist = useCallback((name: string, description: string, trackIds: number[]) =>
@@ -54,11 +53,11 @@ export const useApiMyDatas = () => {
 
   return useMemo(() => ({
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
-    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories,
+    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats,
     getSmartPlaylist, createPlaylist
   }), [
     loading, getItemDetail, getTracks, getArtists, getAlbums, getResumeStats,
-    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats, getMemories,
+    getTracksMetadata, getArtistsMetadata, getAlbumsMetadata, refreshUserData, getTodayStats, getWeeklyStats,
     getSmartPlaylist, createPlaylist
   ]);
 };
