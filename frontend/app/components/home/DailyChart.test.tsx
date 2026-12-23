@@ -21,6 +21,13 @@ describe("DailyChart", () => {
     expect(last).toHaveClass("group");
   });
 
+  it("écrit le jour en toutes lettres sous chaque barre", () => {
+    render(<DailyChart days={DAYS} />);
+    const [first, last] = screen.getAllByRole("listitem");
+    expect(within(first).getByText("vendredi")).toBeInTheDocument();
+    expect(within(last).getByText("samedi")).toBeInTheDocument();
+  });
+
   it("garde un texte complet pour les lecteurs d'écran, sans infobulle native", () => {
     render(<DailyChart days={DAYS} />);
     const [first] = screen.getAllByRole("listitem");

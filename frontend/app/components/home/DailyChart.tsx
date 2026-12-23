@@ -6,7 +6,7 @@ import { dateAtUtc } from "../../services/explore";
 export default function DailyChart({ days, className = "h-36" }: { days: { date: string; minutes: number }[]; className?: string }) {
   const { t } = useLanguage();
   const locale = t.common.locale;
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
   const longDay = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const shortDay = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const max = Math.max(1, ...days.map((day) => day.minutes));
@@ -31,8 +31,9 @@ export default function DailyChart({ days, className = "h-36" }: { days: { date:
                 </span>
               </span>
             </span>
-            <span aria-hidden="true" className={`text-[11px] capitalize ${last ? "font-semibold text-gray-200" : "text-gray-400"}`}>
-              {weekday.format(dateAtUtc(day.date)).replace(".", "")}
+            {/* Jour en toutes lettres ; truncate au cas où la barre serait plus étroite que « mercredi » */}
+            <span aria-hidden="true" className={`max-w-full truncate text-[11px] capitalize sm:text-xs ${last ? "font-semibold text-gray-200" : "text-gray-400"}`}>
+              {weekday.format(dateAtUtc(day.date))}
             </span>
           </li>
         );
