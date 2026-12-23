@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
 import { FRONT_ROUTES } from "../constants/routes";
@@ -15,11 +15,12 @@ const h = vi.hoisted(() => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   spotify: {} as Record<string, any>,
   push: vi.fn(),
+  pathname: "/",
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: h.push }),
-  usePathname: () => "/",
+  usePathname: () => h.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("next/link", () => ({
@@ -42,6 +43,7 @@ vi.mock("../context/languageContext", async () => {
   const { languages } = await import("../constants/locales/lang");
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
 });
+vi.mock("./LibrarySearch", () => ({ default: () => null }));
 vi.mock("./small_elements/SpotifyLiveCard", () => ({
   default: (props: { isListening: boolean; data: { title?: string }; currentProgress: number; size: string }) => (
     <div data-testid="live-card" data-listening={String(props.isListening)} data-progress={props.currentProgress} data-size={props.size}>
@@ -54,10 +56,11 @@ vi.mock("./small_elements/SpotifyLiveCard", () => ({
 
 const makeUser = (overrides = {}) => ({ id: 1, user_name: "Yvan", avatar: "https://img/avatar.png", ...overrides });
 const pcNav = () => screen.getAllByRole("navigation")[0];
-const burger = (container: HTMLElement) => container.querySelector("button.md\\:hidden") as HTMLButtonElement;
+const burger = (container: HTMLElement) => container.querySelector('button[aria-controls="menu-mobile"]') as HTMLButtonElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.pathname = "/";
   h.auth = { isLoggedIn: true, user: makeUser(), logout: vi.fn() };
   h.spotify = { listening: { is_listening: false, data: null }, localProgress: 0 };
 });
@@ -78,161 +81,193 @@ describe("Header – logo", () => {
     expect(h.push).toHaveBeenCalledWith("/");
   });
 });
+const MY_STATS_PATHS = [
+  FRONT_ROUTES.MY_RANKINGS, FRONT_ROUTES.MY_TRACKS, FRONT_ROUTES.MY_ALBUMS, FRONT_ROUTES.MY_ARTISTS,
+  FRONT_ROUTES.DASHBOARD, FRONT_ROUTES.MY_JOURNAL, FRONT_ROUTES.MY_COMPARE,
+];
+const GLOBAL_PATHS = [FRONT_ROUTES.GLOBAL_TRACKS, FRONT_ROUTES.GLOBAL_ALBUMS, FRONT_ROUTES.GLOBAL_ARTISTS];
+const SHARE_PATHS = [FRONT_ROUTES.PROFILE, FRONT_ROUTES.PROFILE_EDIT, FRONT_ROUTES.RESUME];
+const HELP_PATHS = [FRONT_ROUTES.HELP, FRONT_ROUTES.ABOUT];
+const ACCOUNT_PATHS = [FRONT_ROUTES.ACCOUNT, FRONT_ROUTES.IMPORT, FRONT_ROUTES.SETTINGS];
+const ADMIN_PATHS = [FRONT_ROUTES.ADMIN, FRONT_ROUTES.ADMIN_CONFLICTS, FRONT_ROUTES.ADMIN_CREATE_REQUESTS, FRONT_ROUTES.ADMIN_MERGE_REQUESTS];
+
+const trigger = (label: string) => within(pcNav()).getByRole("button", { name: label });
+const panelOf = (label: string) => document.getElementById(trigger(label).getAttribute("aria-controls")!)!;
+const hrefsIn = (root: HTMLElement) => Array.from(root.querySelectorAll("a")).map((a) => a.getAttribute("href"));
 
 describe("Header – navigation principale", () => {
-  it("affiche les quatre entrées de navigation", () => {
+  it("affiche les menus Mes stats, Communauté, Partager et Aide quand on est connecté", () => {
     render(<Header />);
-    const nav = within(pcNav());
-    for (const label of [dict.rankings, dict.dashboard, dict.publicProfile, dict.help]) {
-      expect(nav.getAllByRole("link", { name: label }).length).toBeGreaterThan(0);
+    const labels = within(pcNav()).getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual([dict.myStats, dict.global, dict.share, dict.help]);
+  });
+
+  it("n'affiche que Communauté et Aide à un visiteur", () => {
+    h.auth = { isLoggedIn: false, user: null, logout: vi.fn() };
+    render(<Header />);
+    const labels = within(pcNav()).getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual([dict.global, dict.help]);
+  });
+
+  it("range chaque page dans son menu", () => {
+    render(<Header />);
+    expect(hrefsIn(panelOf(dict.myStats))).toEqual(MY_STATS_PATHS);
+    expect(hrefsIn(panelOf(dict.global))).toEqual(GLOBAL_PATHS);
+    expect(hrefsIn(panelOf(dict.share))).toEqual(SHARE_PATHS);
+    expect(hrefsIn(panelOf(dict.help))).toEqual(HELP_PATHS);
+  });
+
+  it("donne un titre et une description à chaque page", () => {
+    render(<Header />);
+    const panel = panelOf(dict.myStats);
+    expect(panel).toHaveTextContent(dict.items.journal.title);
+    expect(panel).toHaveTextContent(dict.items.journal.desc);
+  });
+
+  it("garde les menus fermés par défaut", () => {
+    render(<Header />);
+    for (const label of [dict.myStats, dict.global, dict.share, dict.help]) {
+      expect(trigger(label)).toHaveAttribute("aria-expanded", "false");
+      expect(panelOf(label)).not.toBeVisible();
     }
   });
 
-  it.each([
-    [dict.rankings, FRONT_ROUTES.MY_RANKINGS],
-    [dict.dashboard, FRONT_ROUTES.DASHBOARD],
-    [dict.publicProfile, FRONT_ROUTES.PROFILE],
-    [dict.help, FRONT_ROUTES.HELP],
-  ])("l'entrée principale « %s » est un vrai lien vers %s", (label, path) => {
-    render(<Header />);
-    // Le premier lien portant ce nom est l'entrée principale (avant son sous-menu)
-    expect(within(pcNav()).getAllByRole("link", { name: label })[0]).toHaveAttribute("href", path);
-  });
-
-  it("n'utilise plus router.push pour les entrées de navigation (liens natifs)", async () => {
+  it("ouvre un menu au clic et le referme au second clic", async () => {
     const user = userEvent.setup();
     render(<Header />);
-    await user.click(within(pcNav()).getAllByRole("link", { name: dict.dashboard })[0]);
-    expect(h.push).not.toHaveBeenCalled();
+    await user.click(trigger(dict.global));
+    expect(trigger(dict.global)).toHaveAttribute("aria-expanded", "true");
+    expect(within(panelOf(dict.global)).getByRole("link", { name: new RegExp(dict.items.globalAlbums.title) })).toBeVisible();
+    await user.click(trigger(dict.global));
+    expect(trigger(dict.global)).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("propose le sous-menu des classements (titres, albums, artistes) sous forme de liens", () => {
+  it("ouvre et referme un menu au clavier (Entrée sur le bouton, sans survol)", () => {
     render(<Header />);
-    const nav = within(pcNav());
-    expect(nav.getByRole("link", { name: dict.tracks })).toHaveAttribute("href", "/my/tracks");
-    expect(nav.getByRole("link", { name: dict.albums })).toHaveAttribute("href", "/my/albums");
-    expect(nav.getByRole("link", { name: dict.artists })).toHaveAttribute("href", "/my/artists");
+    fireEvent.click(trigger(dict.share));
+    expect(panelOf(dict.share)).toBeVisible();
+    fireEvent.click(trigger(dict.share));
+    expect(panelOf(dict.share)).not.toBeVisible();
   });
 
-  it("ne génère jamais de double slash dans les chemins du sous-menu des classements", () => {
+  it("ouvre un menu au survol et le referme quand la souris s'en va", async () => {
+    const user = userEvent.setup();
     render(<Header />);
-    const nav = within(pcNav());
-    for (const name of [dict.tracks, dict.albums, dict.artists]) {
-      expect(nav.getByRole("link", { name }).getAttribute("href")).not.toContain("//");
-    }
+    await user.hover(trigger(dict.help));
+    expect(panelOf(dict.help)).toBeVisible();
+    await user.unhover(trigger(dict.help));
+    expect(panelOf(dict.help)).not.toBeVisible();
   });
 
-  it("propose le sous-menu du profil public (profil, import, compte) sous forme de liens", () => {
+  it("referme le menu avec Échap", async () => {
+    const user = userEvent.setup();
     render(<Header />);
-    const nav = within(pcNav());
-    // [0] = lien principal, [1] = entrée du sous-menu
-    expect(nav.getAllByRole("link", { name: dict.publicProfile })[1]).toHaveAttribute("href", FRONT_ROUTES.PROFILE);
-    expect(nav.getByRole("link", { name: dict.import })).toHaveAttribute("href", FRONT_ROUTES.IMPORT);
-    expect(nav.getByRole("link", { name: dict.myAccount })).toHaveAttribute("href", FRONT_ROUTES.ACCOUNT);
+    await user.click(trigger(dict.myStats));
+    await user.keyboard("{Escape}");
+    expect(panelOf(dict.myStats)).not.toBeVisible();
   });
 
-  it("le dashboard et l'aide n'ont pas de sous-menu", () => {
+  it("referme le menu au clic sur une page", async () => {
+    const user = userEvent.setup();
     render(<Header />);
-    const nav = within(pcNav());
-    expect(nav.getAllByRole("link", { name: dict.dashboard })).toHaveLength(1);
-    expect(nav.getAllByRole("link", { name: dict.help })).toHaveLength(1);
+    await user.click(trigger(dict.myStats));
+    await user.click(within(panelOf(dict.myStats)).getByRole("link", { name: new RegExp(dict.items.tracks.title) }));
+    expect(panelOf(dict.myStats)).not.toBeVisible();
+  });
+
+  it("met en avant la page ouverte et son menu", () => {
+    h.pathname = FRONT_ROUTES.MY_TRACKS;
+    render(<Header />);
+    expect(panelOf(dict.myStats).querySelector(`a[href="${FRONT_ROUTES.MY_TRACKS}"]`)).toHaveAttribute("aria-current", "page");
+    // La vue d'ensemble (/my) ne s'allume que sur sa propre page
+    expect(panelOf(dict.myStats).querySelector(`a[href="${FRONT_ROUTES.MY_RANKINGS}"]`)).not.toHaveAttribute("aria-current");
+    expect(trigger(dict.myStats)).toHaveClass("text-vert");
+    expect(trigger(dict.global)).not.toHaveClass("text-vert");
+  });
+
+  it("n'allume pas le profil public sur la page de modification du profil", () => {
+    h.pathname = FRONT_ROUTES.PROFILE_EDIT;
+    render(<Header />);
+    const panel = panelOf(dict.share);
+    expect(panel.querySelector(`a[href="${FRONT_ROUTES.PROFILE}"]`)).not.toHaveAttribute("aria-current");
+    expect(panel.querySelector(`a[href="${FRONT_ROUTES.PROFILE_EDIT}"]`)).toHaveAttribute("aria-current", "page");
   });
 });
 
 describe("Header – utilisateur déconnecté", () => {
-  beforeEach(() => {
-    h.auth = { isLoggedIn: false, user: null, logout: vi.fn() };
-  });
+  beforeEach(() => { h.auth = { isLoggedIn: false, user: null, logout: vi.fn() }; });
 
-  it("affiche le bouton de connexion et pas le menu utilisateur", () => {
-    render(<Header />);
-    expect(screen.getByRole("button", { name: dict.login })).toBeInTheDocument();
-    expect(screen.queryByAltText("Aperçu de l'avatar")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: dict.logout })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: dict.settings })).not.toBeInTheDocument();
-  });
-
-  it("redirige vers la page d'authentification au clic sur « Se connecter »", async () => {
+  it("affiche le bouton de connexion qui mène à la page d'authentification", async () => {
     const user = userEvent.setup();
     render(<Header />);
     await user.click(screen.getByRole("button", { name: dict.login }));
     expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.AUTH);
   });
 
-  it("n'affiche pas la pastille Spotify, même si des données d'écoute existent", () => {
+  it("n'affiche ni menu utilisateur ni pastille d'écoute", () => {
     h.spotify.listening = { is_listening: true, data: { cover_url: "c.png", title: "Song" } };
     render(<Header />);
+    expect(screen.queryByRole("button", { name: /Yvan/ })).not.toBeInTheDocument();
     expect(screen.queryByText(dict.live)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("live-card")).not.toBeInTheDocument();
   });
 });
 
-describe("Header – utilisateur connecté", () => {
-  it("affiche l'avatar et le nom de l'utilisateur", () => {
-    render(<Header />);
-    expect(screen.getByAltText("Aperçu de l'avatar")).toHaveAttribute("src", "https://img/avatar.png");
-    expect(screen.getByText("Yvan")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: dict.login })).not.toBeInTheDocument();
-  });
+describe("Header – menu utilisateur", () => {
+  const userButton = () => screen.getByRole("button", { name: /Yvan/ });
+  const userPanel = () => document.getElementById("menu-user")!;
 
-  it("utilise « Username » quand le nom d'utilisateur est vide ou absent", () => {
-    h.auth.user = makeUser({ user_name: "" });
-    render(<Header />);
-    expect(screen.getByText("Nom d'utilisateur")).toBeInTheDocument();
-  });
-
-  it("utilise « Username » quand l'utilisateur n'est pas encore chargé", () => {
-    h.auth.user = null;
-    render(<Header />);
-    expect(screen.getByText("Nom d'utilisateur")).toBeInTheDocument();
-  });
-
-  it("redirige vers le compte au clic sur le bouton profil", async () => {
+  it("est fermé par défaut et s'ouvre au clic sur l'avatar", async () => {
     const user = userEvent.setup();
     render(<Header />);
-    await user.click(screen.getByAltText("Aperçu de l'avatar"));
-    expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.ACCOUNT);
+    expect(userPanel()).not.toBeVisible();
+    await user.click(userButton());
+    expect(userButton()).toHaveAttribute("aria-expanded", "true");
+    expect(userPanel()).toBeVisible();
   });
 
-  it.each([
-    [dict.settings, FRONT_ROUTES.SETTINGS],
-    [dict.import, FRONT_ROUTES.IMPORT],
-    [dict.myAccount, FRONT_ROUTES.ACCOUNT],
-  ])("le menu utilisateur contient le lien « %s » vers %s", (label, path) => {
+  it("mène au profil public, au compte, à l'import et aux paramètres", () => {
     render(<Header />);
-    const links = screen.getAllByRole("link", { name: label });
-    expect(links[links.length - 1]).toHaveAttribute("href", path);
+    expect(hrefsIn(userPanel())).toEqual([FRONT_ROUTES.PROFILE, ...ACCOUNT_PATHS]);
+    expect(userPanel()).toHaveTextContent(dict.viewProfile);
   });
 
-  it("affiche le lien Administration uniquement pour un administrateur", () => {
-    const { unmount } = render(<Header />);
-    expect(screen.queryByRole("link", { name: dict.admin })).toBeNull();
-    unmount();
+  it("ajoute les pages d'administration pour un administrateur", () => {
     h.auth.user = makeUser({ isAdmin: true });
     render(<Header />);
-    const links = screen.getAllByRole("link", { name: dict.admin });
-    expect(links[links.length - 1]).toHaveAttribute("href", FRONT_ROUTES.ADMIN);
+    expect(hrefsIn(userPanel())).toEqual([FRONT_ROUTES.PROFILE, ...ACCOUNT_PATHS, ...ADMIN_PATHS]);
   });
 
-  it("le menu utilisateur donne accès au profil public, au dashboard et à l'aide", () => {
+  it("déconnecte l'utilisateur", async () => {
+    const user = userEvent.setup();
     render(<Header />);
-    // Dernier bouton portant le nom = entrée du menu déroulant utilisateur
-    for (const [label, path] of [
-      [dict.publicProfile, FRONT_ROUTES.PROFILE],
-      [dict.dashboard, FRONT_ROUTES.DASHBOARD],
-      [dict.help, FRONT_ROUTES.HELP],
-    ]) {
-      const links = screen.getAllByRole("link", { name: label });
-      expect(links[links.length - 1]).toHaveAttribute("href", path);
+    await user.click(userButton());
+    await user.click(within(userPanel()).getByRole("button", { name: dict.logout }));
+    expect(h.auth.logout).toHaveBeenCalledTimes(1);
+    expect(userPanel()).not.toBeVisible();
+  });
+
+  it("se referme avec Échap", async () => {
+    const user = userEvent.setup();
+    render(<Header />);
+    await user.click(userButton());
+    await user.keyboard("{Escape}");
+    expect(userPanel()).not.toBeVisible();
+  });
+});
+
+describe("Header – toutes les pages sont accessibles", () => {
+  it("propose chaque page du site à un utilisateur connecté", () => {
+    h.auth.user = makeUser({ isAdmin: true });
+    const { container } = render(<Header />);
+    const hrefs = hrefsIn(container);
+    for (const path of [...MY_STATS_PATHS, ...GLOBAL_PATHS, ...SHARE_PATHS, ...HELP_PATHS, ...ACCOUNT_PATHS, ...ADMIN_PATHS]) {
+      expect(hrefs).toContain(path);
     }
   });
 
-  it("appelle logout sans naviguer au clic sur « Déconnexion »", async () => {
-    const user = userEvent.setup();
-    render(<Header />);
-    await user.click(screen.getByRole("button", { name: dict.logout }));
-    expect(h.auth.logout).toHaveBeenCalledTimes(1);
-    expect(h.push).not.toHaveBeenCalled();
+  it("ne montre aucune page d'administration à un non-administrateur", () => {
+    const { container } = render(<Header />);
+    for (const path of ADMIN_PATHS) expect(hrefsIn(container)).not.toContain(path);
   });
 });
 
@@ -290,13 +325,13 @@ describe("Header – images absentes (pas de <img> sans src)", () => {
     const { container } = render(<Header />);
     expect(screen.queryByAltText("Aperçu de l'avatar")).not.toBeInTheDocument();
     expect(container.querySelector("img:not([src])")).toBeNull();
-    expect(screen.getByText("Y")).toBeInTheDocument();
+    expect(screen.getAllByText("Y").length).toBeGreaterThan(0);
   });
 
   it("affiche l'initiale du pseudo par défaut traduit sans avatar ni utilisateur chargé", () => {
     h.auth.user = null;
     render(<Header />);
-    expect(screen.getByText("N")).toBeInTheDocument();
+    expect(screen.getAllByText("N").length).toBeGreaterThan(0);
   });
 
   it("affiche un repli à la place de la pochette quand cover_url est absent", () => {
@@ -316,116 +351,42 @@ describe("Header – images absentes (pas de <img> sans src)", () => {
   });
 });
 
+
 describe("Header – menu mobile", () => {
   it("est fermé par défaut", () => {
-    render(<Header />);
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("donne un nom accessible au bouton burger", () => {
     const { container } = render(<Header />);
-    const button = screen.getByRole("button", { name: dict.menu });
-    expect(button).toBe(burger(container));
+    expect(burger(container)).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("menu-mobile")).toBeNull();
   });
 
-  it("indique l'état ouvert/fermé du burger avec aria-expanded", async () => {
-    const user = userEvent.setup();
-    render(<Header />);
-    const button = screen.getByRole("button", { name: dict.menu });
-    expect(button).toHaveAttribute("aria-expanded", "false");
-    await user.click(button);
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    await user.click(button);
-    expect(button).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("s'ouvre au clic sur le burger avec les quatre entrées principales", async () => {
+  it("liste toutes les parties du site et le compte, puis se referme au clic sur une page", async () => {
     const user = userEvent.setup();
     const { container } = render(<Header />);
     await user.click(burger(container));
-    const navs = screen.getAllByRole("navigation");
-    expect(navs).toHaveLength(2);
-    const mobile = within(navs[1]);
-    for (const label of [dict.rankings, dict.dashboard, dict.publicProfile, dict.help]) {
-      expect(mobile.getByRole("link", { name: label })).toBeInTheDocument();
+    const menu = document.getElementById("menu-mobile")!;
+    for (const label of [dict.myStats, dict.global, dict.share, dict.help]) {
+      expect(within(menu).getByRole("region", { name: label })).toBeInTheDocument();
     }
+    expect(hrefsIn(menu)).toEqual([...MY_STATS_PATHS, ...GLOBAL_PATHS, ...SHARE_PATHS, ...HELP_PATHS, ...ACCOUNT_PATHS]);
+    await user.click(within(menu).getByRole("link", { name: dict.items.journal.title }));
+    expect(document.getElementById("menu-mobile")).toBeNull();
   });
 
-  it("propose le compte et la déconnexion dans le menu mobile quand l'utilisateur est connecté", async () => {
+  it("déconnecte depuis le menu mobile", async () => {
     const user = userEvent.setup();
     const { container } = render(<Header />);
     await user.click(burger(container));
-    const mobile = within(screen.getAllByRole("navigation")[1]);
-    expect(mobile.getByRole("link", { name: dict.myAccount })).toHaveAttribute("href", FRONT_ROUTES.ACCOUNT);
-    expect(mobile.getByRole("button", { name: dict.logout })).toBeInTheDocument();
-    expect(mobile.queryByRole("link", { name: dict.login })).not.toBeInTheDocument();
-  });
-
-  it("se déconnecte puis ferme le menu mobile au clic sur « Déconnexion »", async () => {
-    const user = userEvent.setup();
-    const { container } = render(<Header />);
-    await user.click(burger(container));
-    await user.click(within(screen.getAllByRole("navigation")[1]).getByRole("button", { name: dict.logout }));
+    await user.click(within(document.getElementById("menu-mobile")!).getByRole("button", { name: dict.logout }));
     expect(h.auth.logout).toHaveBeenCalledTimes(1);
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    expect(document.getElementById("menu-mobile")).toBeNull();
   });
 
-  it("ferme le menu mobile après un clic sur « Compte »", async () => {
-    const user = userEvent.setup();
-    const { container } = render(<Header />);
-    await user.click(burger(container));
-    await user.click(within(screen.getAllByRole("navigation")[1]).getByRole("link", { name: dict.myAccount }));
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("propose un lien de connexion (sans compte ni déconnexion) dans le menu mobile quand l'utilisateur est déconnecté", async () => {
-    const user = userEvent.setup();
+  it("propose la connexion à un visiteur", async () => {
     h.auth = { isLoggedIn: false, user: null, logout: vi.fn() };
-    const { container } = render(<Header />);
-    await user.click(burger(container));
-    const mobile = within(screen.getAllByRole("navigation")[1]);
-    const login = mobile.getByRole("link", { name: dict.login });
-    expect(login).toHaveAttribute("href", FRONT_ROUTES.AUTH);
-    expect(mobile.queryByRole("link", { name: dict.myAccount })).not.toBeInTheDocument();
-    expect(mobile.queryByRole("button", { name: dict.logout })).not.toBeInTheDocument();
-    await user.click(login);
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("se referme au second clic sur le burger", async () => {
     const user = userEvent.setup();
     const { container } = render(<Header />);
     await user.click(burger(container));
-    await user.click(burger(container));
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("navigue puis se referme au clic sur une entrée", async () => {
-    const user = userEvent.setup();
-    const { container } = render(<Header />);
-    await user.click(burger(container));
-    const link = within(screen.getAllByRole("navigation")[1]).getByRole("link", { name: dict.dashboard });
-    expect(link).toHaveAttribute("href", FRONT_ROUTES.DASHBOARD);
-    await user.click(link);
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("se referme aussi lors d'une navigation via le logo", async () => {
-    const user = userEvent.setup();
-    const { container } = render(<Header />);
-    await user.click(burger(container));
-    await user.click(screen.getByText("MyStats"));
-    expect(screen.getAllByRole("navigation")).toHaveLength(1);
-  });
-
-  it("animation du burger : les barres changent de classe selon l'état", async () => {
-    const user = userEvent.setup();
-    const { container } = render(<Header />);
-    const bars = () => Array.from(burger(container).querySelectorAll(".space-y-1\\.5 > div"));
-    expect(bars()[1]).not.toHaveClass("opacity-0");
-    await user.click(burger(container));
-    expect(bars()[0]).toHaveClass("rotate-45");
-    expect(bars()[1]).toHaveClass("opacity-0");
-    expect(bars()[2]).toHaveClass("-rotate-45");
+    const menu = document.getElementById("menu-mobile")!;
+    expect(hrefsIn(menu)).toEqual([...GLOBAL_PATHS, ...HELP_PATHS, FRONT_ROUTES.AUTH]);
   });
 });

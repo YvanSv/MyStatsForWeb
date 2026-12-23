@@ -91,6 +91,8 @@ export const FRONT_ROUTES = {
   HELP: '/faq',
   SETTINGS: '/settings',
   GLOBAL_TRACKS: '/all/tracks',
+  GLOBAL_ALBUMS: '/all/albums',
+  GLOBAL_ARTISTS: '/all/artists',
   RESUME: '/resume',
   ADMIN: '/admin',
   ADMIN_CREATE_REQUESTS: '/admin/create-requests',
