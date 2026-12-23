@@ -9,6 +9,7 @@ import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { useLanguage } from "@/app/context/languageContext";
 import { useCachedData } from "@/app/hooks/useCachedData";
+import { formatDuration, formatDurationDelta } from "@/app/services/duration";
 import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
 import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
@@ -207,8 +208,9 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
   const totals = { a: listeningTotals(data.a), b: listeningTotals(data.b) };
   const average = (value: number, period: typeof PERIODS[number]) =>
     value / periodDays(selection[`start_${period}`], selection[`end_${period}`]);
-  const metrics = [
-    { label: dict.minutesPerDay, a: average(totals.a.minutes, "a"), b: average(totals.b.minutes, "b") },
+  // Durées en « 2 h 05 » plutôt qu'en centaines de minutes ; les autres mesures restent des nombres
+  const metrics: { label: string; a: number; b: number; duration?: boolean }[] = [
+    { label: dict.minutesPerDay, a: average(totals.a.minutes, "a"), b: average(totals.b.minutes, "b"), duration: true },
     { label: dict.playsPerDay, a: average(totals.a.plays, "a"), b: average(totals.b.plays, "b") },
     { label: dict.activeDays, a: totals.a.activeDays, b: totals.b.activeDays },
   ];
@@ -254,7 +256,7 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
                 <ArrowRight size={16} aria-hidden="true" className="absolute right-3 top-3 transition-transform motion-safe:group-hover:translate-x-0.5" />
                 <p className="text-xs text-gray-300">{date.formatRange(dateAtUtc(start), dateAtUtc(end))}</p>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="text-xl font-semibold tabular-nums text-white">{number.format(totals[period].minutes)} min</p>
+                  <p className="text-xl font-semibold tabular-nums text-white">{formatDuration(totals[period].minutes, locale)}</p>
                   <p className="text-xs tabular-nums text-gray-400">{number.format(totals[period].plays)} {dict.plays.toLowerCase()}</p>
                 </div>
               </Link>
@@ -266,12 +268,14 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
             <LineChart data={series} margin={{ left: 0, right: 12, top: 8 }}>
               <CartesianGrid stroke="#ffffff14" vertical={false} />
               <XAxis dataKey="day" stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={10} tickFormatter={(value) => `${dict.day} ${value}`} />
-              <YAxis stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={8} width={45} />
+              <YAxis stroke="#9ca3af" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} tickMargin={8} width={50}
+                tickFormatter={(value: number) => chartMetric !== "minutes" ? number.format(value)
+                  : value >= 60 ? `${number.format(value / 60)} h` : `${number.format(value)} min`} />
               <Tooltip labelFormatter={(value) => `${dict.day} ${value}`} formatter={(value, _, item) => {
                 const period = item.dataKey;
                 const point = period === "a" || period === "b" ? data[period][item.payload.day - 1] : undefined;
                 return point
-                  ? `${number.format(point.ms / 60000)} min · ${number.format(point.plays)} ${dict.plays.toLowerCase()}`
+                  ? `${formatDuration(point.ms / 60000, locale)} · ${number.format(point.plays)} ${dict.plays.toLowerCase()}`
                   : number.format(Number(value));
               }}
                 cursor={{ stroke: "#ffffff26", strokeDasharray: "4 4" }}
@@ -294,12 +298,12 @@ function ComparisonResults({ selection, query }: { selection: Selection; query: 
             </tr>
           </thead>
           <tbody>
-            {metrics.map(({ label, a, b }) => (
+            {metrics.map(({ label, a, b, duration }) => (
               <tr key={label} className="border-t border-white/10">
                 <th scope="row" className="py-2.5 pr-2 font-medium">{label}</th>
-                <td className="px-1 text-right tabular-nums text-blue-300 sm:px-3">{number.format(a)}</td>
-                <td className="px-1 text-right tabular-nums text-vert sm:px-3">{number.format(b)}</td>
-                <td className="py-2.5 pl-1 text-right tabular-nums text-[#a78bfa] sm:pl-3">{signedNumber.format(b - a)}</td>
+                <td className="px-1 text-right tabular-nums text-blue-300 sm:px-3">{duration ? formatDuration(a, locale) : number.format(a)}</td>
+                <td className="px-1 text-right tabular-nums text-vert sm:px-3">{duration ? formatDuration(b, locale) : number.format(b)}</td>
+                <td className="py-2.5 pl-1 text-right tabular-nums text-[#a78bfa] sm:pl-3">{duration ? formatDurationDelta(b - a, locale) : signedNumber.format(b - a)}</td>
               </tr>
             ))}
           </tbody>

@@ -176,3 +176,18 @@ it("affiche tout de suite la dernière comparaison gardée, et la garde si l'app
   await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   expect(screen.queryByText(dict.failed, { exact: false })).not.toBeInTheDocument();
 });
+
+it("écrit les durées en heures plutôt qu'en centaines de minutes", async () => {
+  request.mockResolvedValue({
+    a: [{ date: "2026-06-01", ms: 390 * 60000, plays: 6 }],
+    b: [{ date: "2026-06-10", ms: 300 * 60000, plays: 5 }],
+    up: [], down: [],
+  });
+  render(<ComparePage />);
+  const table = within(await screen.findByRole("table", { name: dict.comparisonSummary }));
+  // A : 390 min sur 3 jours ; B : 300 min sur 5 jours
+  const cells = within(table.getByRole("rowheader", { name: dict.minutesPerDay }).closest("tr")!).getAllByRole("cell").map(cell => cell.textContent);
+  expect(cells).toEqual(["2 h 10", "1 h", "−1 h 10"]);
+  expect(screen.getByText("6 h 30")).toBeInTheDocument();
+  expect(screen.getByText("5 h")).toBeInTheDocument();
+});
