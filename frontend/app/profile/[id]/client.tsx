@@ -18,6 +18,7 @@ import { ProfileSkeleton } from "./Skeleton";
 import { HorizontalTopSection, StatCard, TopStatCard } from "./components";
 import Image from 'next/image';
 import { profileRankingPath } from "@/app/services/url";
+import { track } from "@/app/services/analytics";
 import type { ItemType } from "@/app/hooks/apiTypes";
 import { useLanguage } from "@/app/context/languageContext";
 import { DEFAULT_BANNER_IMAGE, isDefaultBanner } from "@/app/constants/images";
@@ -133,6 +134,7 @@ export default function ProfilePage({ id }: { id: string }) {
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
+      track("profile_share");
       toast.success(dict.copySuccess, TOAST_SUCCESS_OPTIONS);
     } catch (err) {toast.error(dict.copyError)}
   };

@@ -54,13 +54,14 @@ describe("Page d'accueil admin", () => {
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 
-  it("affiche exactement trois modules sous forme de liens", () => {
+  it("affiche exactement quatre modules sous forme de liens", () => {
     render(<AdminLayout />);
-    expect(screen.getAllByRole("link")).toHaveLength(3);
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(4);
   });
 
   it.each([
+    ["Dashboard", "/admin/dashboard", /KPI clients/],
     ["Create Requests", "/admin/create-requests", /création de track/],
     ["Merge Requests", "/admin/merge-requests", /demandes de fusion/],
     ["Conflits", "/admin/conflits", /doublons et les incohérences/],
@@ -76,7 +77,7 @@ describe("Page d'accueil admin", () => {
   it("garde l'ordre des modules", () => {
     render(<AdminLayout />);
     const hrefs = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
-    expect(hrefs).toEqual(["/admin/create-requests", "/admin/merge-requests", "/admin/conflits"]);
+    expect(hrefs).toEqual(["/admin/dashboard", "/admin/create-requests", "/admin/merge-requests", "/admin/conflits"]);
   });
 
   it("les liens sont atteignables au clavier dans l'ordre", async () => {
@@ -103,7 +104,7 @@ afterEach(() => { lang.current = "fr"; });
     expect(screen.getByRole("heading", { level: 1, name: "Administration" })).toBeInTheDocument();
     expect(screen.getByText(/Select a module to get started/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Conflicts/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/Open module/)).toHaveLength(3);
+    expect(screen.getAllByText(/Open module/)).toHaveLength(4);
     expect(document.body.textContent).not.toMatch(FRENCH);
   });
 });

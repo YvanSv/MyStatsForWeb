@@ -70,6 +70,8 @@ export const API_ENDPOINTS = {
   ERRORS_NORMALIZE: `${API_ADMIN}/errors/normalize`,
   MERGE_REQUESTS: `${API_ADMIN}/merge-requests`,
   CREATE_REQUESTS: `${API_ADMIN}/create-requests`,
+  KPI: `${API_ADMIN}/kpi`,
+  EVENTS: `${API_BASE_URL}/events`,
 };
 
 export const FRONT_ROUTES = {
@@ -97,4 +99,5 @@ export const FRONT_ROUTES = {
   ADMIN_CREATE_REQUESTS: '/admin/create-requests',
   ADMIN_MERGE_REQUESTS: '/admin/merge-requests',
   ADMIN_CONFLICTS: '/admin/conflits',
+  ADMIN_DASHBOARD: '/admin/dashboard',
 }

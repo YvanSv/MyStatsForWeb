@@ -5,6 +5,7 @@ import { Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { API_ENDPOINTS } from "../constants/routes";
 import { useLanguage } from "../context/languageContext";
+import { track } from "../services/analytics";
 import { apiRequest } from "../services/api";
 import type { LibraryResult } from "../services/explore";
 import { periodParams, readPeriod } from "../services/period";
@@ -34,7 +35,7 @@ export function useLibrarySearch(query: string, enabled = true) {
 }
 
 /** États (chargement, erreur, aucun résultat) et résultats groupés par type, chacun vers sa fiche */
-export function LibraryResults({ term, items, onPick }: { term: string; items: LibraryResult[] | null | undefined; onPick: () => void }) {
+export function LibraryResults({ term, items, onPick }: { term: string; items: LibraryResult[] | null | undefined; onPick: (type: LibraryResult["type"]) => void }) {
   const { t } = useLanguage();
   const dict = t.explore;
   // La fiche s'ouvre sur la période affichée dans l'URL, s'il y en a une
@@ -50,7 +51,7 @@ export function LibraryResults({ term, items, onPick }: { term: string; items: L
           <h3 className="text-xs font-semibold text-gray-400">{dict.searchGroups[type]}</h3>
           <ul className="mt-1 divide-y divide-white/10">
             {matches.map((item) => <li key={item.id}>
-              <Link href={itemDetailPath(item.type, item.id, periodQuery)} onClick={onPick}
+              <Link href={itemDetailPath(item.type, item.id, periodQuery)} onClick={() => onPick(item.type)}
                 className="block wrap-anywhere rounded-md px-2 py-2 text-sm hover:bg-white/10 hover:text-vert focus-visible:outline-2 focus-visible:outline-vert">
                 {item.name || t.rankingcell.unknown}
               </Link>
@@ -87,6 +88,15 @@ export default function SearchField({ id, placeholder, autoFocus = false, showSh
   const showResults = open && term.length >= 2;
   const dismissRef = useRef(onDismiss);
   useEffect(() => { dismissRef.current = onDismiss; });
+  // Mesure d'audience : une recherche par ouverture du champ (jamais le texte tapé)
+  const counted = useRef(false);
+  useEffect(() => {
+    if (!open) counted.current = false;
+    else if (items && !counted.current) {
+      counted.current = true;
+      track("search", { found: items.length > 0 });
+    }
+  }, [open, items]);
 
   useEffect(() => {
     if (autoFocus) input.current?.focus();
@@ -126,7 +136,7 @@ export default function SearchField({ id, placeholder, autoFocus = false, showSh
       {showResults && (
         <div id={resultsId} data-testid="search-results"
           className="absolute inset-x-0 top-full z-50 mt-2 max-h-[60dvh] overflow-y-auto rounded-2xl border border-white/15 bg-bg2 p-3 text-white shadow-2xl">
-          <LibraryResults term={term} items={items} onPick={() => { setQuery(""); close(); }} />
+          <LibraryResults term={term} items={items} onPick={(type) => { track("search_result_open", { type }); setQuery(""); close(); }} />
         </div>
       )}
     </div>

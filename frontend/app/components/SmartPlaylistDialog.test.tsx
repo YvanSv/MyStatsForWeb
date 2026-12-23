@@ -76,7 +76,7 @@ describe("SmartPlaylistDialog", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
     expect(h.getSmartPlaylist).toHaveBeenCalledWith("rediscover");
-    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.rediscover.name, dict.playlists.rediscover.description, [2, 3]);
+    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.rediscover.name, dict.playlists.rediscover.description, [2, 3], "rediscover");
     expect(await screen.findByRole("link", { name: new RegExp(dict.openSpotify) })).toHaveAttribute("href", "https://open.spotify.com/playlist/pl1");
   });
 
@@ -114,7 +114,7 @@ describe("SmartPlaylistDialog", () => {
     expect(h.getSmartPlaylist).toHaveBeenCalledWith("timeless");
     expect(screen.getByText(dict.playlists.timeless.intro("12 décembre 2025"))).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Spotify/ }));
-    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.timeless.name, dict.playlists.timeless.description, [1, 2]);
+    expect(h.createPlaylist).toHaveBeenCalledWith(dict.playlists.timeless.name, dict.playlists.timeless.description, [1, 2], "timeless");
   });
 
   it("présente « Il y a un an ce mois-ci » avec le mois visé", async () => {

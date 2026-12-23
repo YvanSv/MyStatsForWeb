@@ -14,6 +14,7 @@ import { HeaderComponent } from './HeaderComponent';
 import toast from 'react-hot-toast';
 import { seasonOfMonth, seasonStart } from '../services/seasons';
 import { exportFileName, loadLayout, saveLayout } from './gridLayout';
+import { track } from '../services/analytics';
 
 export default function ResumePage() {
   const { t } = useLanguage();
@@ -139,6 +140,7 @@ export default function ResumePage() {
       link.download = exportFileName(range, resumeData?.user?.display_name, Date.now());
       link.href = dataUrl;
       link.click();
+      track("resume_export", { range });
     } catch (error) {
       console.error("Erreur lors de l'export :", error);
       toast.error(t.resume.exportError);

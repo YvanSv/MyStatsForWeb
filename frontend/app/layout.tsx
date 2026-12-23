@@ -13,6 +13,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Toaster } from "react-hot-toast";
 import { SpotifyProvider } from "./context/currentlyPlayingContext";
 import { LanguageProvider } from "./context/languageContext";
+import PageViewTracker from "./components/analytics/PageViewTracker";
 
 const jost = Jost({ 
   subsets: ["latin"],
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </div>
                   <Toaster position="bottom-right" reverseOrder={false}/>
                   <SpeedInsights/>
+                  <PageViewTracker/>
                 </SpotifyProvider>
               </AuthProvider>
             </ShowFiltersProvider>

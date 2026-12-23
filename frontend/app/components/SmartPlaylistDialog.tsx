@@ -8,6 +8,7 @@ import { useApiMyDatas } from "../hooks/useApiMyDatas";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useCachedData } from "../hooks/useCachedData";
 import { localDateKey } from "../services/cache";
+import { track as trackEvent } from "../services/analytics";
 import { ApiError } from "../services/api";
 import { errorMessage } from "../services/errors";
 import { dateAtUtc, playlistCacheKey, type CreatedPlaylist, type PlaylistKind, type SmartPlaylist } from "../services/explore";
@@ -35,6 +36,7 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
   const tRef = useRef(t);
   useEffect(() => { tRef.current = t }, [t]);
   useFocusTrap(dialogRef, true, () => { if (!creating) onClose() });
+  useEffect(() => { trackEvent("playlist_open", { kind }) }, [kind]);
 
   // Même cache que les pochettes de l'accueil : la liste déjà chargée s'affiche tout de suite, puis s'actualise
   const query = useCachedData<SmartPlaylist>(user?.id, playlistCacheKey(kind, localDateKey()), () => getSmartPlaylist(kind), [getSmartPlaylist, kind]);
@@ -54,7 +56,7 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
     setReconnect(null);
     try {
       const current = tRef.current.explore.playlists[kind];
-      const result = await createPlaylist(current.name, current.description, visible.map((track) => track.id));
+      const result = await createPlaylist(current.name, current.description, visible.map((item) => item.id), kind);
       setCreated(result);
       toast.success(tRef.current.explore.playlistCreated(result.added));
     } catch (e) {

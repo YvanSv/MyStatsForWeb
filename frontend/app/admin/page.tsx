@@ -1,7 +1,7 @@
 "use client";
 import { FRONT_ROUTES } from "@/app/constants/routes";
 import ProtectedRoute from "../components/auth/ProtectedRoute";
-import { AlertTriangle, GitBranchPlus, GitPullRequest, LayoutDashboard } from "lucide-react";
+import { AlertTriangle, ChartColumn, GitBranchPlus, GitPullRequest, LayoutDashboard } from "lucide-react";
 import Link from "next/link";
 import { useLanguage } from "../context/languageContext";
 
@@ -16,6 +16,13 @@ export default function AdminLayout() {
 function AdminHomePage() {
   const { t } = useLanguage();
   const adminModules = [
+    {
+      title: t.admin.home.dashboard.title,
+      description: t.admin.home.dashboard.description,
+      href: FRONT_ROUTES.ADMIN_DASHBOARD,
+      icon: <ChartColumn className="w-6 h-6 text-vert" />,
+      color: "hover:border-vert"
+    },
     {
       title: t.admin.home.createRequests.title,
       description: t.admin.home.createRequests.description,

@@ -37,8 +37,9 @@ export const useApiMyDatas = () => {
   const getWeeklyStats = useCallback(() => request<WeeklyStats>(API_ENDPOINTS.WEEKLY_STATS), [request]);
   const getSmartPlaylist = useCallback((kind: PlaylistKind) =>
     request<SmartPlaylist>(API_ENDPOINTS.PLAYLIST_PREVIEW.replace("{kind}", kind)), [request]);
-  const createPlaylist = useCallback((name: string, description: string, trackIds: number[]) =>
-    request<CreatedPlaylist>(API_ENDPOINTS.PLAYLISTS, { method: "POST", body: { name, description, track_ids: trackIds } }), [request]);
+  /** `kind` : playlist d'origine, comptée dans le dashboard KPI */
+  const createPlaylist = useCallback((name: string, description: string, trackIds: number[], kind?: PlaylistKind) =>
+    request<CreatedPlaylist>(API_ENDPOINTS.PLAYLISTS, { method: "POST", body: { name, description, track_ids: trackIds, kind } }), [request]);
   const getResumeStats = useCallback((filters?: QueryFilters) => request<DataFormat>(`${API_ENDPOINTS.SHARE}?${rankingQuery(filters)}`), [request]);
 
   /** Statistiques détaillées d'un élément de l'utilisateur sur une période (bornes ISO ; absentes = tout l'historique). */

@@ -12,6 +12,7 @@ import { useCachedData } from "@/app/hooks/useCachedData";
 import { formatDuration, formatDurationDelta } from "@/app/services/duration";
 import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
+import { track } from "@/app/services/analytics";
 import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
 import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
@@ -98,6 +99,7 @@ function PeriodForm({ selection }: { selection: Selection }) {
     }
     setFormError(false);
     setDraft(next);
+    track("compare_apply");
     const url = new URL(window.location.href);
     url.search = new URLSearchParams(next).toString();
     window.history.replaceState(null, "", url);

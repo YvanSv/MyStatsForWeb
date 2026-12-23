@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { languages } from '../constants/locales/lang';
 import { readStorage, writeStorage } from './storage';
 import { STORAGE_KEYS } from '../constants/storage';
+import { track } from '../services/analytics';
 
 type LanguageType = keyof typeof languages;
 
@@ -34,6 +35,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     if (!isLanguage(newLanguage)) return;
     setLanguage(newLanguage);
     writeStorage(STORAGE_KEYS.LANGUAGE, newLanguage);
+    track("language_change", { language: newLanguage });
   };
 
   const t = languages[language];
