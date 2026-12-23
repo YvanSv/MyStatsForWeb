@@ -74,11 +74,14 @@ function CompareContent() {
     return [key, isDate(date) ? date : defaults[key]];
   })) as Selection;
   const query = new URLSearchParams(selection).toString();
+  // ?type=artist : ouvre les hausses et baisses sur ce type (lien « +11 écoutes » de l'artiste en hausse de l'accueil)
+  const typeParam = params.get("type");
+  const initialType = ITEM_TYPES.find((type) => type === typeParam) ?? "track";
 
   return <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
     <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{dict.comparison}</h1>
     <PeriodForm key={`form:${query}`} selection={selection} />
-    <ComparisonResults key={`results:${query}`} selection={selection} query={query} />
+    <ComparisonResults key={`results:${query}`} selection={selection} query={query} initialType={initialType} />
   </main>;
 }
 
@@ -178,12 +181,12 @@ function SubLink({ type, id, period, title, children }: { type: "artist" | "albu
   );
 }
 
-function ComparisonResults({ selection, query }: { selection: Selection; query: string }) {
+function ComparisonResults({ selection, query, initialType = "track" }: { selection: Selection; query: string; initialType?: (typeof ITEM_TYPES)[number] }) {
   const { t: { explore: dict, common: { locale }, ranking } } = useLanguage();
   const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `compare:${query}`, () => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`));
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
-  const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>("track");
+  const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>(initialType);
   const [chartMetric, setChartMetric] = useState<"minutes" | "streams">("minutes");
 
   if (loading) return (

@@ -64,6 +64,10 @@ describe("HomeSections", () => {
     expect(screen.getByRole("link", { name: `${feed.risingBefore} Bekar` })).toHaveAttribute("href", "/my/artists/8");
     expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });
     expect(screen.getByRole("article", { name: t.home.weekly.risingArtist })).toHaveTextContent(`${t.home.weekly.extraStreams(4, "4")} ${t.home.weekly.comparedWithPreviousWeek}`);
+    // L'écart est un lien vers la comparaison de la semaine avec la précédente, ouverte sur les artistes
+    expect(within(screen.getByRole("article", { name: t.home.weekly.risingArtist }))
+      .getByRole("link", { name: `${t.home.weekly.extraStreams(4, "4")} ${t.home.weekly.comparedWithPreviousWeek}` }))
+      .toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12&type=artist");
   });
 
   it("annonce les découvertes avec leur nombre, en pastilles avec photo ou initiale", async () => {

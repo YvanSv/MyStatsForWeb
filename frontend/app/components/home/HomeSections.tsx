@@ -183,10 +183,12 @@ function ArtistsRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
               className={`${BIG} group block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-vert`}>
               {feed.risingBefore} <span className="wrap-anywhere text-vert group-hover:underline">{artist.name}</span>
             </Link>
-            <p className="mt-3 flex items-center gap-2 text-base text-gray-300">
+            {/* Vers la comparaison de cette semaine avec la précédente, ouverte sur les artistes */}
+            <Link href={`${FRONT_ROUTES.MY_COMPARE}?${new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date, type: "artist" })}`}
+              className="group mt-3 inline-flex items-center gap-2 rounded-sm text-base text-gray-300 outline-none transition-colors hover:text-vert focus-visible:ring-2 focus-visible:ring-vert">
               {dict.extraStreams(artist.extra_streams, number.format(artist.extra_streams))} {dict.comparedWithPreviousWeek}
-              <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
-            </p>
+              <ArrowRight size={16} className="shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
           </article>
         )}
         {discoveries.length > 0 && (

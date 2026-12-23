@@ -191,3 +191,11 @@ it("écrit les durées en heures plutôt qu'en centaines de minutes", async () =
   expect(screen.getByText("6 h 30")).toBeInTheDocument();
   expect(screen.getByText("5 h")).toBeInTheDocument();
 });
+
+it("s'ouvre sur les artistes avec ?type=artist", async () => {
+  window.history.replaceState(null, "", `/my/compare?${initialQuery}&type=artist`);
+  render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  expect(screen.getByRole("button", { name: dict.searchGroups.artist })).toHaveAttribute("aria-pressed", "true");
+  expect(request).toHaveBeenCalledWith(`${API_ENDPOINTS.COMPARISON}?${initialQuery}`);
+});
