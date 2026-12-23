@@ -11,7 +11,7 @@ def test_weekly_overview(client, db, make_user, monkeypatch):
 
     user = make_user(session_id="weekly-user")
     other_user = make_user(session_id="weekly-other")
-    rising, discovered, older = Artist(name="En hausse"), Artist(name="Découverte"), Artist(name="Déjà connu")
+    rising, discovered, older = Artist(name="En hausse", image_url="hausse.jpg"), Artist(name="Découverte"), Artist(name="Déjà connu")
     db.add_all([rising, discovered, older])
     db.flush()
     track = Track(title="Titre", artist_id=rising.id)
@@ -42,8 +42,17 @@ def test_weekly_overview(client, db, make_user, monkeypatch):
         "end_date": "2026-12-12",
         "minutes": 5,
         "previous_minutes": 1,
-        "rising_artist": {"id": rising.id, "name": "En hausse", "extra_streams": 1},
-        "discoveries": [{"id": discovered.id, "name": "Découverte"}],
+        "rising_artist": {"id": rising.id, "name": "En hausse", "extra_streams": 1, "image": "hausse.jpg"},
+        "discoveries": [{"id": discovered.id, "name": "Découverte", "image": None}],
+        "daily": [
+            {"date": "2026-12-06", "minutes": 1},
+            {"date": "2026-12-07", "minutes": 0},
+            {"date": "2026-12-08", "minutes": 0},
+            {"date": "2026-12-09", "minutes": 1},
+            {"date": "2026-12-10", "minutes": 2},
+            {"date": "2026-12-11", "minutes": 0},
+            {"date": "2026-12-12", "minutes": 1},
+        ],
     }
 
 
@@ -56,3 +65,4 @@ def test_weekly_empty_history(client, make_user):
     assert data["minutes"] == data["previous_minutes"] == 0
     assert data["rising_artist"] is None
     assert data["discoveries"] == []
+    assert len(data["daily"]) == 7 and all(day["minutes"] == 0 for day in data["daily"])

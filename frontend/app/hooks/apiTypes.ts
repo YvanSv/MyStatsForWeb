@@ -29,13 +29,18 @@ export interface TodayStats {
   nb_minutes: number;
 }
 
+/** Artiste de l'aperçu de la semaine, avec son image si elle est connue. */
+export type WeeklyArtist = ItemRef & { image?: string | null };
+
 export interface WeeklyStats {
   start_date: string;
   end_date: string;
   minutes: number;
   previous_minutes: number;
-  rising_artist: (ItemRef & { extra_streams: number }) | null;
-  discoveries: ItemRef[];
+  rising_artist: (WeeklyArtist & { extra_streams: number }) | null;
+  discoveries: WeeklyArtist[];
+  /** Minutes de chacun des sept jours, du plus ancien au plus récent */
+  daily?: { date: string; minutes: number }[];
 }
 
 export interface SpotifyStatus {

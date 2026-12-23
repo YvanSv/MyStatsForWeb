@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { languages } from "../../constants/locales/lang";
+import type { WeeklyStats } from "../../hooks/apiTypes";
+import type { Memories } from "../../services/explore";
+import HomeBento from "./HomeBento";
+
+vi.mock("../../context/languageContext", async () => {
+  const { languages } = await import("../../constants/locales/lang");
+  return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
+});
+vi.mock("../SmartPlaylistDialog", () => ({
+  default: ({ kind }: { kind: string }) => <div data-testid="playlist-dialog">{kind}</div>,
+}));
+
+const t = languages.fr;
+const DAILY = ["06", "07", "08", "09", "10", "11", "12"].map((day, index) => ({ date: `2026-12-${day}`, minutes: index * 10 }));
+const WEEKLY: WeeklyStats = {
+  start_date: "2026-12-06", end_date: "2026-12-12", minutes: 210, previous_minutes: 150,
+  rising_artist: { id: 8, name: "Bekar", extra_streams: 4, image: "https://img/bekar.jpg" },
+  discoveries: [{ id: 15, name: "nouveau groupe", image: null }, { id: 16, name: "Avec image", image: "https://img/16.jpg" }],
+  daily: DAILY,
+};
+const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, last_date: "2025-01-02" });
+const MEMORIES = {
+  start: "2025-12-01", end: "2025-12-31",
+  anniversary: [track(1), track(2), track(3), track(4)],
+  forgotten: [],
+} as unknown as Memories;
+
+const renderBento = async (props: Partial<Parameters<typeof HomeBento>[0]> = {}) => {
+  await act(async () => {
+    render(<HomeBento today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
+  });
+};
+
+describe("HomeBento", () => {
+  it("affiche le temps d'écoute de la semaine et une barre par jour", async () => {
+    await renderBento();
+    expect(screen.getByText("3 h 30")).toBeVisible();
+    expect(screen.getByText("+1 h")).toBeVisible();
+    const chart = screen.getByRole("list", { name: t.home.weekly.listeningTime });
+    const days = within(chart).getAllByRole("listitem");
+    expect(days).toHaveLength(7);
+    expect(days[6]).toHaveTextContent("samedi 12 décembre : 1 h");
+    // La journée la plus chargée remplit toute la hauteur, un jour sans écoute n'a pas de barre
+    expect(days[6].querySelector<HTMLElement>(".bg-vert")!.style.height).toBe("100%");
+    expect(days[0].querySelector<HTMLElement>("[style]")!.style.height).toBe("0%");
+  });
+
+  it("rend la carte du temps d'écoute cliquable, la comparaison restant accessible", async () => {
+    await renderBento();
+    const tracks = screen.getByRole("link", { name: t.home.weekly.viewTracks });
+    expect(tracks).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
+    expect(tracks.className).toContain("after:inset-0");
+    expect(screen.getByRole("link", { name: t.home.weekly.compareWeeks })).toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12");
+  });
+
+  it("affiche l'artiste en hausse avec sa photo et un fond flouté", async () => {
+    const { container } = render(<HomeBento today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
+    await act(async () => {});
+    expect(screen.getByRole("link", { name: "Bekar" })).toHaveAttribute("href", "/my/artists/8");
+    expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });
+    expect(screen.getByText(t.home.weekly.extraStreams(4, "4"))).toBeVisible();
+  });
+
+  it("affiche les découvertes avec leur photo ou leur initiale", async () => {
+    await renderBento();
+    expect(screen.getByRole("link", { name: "nouveau groupe" })).toHaveTextContent(/^Nnouveau groupe$/);
+    expect(screen.getByRole("link", { name: "Avec image" }).querySelector("img")).toHaveAttribute("src", "https://img/16.jpg");
+  });
+
+  it("affiche l'activité du jour et la moyenne quotidienne", async () => {
+    await renderBento();
+    const today = screen.getByRole("group", { name: t.home.today });
+    expect(today).toHaveTextContent("3écoutes");
+    expect(today).toHaveTextContent("1 h 15d’écoute");
+    expect(today).toHaveTextContent(`${t.home.todayAverage} 30 min ${t.home.perDay}`);
+  });
+
+  it("limite les souvenirs à trois titres et affiche l'état vide", async () => {
+    await renderBento();
+    expect(screen.getByText("Titre 3")).toBeVisible();
+    expect(screen.queryByText("Titre 4")).toBeNull();
+    expect(screen.getByText(t.explore.noForgotten)).toBeVisible();
+  });
+
+  it("ouvre la playlist correspondant à la carte", async () => {
+    const user = userEvent.setup();
+    await renderBento();
+    const buttons = screen.getAllByRole("button", { name: t.explore.playlistButton });
+    expect(buttons).toHaveLength(5);
+    await user.click(buttons[0]);
+    expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("year_ago");
+    await user.click(buttons[2]);
+    expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("discoveries");
+  });
+
+  it("propose de créer le résumé", async () => {
+    await renderBento();
+    expect(screen.getByRole("link", { name: t.home.btnShare })).toHaveAttribute("href", "/resume");
+  });
+
+  it("affiche des squelettes pendant le chargement de la semaine et du jour", async () => {
+    await renderBento({ today: undefined, weekly: undefined, loadMemories: () => new Promise(() => {}) });
+    expect(screen.getByRole("group", { name: t.home.today })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getAllByText(t.home.loading)).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: t.home.weekly.viewTracks })).toBeNull();
+  });
+
+  it("signale une semaine indisponible et une journée en erreur", async () => {
+    await renderBento({ today: null, weekly: null });
+    expect(screen.getByText(t.home.weekly.unavailable)).toBeVisible();
+    expect(screen.getByText(t.home.weekly.noRisingArtist)).toBeVisible();
+    expect(screen.getAllByText("–")).toHaveLength(2);
+  });
+});

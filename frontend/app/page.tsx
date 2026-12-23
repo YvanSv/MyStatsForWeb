@@ -3,14 +3,11 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
-import WeeklyOverview from "./components/WeeklyOverview";
-import MemoriesOverview from "./components/MemoriesOverview";
-import PlaylistsOverview from "./components/PlaylistsOverview";
+import HomeBento, { type TodayStats } from "./components/home/HomeBento";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
-import Link from "next/link";
-import { CalendarDays, Search, Share2, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import { useLanguage } from "./context/languageContext";
 import { FRONT_ROUTES } from "./constants/routes";
 import { TECHNOS } from "./constants/technos";
@@ -19,8 +16,6 @@ import toast from "react-hot-toast";
 import { errorMessage } from "./services/errors";
 import { TOAST_ERROR_OPTIONS } from "./constants/ui";
 import { openLibrarySearch } from "./components/LibrarySearch";
-import { formatDuration } from "./services/duration";
-import { PILL_ACTION } from "./styles/general";
 
 const INITIALS_STATS = {
   users: 0,
@@ -118,26 +113,8 @@ export default function HomePage() {
     <main className={ACCUEIL_STYLES.MAIN}>
       {user?.is_logged_in ? (
         <>
-          <TodayHeader name={user.user_name} today={today} weekly={weekly} />
-          <WeeklyOverview stats={weekly} />
-          <MemoriesOverview key={user.id} load={getMemories} />
-          <PlaylistsOverview />
-
-          {/* Partage du résumé : simple bandeau en fin de page */}
-          <section aria-labelledby="share-title" className="mx-auto w-full max-w-6xl px-4 pt-8 pb-4 sm:px-6">
-            <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="flex items-center gap-3">
-                <Share2 size={20} className="shrink-0 text-vert" aria-hidden="true" />
-                <div>
-                  <h2 id="share-title" className="font-semibold">{t.home.shareTitle}</h2>
-                  <p className="text-sm text-gray-400">{t.home.shareSub}</p>
-                </div>
-              </div>
-              <Link href={FRONT_ROUTES.RESUME} className={PILL_ACTION}>
-                <Sparkles size={14} aria-hidden="true" />{t.home.btnShare}
-              </Link>
-            </div>
-          </section>
+          <HomeHeader name={user.user_name} />
+          <HomeBento key={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
         </>
       ) : (
         <>
@@ -200,18 +177,15 @@ const Skeleton = ({ className }: { className: string }) => {
 
 const subscribeNothing = () => () => {};
 
-type Today = { streams: number; minutes: number } | null | undefined;
+type Today = TodayStats;
 
-/** En-tête de l'accueil connecté : salutation, recherche et activité du jour comparée à la moyenne de la semaine */
-function TodayHeader({ name, today, weekly }: { name: string; today: Today; weekly: WeeklyStats | null | undefined }) {
+/** En-tête de l'accueil connecté : salutation et recherche dans la bibliothèque */
+function HomeHeader({ name }: { name: string }) {
   const { t } = useLanguage();
   const dict = t.home;
-  const locale = t.common.locale;
   // Heure du navigateur ; null au rendu serveur, qui ne connaît pas le fuseau du visiteur
   const hour = useSyncExternalStore(subscribeNothing, () => new Date().getHours(), () => null);
   const greeting = hour === null ? null : hour < 5 || hour >= 18 ? dict.greetingEvening : hour < 12 ? dict.greetingMorning : dict.greetingDay;
-  const average = weekly ? formatDuration(weekly.minutes / 7, locale) : null;
-  const value = (text: string) => <span className="text-2xl font-bold tabular-nums text-white">{text}</span>;
 
   return (
     <section aria-labelledby="home-title" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
@@ -225,22 +199,6 @@ function TodayHeader({ name, today, weekly }: { name: string; today: Today; week
           <span className="min-w-0 flex-1 truncate">{dict.searchHint}</span>
           <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 font-sans text-[11px] text-gray-400 sm:inline">Ctrl K</kbd>
         </button>
-      </div>
-
-      <div role="group" aria-labelledby="today-title" aria-busy={today === undefined}
-        className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 sm:px-5">
-        <h2 id="today-title" className="flex items-center gap-2 text-sm font-semibold text-gray-200">
-          <CalendarDays size={17} className="text-vert" aria-hidden="true" />{dict.today}
-        </h2>
-        <p className="flex items-baseline gap-1.5">
-          {today === undefined ? <Skeleton className="h-7 w-10" /> : value(today ? today.streams.toLocaleString(locale) : "–")}
-          <span className="text-sm text-gray-400">{today?.streams === 1 ? dict.todayStream : dict.todayStreams}</span>
-        </p>
-        <p className="flex items-baseline gap-1.5">
-          {today === undefined ? <Skeleton className="h-7 w-16" /> : value(today ? formatDuration(today.minutes, locale) : "–")}
-          <span className="text-sm text-gray-400">{dict.todayTime}</span>
-        </p>
-        {average && <p className="text-sm text-gray-400 sm:ml-auto">{dict.todayAverage} {average} {dict.perDay}</p>}
       </div>
     </section>
   );

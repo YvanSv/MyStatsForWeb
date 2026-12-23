@@ -248,7 +248,7 @@ describe("HomePage - visiteur connecté", () => {
     const d = deferred<{ nb_streams: number; nb_minutes: number }>();
     h.getTodayStats.mockReturnValue(d.promise);
     await renderHome();
-    expect(screen.getByRole("heading", { level: 2, name: dict.today })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: dict.today })).toBeInTheDocument();
     expect(streams()).toBe(dict.loading);
     expect(minutes()).toBe(dict.loading);
     expect(screen.queryByText("...")).toBeNull();
@@ -306,7 +306,7 @@ describe("HomePage - visiteur connecté", () => {
 
   it("affiche la section de partage avec ses textes et un lien vers le résumé", async () => {
     await renderHome();
-    expect(screen.getByRole("heading", { level: 2, name: dict.shareTitle })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: dict.shareTitle })).toBeInTheDocument();
     expect(screen.getByText(dict.shareSub)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: dict.btnShare })).toHaveAttribute("href", FRONT_ROUTES.RESUME);
   });
