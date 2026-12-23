@@ -11,6 +11,8 @@ from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory
 
+from .spotify_availability import listens_only_on_spotify, song_key, songs_played_since, spotify_ids, unplayable_spotify_ids
+
 router = APIRouter()
 UserId = Annotated[int, Depends(get_current_user_id)]
 Database = Annotated[Session, Depends(get_session)]
@@ -199,8 +201,18 @@ def months_before(today: date, months: int) -> date:
                          day=min(today.day, monthrange(cutoff_year, cutoff_month + 1)[1]))
 
 
+MEMORY_SIZE = 3
+MEMORY_CANDIDATES = 20
+
+
 @router.get("/memories")
-def memories(user_id: UserId, db: Database):
+async def memories(user_id: UserId, db: Database):
+    """
+    Souvenirs de l'accueil : les titres les plus écoutés il y a un an (semaine de l'anniversaire), et ceux qu'on
+    n'écoute plus depuis 6 mois. Un morceau réécouté depuis sous une autre version (réédition, autre ISRC) n'est
+    pas « oublié ». Si toutes les écoutes viennent de Spotify, les titres que Spotify ne peut plus lire sont écartés ;
+    avec une autre source (Apple Music…), on les garde : l'utilisateur peut encore les écouter ailleurs.
+    """
     today = datetime.now(timezone.utc).date()
     year = today.year - 1
     anniversary = today.replace(year=year, day=min(today.day, monthrange(year, today.month)[1]))
@@ -209,19 +221,38 @@ def memories(user_id: UserId, db: Database):
     cutoff = months_before(today, 6)
     count = func.count(TrackHistory.id)
     latest = func.max(TrackHistory.played_at)
-    # Artiste et pochette de l'album : l'accueil les affiche à côté des titres
-    base = (select(Track.id, Track.title, count, latest, Artist.name, Album.image_url).select_from(TrackHistory)
+    spotify = spotify_ids().subquery()
+    # Artiste et pochette de l'album : l'accueil les affiche à côté des titres.
+    # Marge de candidats : doublons de versions et titres illisibles sont retirés ensuite.
+    base = (select(Track.id, Track.title, count, latest, Artist.name, Album.image_url, spotify.c.spotify_id)
+            .select_from(TrackHistory)
             .join(Track, Track.id == TrackHistory.track_id)
             .outerjoin(Artist, Artist.id == Track.artist_id)
             .outerjoin(Album, Album.id == Track.album_id)
+            .outerjoin(spotify, spotify.c.track_id == Track.id)
             .where(TrackHistory.user_id == user_id)
-            .group_by(Track.id, Track.title, Artist.name, Album.image_url)
-            .order_by(count.desc(), latest.desc(), Track.id).limit(3))
+            .group_by(Track.id, Track.title, Artist.name, Album.image_url, spotify.c.spotify_id)
+            .order_by(count.desc(), latest.desc(), Track.id).limit(MEMORY_CANDIDATES))
 
-    def tracks(query):
-        return [{"id": track_id, "name": title, "plays": plays, "last_date": last.date(), "artist": artist, "image": image}
-                for track_id, title, plays, last, artist, image in db.exec(query).all()]
+    anniversary_rows = db.exec(base.where(TrackHistory.played_at >= start_at, TrackHistory.played_at < end_at)).all()
+    forgotten_rows = db.exec(base.having(count >= 2, latest < datetime.combine(cutoff, time.min))).all()
+    unplayable = set()
+    if listens_only_on_spotify(db, user_id):
+        unplayable = await unplayable_spotify_ids(user_id, db, [row[6] for row in anniversary_rows + forgotten_rows])
+
+    def tracks(rows, seen):
+        picked = []
+        for track_id, title, plays, last, artist, image, spotify_id in rows:
+            key = song_key(title, artist)
+            if key in seen or (spotify_id and spotify_id in unplayable):
+                continue
+            seen.add(key)
+            picked.append({"id": track_id, "name": title, "plays": plays, "last_date": last.date(), "artist": artist,
+                           "image": image})
+            if len(picked) == MEMORY_SIZE:
+                break
+        return picked
 
     return {"start": start, "end": anniversary,
-            "anniversary": tracks(base.where(TrackHistory.played_at >= start_at, TrackHistory.played_at < end_at)),
-            "forgotten": tracks(base.having(count >= 2, latest < datetime.combine(cutoff, time.min)))}
+            "anniversary": tracks(anniversary_rows, set()),
+            "forgotten": tracks(forgotten_rows, songs_played_since(db, user_id, datetime.combine(cutoff, time.min)))}

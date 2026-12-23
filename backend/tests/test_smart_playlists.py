@@ -3,7 +3,7 @@ from datetime import date, datetime
 import pytest
 import spotipy
 
-from app.data.my import smart_playlists
+from app.data.my import smart_playlists, spotify_availability
 from app.data.my.explore import months_before
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory, TrackMapping
 
@@ -270,9 +270,9 @@ def catalog(monkeypatch):
     async def fake_task(func, *args, **kwargs):
         return func(*args, **kwargs)
 
-    monkeypatch.setattr(smart_playlists, "get_valid_access_token", fake_token)
-    monkeypatch.setattr(smart_playlists, "get_spotify_users_client", lambda token: fake)
-    monkeypatch.setattr(smart_playlists, "run_spotify_task", fake_task)
+    monkeypatch.setattr(spotify_availability, "get_valid_access_token", fake_token)
+    monkeypatch.setattr(spotify_availability, "get_spotify_users_client", lambda token: fake)
+    monkeypatch.setattr(spotify_availability, "run_spotify_task", fake_task)
     return fake
 
 
@@ -290,7 +290,7 @@ def test_sans_reponse_de_spotify_l_apercu_reste_disponible(client, library, monk
     async def broken_token(user, db):
         raise RuntimeError("Spotify indisponible")
 
-    monkeypatch.setattr(smart_playlists, "get_valid_access_token", broken_token)
+    monkeypatch.setattr(spotify_availability, "get_valid_access_token", broken_token)
     response = client.get("/data/my/playlists/rediscover")
     assert response.status_code == 200
     assert "favori" in ids(response, library)

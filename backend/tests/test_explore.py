@@ -129,3 +129,82 @@ def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch)
     assert result.json()["anniversary"] == [
         {"id": library[1].id, "name": "Titre de test", "plays": 2, "last_date": "2025-12-11", "artist": "Bekar", "image": None},
     ]
+
+
+@pytest.fixture
+def forgotten(db, make_user, client, monkeypatch):
+    """12/12/2026 : « oubliés » = écoutés au moins 2 fois, plus depuis le 12/06/2026. Garo a été retiré de Spotify."""
+    from app.data.my import spotify_availability
+    from app.models import TrackMapping
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 12, tzinfo=tz)
+
+    monkeypatch.setattr(explore, "datetime", FrozenDatetime)
+    user = make_user(session_id="forgetful")
+    artist = Artist(name="LVZ")
+    db.add(artist)
+    db.flush()
+    tracks = {}
+    for title, spotify_id in [("Garo", "sp_garo"), ("Side", "sp_side"), ("Démons", "sp_demons")]:
+        tracks[title] = Track(title=title, artist_id=artist.id)
+        db.add(tracks[title])
+        db.flush()
+        db.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=spotify_id, track_id=tracks[title].id))
+        for day in (1, 2):
+            db.add(TrackHistory(user_id=user.id, track_id=tracks[title].id, artist_id=artist.id,
+                                played_at=datetime(2025, 3, day), provider=MusicProvider.SPOTIFY, ms_played=120000))
+    db.commit()
+    client.cookies.set("session_id", "forgetful")
+
+    calls = []
+
+    class Catalog:
+        def tracks(self, ids, market=None):
+            calls.append((list(ids), market))
+            return {"tracks": [None if i == "sp_garo" else {"id": i, "is_playable": True} for i in ids]}
+
+    async def token(user, db):
+        return "token"
+
+    async def task(func, *args, **kwargs):
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(spotify_availability, "get_valid_access_token", token)
+    monkeypatch.setattr(spotify_availability, "get_spotify_users_client", lambda token: Catalog())
+    monkeypatch.setattr(spotify_availability, "run_spotify_task", task)
+    return user, artist, tracks, calls
+
+
+def names(response, key="forgotten"):
+    return sorted(row["name"] for row in response.json()[key])
+
+
+def test_memories_ecarte_un_titre_retire_de_spotify_si_tout_vient_de_spotify(client, forgotten):
+    response = client.get("/data/my/memories")
+    assert response.status_code == 200, response.text
+    assert names(response) == ["Démons", "Side"]
+    assert forgotten[3] and all(market == "from_token" for _, market in forgotten[3])
+
+
+def test_memories_garde_un_titre_retire_de_spotify_si_une_autre_source_est_importee(client, db, forgotten):
+    user, artist, tracks, calls = forgotten
+    # Une écoute Apple Music : l'utilisateur peut encore écouter Garo ailleurs
+    db.add(TrackHistory(user_id=user.id, track_id=tracks["Side"].id, artist_id=artist.id,
+                        played_at=datetime(2025, 4, 1), provider=MusicProvider.APPLE_MUSIC, ms_played=120000))
+    db.commit()
+    assert names(client.get("/data/my/memories")) == ["Démons", "Garo", "Side"]
+    assert calls == []
+
+
+def test_memories_un_titre_reecoute_sous_une_autre_version_n_est_pas_oublie(client, db, forgotten):
+    user, artist, tracks, _ = forgotten
+    reedition = Track(title="side", artist_id=artist.id)
+    db.add(reedition)
+    db.flush()
+    db.add(TrackHistory(user_id=user.id, track_id=reedition.id, artist_id=artist.id,
+                        played_at=datetime(2026, 11, 1), provider=MusicProvider.SPOTIFY, ms_played=120000))
+    db.commit()
+    assert names(client.get("/data/my/memories")) == ["Démons"]
