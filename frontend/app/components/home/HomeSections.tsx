@@ -19,9 +19,12 @@ import DailyChart from "./DailyChart";
 
 export type TodayStats = { streams: number; minutes: number } | null | undefined;
 
-// Une section = une idée : une étiquette, une phrase forte, puis le détail. Pas de trait : l'espace seul les sépare
-const SECTION = "relative py-8 sm:py-12";
-const LABEL = "mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert";
+// Une section = une idée. Sans trait ni cadre : son nom dans une colonne étroite à gauche, son contenu à droite,
+// et beaucoup d'espace entre deux sections
+const SECTION = "relative grid gap-4 py-10 sm:py-14 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10";
+const LABEL = "flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert md:pt-2";
+// Étiquette d'un sous-bloc à l'intérieur d'une section (les deux souvenirs)
+const SUBLABEL = "mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gray-400";
 const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl";
 const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl";
 const DETAIL = "text-base text-gray-400";
@@ -46,8 +49,8 @@ function Section({ id, icon, label, busy, className = "", children }: {
 }) {
   return (
     <article aria-labelledby={id} aria-busy={busy || undefined} className={`${SECTION} ${className}`}>
-      <p id={id} className={LABEL}>{icon}{label}</p>
-      {children}
+      <p id={id} className={LABEL}>{icon}<span className="min-w-0">{label}</span></p>
+      <div className="min-w-0">{children}</div>
     </article>
   );
 }
@@ -73,17 +76,19 @@ export default function HomeSections({ today, weekly, loadMemories }: {
       <RisingSection weekly={weekly} />
       <DiscoveriesSection weekly={weekly} />
 
-      {/* Souvenirs : deux colonnes */}
-      <div className="grid sm:grid-cols-2 sm:gap-x-12">
-        {(["anniversary", "forgotten"] as const).map((kind) => (
-          <MemorySection key={kind} kind={kind} memories={memories} loading={memoriesLoading}
-            onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
-        ))}
-      </div>
+      {/* Souvenirs : une section, deux colonnes */}
+      <Section id="memories-label" icon={<History {...ICON} />} label={t.explore.memories}>
+        <div className="grid gap-12 lg:grid-cols-2">
+          {(["anniversary", "forgotten"] as const).map((kind) => (
+            <MemorySection key={kind} kind={kind} memories={memories} loading={memoriesLoading}
+              onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
+          ))}
+        </div>
+      </Section>
 
       {/* Pour vous : playlists et résumé, quatre colonnes sans cadre */}
       <Section id="for-you-label" icon={<ListMusic {...ICON} />} label={t.explore.playlistsTitle}>
-        <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
           {PLAYLISTS.map(({ kind, Icon }) => (
             <li key={kind} className="flex flex-col gap-2">
               <h3 className="flex items-center gap-2 text-lg font-semibold"><Icon {...ICON} />{t.explore.playlists[kind].title}</h3>
@@ -128,7 +133,7 @@ function WeekSection({ weekly }: { weekly: WeeklyStats | null | undefined }) {
   const comparison = new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date });
 
   return section(
-    <div className="grid items-end gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <div>
         <p className={BIG}>{feed.weekBefore} <Hi>{formatDuration(weekly.minutes, locale)}</Hi> {feed.weekAfter}</p>
         <p className={`mt-3 ${DETAIL}`}>
@@ -251,8 +256,11 @@ function MemorySection({ kind, memories, loading, onPlaylist }: {
   const tracks = memories?.[kind].slice(0, 3) ?? [];
 
   return (
-    <Section id={`memory-${kind}`} icon={anniversary ? <History {...ICON} /> : <Music2 {...ICON} />}
-      label={anniversary ? dict.yearAgo : dict.forgotten} busy={loading && !memories}>
+    <article aria-labelledby={`memory-${kind}`} aria-busy={(loading && !memories) || undefined} className="flex min-w-0 flex-col">
+      <p id={`memory-${kind}`} className={SUBLABEL}>
+        {anniversary ? <History size={15} aria-hidden="true" /> : <Music2 size={15} aria-hidden="true" />}
+        {anniversary ? dict.yearAgo : dict.forgotten}
+      </p>
       <p className={SENTENCE}>{anniversary ? t.home.feed.yearAgo : t.home.feed.forgotten}</p>
       {anniversary && memories && (
         <Link href={journalPath(memories.start, memories.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
@@ -277,9 +285,9 @@ function MemorySection({ kind, memories, loading, onPlaylist }: {
             ))}
           </ul>
         )}
-      <button type="button" onClick={onPlaylist} className={`${PILL_ACTION} mt-5`}>
+      <button type="button" onClick={onPlaylist} className={`${PILL_ACTION} mt-5 w-fit`}>
         <ListMusic size={14} aria-hidden="true" />{dict.playlistButton}
       </button>
-    </Section>
+    </article>
   );
 }
