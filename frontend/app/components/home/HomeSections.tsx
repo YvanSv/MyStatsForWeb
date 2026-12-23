@@ -30,11 +30,11 @@ const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl 2xl:tex
 const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl 2xl:text-4xl";
 const DETAIL = "text-base text-gray-400";
 const ICON = { size: 15, className: "shrink-0 text-vert", "aria-hidden": true } as const;
-// Chaque playlist a sa couleur, reprise par sa pochette (couleurs du thème : vert, jaune, bleu)
+// Chaque playlist a sa couleur, reprise par sa pochette (couleurs déjà utilisées sur le site : vert, bleu, violet)
 const PLAYLISTS = [
   { kind: "discoveries", Icon: Sparkles, cover: "bg-vert text-black", tile: "bg-vert/15 text-vert" },
-  { kind: "timeless", Icon: InfinityIcon, cover: "bg-jaune text-black", tile: "bg-jaune/15 text-jaune" },
-  { kind: "gems", Icon: Gem, cover: "bg-bleu text-white", tile: "bg-bleu/15 text-bleu" },
+  { kind: "timeless", Icon: InfinityIcon, cover: "bg-bleu text-white", tile: "bg-bleu/15 text-bleu" },
+  { kind: "gems", Icon: Gem, cover: "bg-purple-500 text-white", tile: "bg-purple-500/15 text-purple-400" },
 ] as const;
 
 /** Chiffre ou nom mis en avant dans une phrase */

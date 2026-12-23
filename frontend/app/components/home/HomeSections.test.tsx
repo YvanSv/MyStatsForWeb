@@ -159,7 +159,7 @@ describe("HomeSections", () => {
         .toHaveTextContent(t.explore.playlists[kind].summary);
     }
     const covers = screen.getAllByTestId("playlist-cover");
-    expect(covers.map((cover) => cover.className.match(/bg-(vert|jaune|bleu)\b/)![1])).toEqual(["vert", "jaune", "bleu"]);
+    expect(covers.map((cover) => cover.className.match(/bg-(vert|bleu|purple-500)\b/)![1])).toEqual(["vert", "bleu", "purple-500"]);
   });
 
   it("montre un aperçu du résumé avec les données de la semaine", async () => {
