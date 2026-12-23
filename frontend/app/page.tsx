@@ -188,7 +188,7 @@ function HomeHeader({ name }: { name: string }) {
   const greeting = hour === null ? null : hour < 5 || hour >= 18 ? dict.greetingEvening : hour < 12 ? dict.greetingMorning : dict.greetingDay;
 
   return (
-    <section aria-labelledby="home-title" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
+    <section aria-labelledby="home-title" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12 2xl:max-w-[88rem]">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 id="home-title" className="min-w-0 wrap-anywhere text-3xl font-bold tracking-tight sm:text-4xl">
           {greeting ? `${greeting}, ${name}` : name}

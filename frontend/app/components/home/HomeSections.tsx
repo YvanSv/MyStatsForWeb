@@ -21,12 +21,13 @@ export type TodayStats = { streams: number; minutes: number } | null | undefined
 
 // Lignes en zigzag : texte | visuel, puis visuel | texte sur la ligne suivante.
 // Le texte vient toujours en premier dans la page (et sur mobile) ; sur grand écran, VISUAL_FIRST passe le visuel à gauche
-const ROW = "grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16";
+// Très grands écrans (2xl) : conteneur plus large, plus d'écart et des éléments plus grands
+const ROW = "grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16 2xl:gap-24 2xl:py-20";
 const VISUAL_FIRST = "lg:order-first";
 const LABEL = "mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert";
 const SUBLABEL = "mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gray-400";
-const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl";
-const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl";
+const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl 2xl:text-6xl";
+const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl 2xl:text-4xl";
 const DETAIL = "text-base text-gray-400";
 const ICON = { size: 15, className: "shrink-0 text-vert", "aria-hidden": true } as const;
 const PLAYLISTS = [
@@ -57,7 +58,7 @@ export default function HomeSections({ today, weekly, loadMemories }: {
   const { data: memories, loading: memoriesLoading } = useAsyncData(loadMemories, [loadMemories]);
 
   return (
-    <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
+    <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 2xl:max-w-[88rem]">
       <h2 id="home-sections-title" className="sr-only">{t.home.weekly.title}</h2>
       <WeekRow today={today} weekly={weekly} />
       <ArtistsRow weekly={weekly} />
@@ -131,7 +132,7 @@ function WeekRow({ today, weekly }: { today: TodayStats; weekly: WeeklyStats | n
       </div>
       <div>
         {weekly === undefined ? <Pulse className="h-56 w-full" />
-          : weekly?.daily && weekly.daily.length > 0 ? <DailyChart days={weekly.daily} className="h-56 sm:h-64" /> : null}
+          : weekly?.daily && weekly.daily.length > 0 ? <DailyChart days={weekly.daily} className="h-56 sm:h-64 2xl:h-80" /> : null}
       </div>
     </div>
   );
@@ -225,12 +226,12 @@ function ArtistsRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
                 style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
             )}
             <span className="absolute inset-0 -z-10 bg-black/40" />
-            <ArtistImage artist={artist} className="size-40 rounded-3xl text-6xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105 sm:size-56" />
+            <ArtistImage artist={artist} className="size-40 rounded-3xl text-6xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105 sm:size-56 2xl:size-72" />
           </Link>
         ) : (
           <div aria-hidden="true" className="flex justify-center -space-x-8">
             {discoveries.map((discovered) => (
-              <ArtistImage key={discovered.id} artist={discovered} className="size-28 rounded-full text-4xl shadow-2xl ring-4 ring-bg1 sm:size-36" />
+              <ArtistImage key={discovered.id} artist={discovered} className="size-28 rounded-full text-4xl shadow-2xl ring-4 ring-bg1 sm:size-36 2xl:size-44" />
             ))}
           </div>
         )}
@@ -247,7 +248,7 @@ function CoverStack({ tracks }: { tracks: Memory[] }) {
     { left: "48%", top: "18%", rotate: "10deg" },
   ];
   return (
-    <div aria-hidden="true" className="relative mx-auto aspect-[4/3] w-full max-w-md">
+    <div aria-hidden="true" className="relative mx-auto aspect-[4/3] w-full max-w-md 2xl:max-w-xl">
       {placement.map((place, index) => {
         const track = tracks[index];
         return (
