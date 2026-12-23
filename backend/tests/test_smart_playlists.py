@@ -91,7 +91,8 @@ def test_a_redecouvrir_titres_sans_ecoute_depuis_six_mois_classes_par_rating(cli
     assert ratings == sorted(ratings, reverse=True)
     favori = next(row for row in body["tracks"] if row["id"] == library["favori"].id)
     assert favori | {"rating": None} == {"id": library["favori"].id, "name": "favori", "artist": "Bekar",
-                                          "cover": "https://img/cover.jpg", "plays": 6, "months": 1, "rating": None}
+                                          "cover": "https://img/cover.jpg", "plays": 6, "months": 1, "rating": None,
+                                          "last_date": "2025-11-01"}
 
 
 def test_decouvertes_titres_decouverts_depuis_trois_mois_et_ecoutes_trois_fois(client, library):

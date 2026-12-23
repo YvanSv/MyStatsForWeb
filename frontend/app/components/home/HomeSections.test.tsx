@@ -27,7 +27,6 @@ const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, last_date: 
 const MEMORIES = {
   start: "2025-12-01", end: "2025-12-31",
   anniversary: [track(1), track(2), track(3), track(4)],
-  forgotten: [],
 } as unknown as Memories;
 
 const renderSections = async (props: Partial<Parameters<typeof HomeSections>[0]> = {}) => {
@@ -83,10 +82,24 @@ describe("HomeSections", () => {
   });
 
   it("limite les souvenirs à trois titres et affiche l'état vide", async () => {
-    await renderSections();
+    await renderSections({ loadPlaylist: async (kind) => ({ kind, size: 30, cutoff: null, tracks: [] }) });
     expect(screen.getByText("Titre 3")).toBeVisible();
     expect(screen.queryByText("Titre 4")).toBeNull();
     expect(screen.getByText(t.explore.noForgotten)).toBeVisible();
+  });
+
+  it("« À redécouvrir » montre les 3 premiers titres de la playlist du même nom, avec leur dernière écoute", async () => {
+    const tracks = [1, 2, 3, 4].map((id) => ({ id: 100 + id, name: `Oublié ${id}`, artist: `Artiste ${id}`, cover: null,
+      plays: 5, months: 1, rating: 9 - id, last_date: "2026-03-30" }));
+    const loadPlaylist = vi.fn(async (kind: string) => ({ kind, size: 30, cutoff: "2026-06-23", tracks: kind === "rediscover" ? tracks : [] }) as never);
+    await renderSections({ loadPlaylist });
+    expect(loadPlaylist).toHaveBeenCalledWith("rediscover");
+    const article = screen.getByRole("article", { name: t.explore.forgotten });
+    expect(within(article).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      expect.stringContaining("Oublié 1"), expect.stringContaining("Oublié 2"), expect.stringContaining("Oublié 3"),
+    ]);
+    expect(within(article).getAllByRole("link")[0]).toHaveTextContent("Artiste 1");
+    expect(within(article).getAllByRole("link")[0]).toHaveTextContent("30 mars 2026");
   });
 
   it("ouvre la playlist correspondant à la section", async () => {
@@ -166,7 +179,7 @@ describe("HomeSections", () => {
     const tracks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, name: `T${i}`, cover: i === 2 ? null : `https://img/p${i}.jpg` }));
     const loadPlaylist = vi.fn(async (kind: string) => ({ kind, size: 10, cutoff: null, tracks: kind === "gems" ? [] : tracks(6) }) as never);
     await renderSections({ loadPlaylist });
-    expect(loadPlaylist.mock.calls.map(([kind]) => kind)).toEqual(["discoveries", "timeless", "gems"]);
+    expect(new Set(loadPlaylist.mock.calls.map(([kind]) => kind))).toEqual(new Set(["discoveries", "timeless", "gems", "rediscover"]));
     const [discoveries, , gems] = screen.getAllByTestId("playlist-cover");
     // Grille 2×2 : les 4 premiers titres seulement, une case vide pour un titre sans pochette
     expect(within(discoveries).getAllByTestId("playlist-track-cover").map((img) => img.getAttribute("src")))

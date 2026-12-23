@@ -165,12 +165,17 @@ async def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     rows = rows[:CANDIDATES * 2]
     unplayable = await unplayable_spotify_ids(user_id, db, [row[7] for row in rows])
     rows = [row for row in rows if row[7] not in unplayable][:CANDIDATES]
+    # Dernière écoute de chaque titre : l'accueil l'affiche dans sa ligne « À redécouvrir »
+    last_played = dict(db.exec(select(TrackHistory.track_id, func.max(TrackHistory.played_at))
+                               .where(TrackHistory.user_id == user_id, TrackHistory.track_id.in_([row[0] for row in rows]))
+                               .group_by(TrackHistory.track_id)).all()) if rows else {}
     return {
         "kind": kind,
         "size": PLAYLIST_SIZE,
         "cutoff": cutoff,
         "tracks": [{"id": track_id, "name": title, "artist": artist, "cover": cover, "plays": count,
-                    "months": month_count, "rating": round(float(score or 0), 2)}
+                    "months": month_count, "rating": round(float(score or 0), 2),
+                    "last_date": last_played[track_id].date() if track_id in last_played else None}
                    for track_id, score, count, month_count, title, artist, cover, _ in rows],
     }
 

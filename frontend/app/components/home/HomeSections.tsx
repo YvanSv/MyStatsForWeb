@@ -63,16 +63,21 @@ export default function HomeSections({ userId, today, weekly, loadMemories, load
   const [playlist, setPlaylist] = useState<PlaylistKind | null>(null);
   // Souvenirs datés (« il y a un an ») : gardés pour la journée, rechargés en arrière-plan
   const { data: memories, loading: memoriesLoading } = useCachedData(userId, `home:memories:${localDateKey()}`, loadMemories, [loadMemories]);
+  // « À redécouvrir » : les 3 premiers titres de la playlist du même nom (même cache que sa fenêtre)
+  const { data: rediscover, loading: rediscoverLoading } = useCachedData(loadPlaylist ? userId : null,
+    playlistCacheKey("rediscover", localDateKey()), () => loadPlaylist!("rediscover"), [loadPlaylist]);
+  const forgotten: Memory[] | null = rediscover ? rediscover.tracks.map((track) => ({
+    id: track.id, name: track.name, plays: track.plays, last_date: track.last_date ?? "", artist: track.artist, image: track.cover,
+  })) : null;
 
   return (
     <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 2xl:max-w-[88rem]">
       <h2 id="home-sections-title" className="sr-only">{t.home.weekly.title}</h2>
       <WeekRow today={today} weekly={weekly} />
       <ArtistsRow weekly={weekly} />
-      {(["anniversary", "forgotten"] as const).map((kind) => (
-        <MemoryRow key={kind} kind={kind} memories={memories} loading={memoriesLoading}
-          onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
-      ))}
+      <MemoryRow kind="anniversary" tracks={memories?.anniversary ?? null} range={memories} loading={memoriesLoading}
+        onPlaylist={() => setPlaylist("year_ago")} />
+      <MemoryRow kind="forgotten" tracks={forgotten} loading={rediscoverLoading} onPlaylist={() => setPlaylist("rediscover")} />
 
       <PlaylistsRow userId={userId} loadPlaylist={loadPlaylist} onOpen={setPlaylist} />
       <ShareRow weekly={weekly} />
@@ -259,9 +264,12 @@ function CoverStack({ tracks }: { tracks: Memory[] }) {
  * Ligne 3 — « Il y a un an, vous écoutiez… » (texte | pochettes) ;
  * ligne 4 — « Ces titres vous manquent peut-être » (pochettes | texte)
  */
-function MemoryRow({ kind, memories, loading, onPlaylist }: {
+function MemoryRow({ kind, tracks: all, range, loading, onPlaylist }: {
   kind: "anniversary" | "forgotten";
-  memories: Memories | null;
+  /** null : pas encore chargés (ou indisponibles) */
+  tracks: Memory[] | null;
+  /** Semaine de l'anniversaire, pour « Il y a un an » */
+  range?: Pick<Memories, "start" | "end"> | null;
   loading: boolean;
   onPlaylist: () => void;
 }) {
@@ -270,29 +278,29 @@ function MemoryRow({ kind, memories, loading, onPlaylist }: {
   const anniversary = kind === "anniversary";
   const date = new Intl.DateTimeFormat(t.common.locale, { dateStyle: "medium", timeZone: "UTC" });
   const number = new Intl.NumberFormat(t.common.locale);
-  const tracks = memories?.[kind].slice(0, 3) ?? [];
+  const tracks = all?.slice(0, 3) ?? [];
   const id = `memory-${kind}`;
 
   return (
     <div className={ROW}>
-      <article aria-labelledby={id} aria-busy={(loading && !memories) || undefined}>
+      <article aria-labelledby={id} aria-busy={(loading && !all) || undefined}>
         <p id={id} className={LABEL}>
           {anniversary ? <History {...ICON} /> : <Music2 {...ICON} />}
           {anniversary ? dict.yearAgo : dict.forgotten}
         </p>
         <p className={SENTENCE}>{anniversary ? t.home.feed.yearAgo : t.home.feed.forgotten}</p>
-        {anniversary && memories && (
-          <Link href={journalPath(memories.start, memories.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
-            {date.format(dateAtUtc(memories.start))} – {date.format(dateAtUtc(memories.end))}
+        {anniversary && range && (
+          <Link href={journalPath(range.start, range.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
+            {date.format(dateAtUtc(range.start))} – {date.format(dateAtUtc(range.end))}
           </Link>
         )}
-        {!memories ? (loading ? <div className="mt-5 flex flex-col gap-3"><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /></div> : null)
+        {!all ? (loading ? <div className="mt-5 flex flex-col gap-3"><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /></div> : null)
           : tracks.length === 0 ? <p className={`mt-5 ${DETAIL}`}>{anniversary ? dict.noAnniversary : dict.noForgotten}</p>
           : (
             <ol className="mt-5 flex flex-col gap-1">
               {tracks.map((track, index) => (
                 <li key={track.id}>
-                  <Link href={itemDetailPath("track", track.id, anniversary ? utcPeriodQuery(memories.start, memories.end) : "")}
+                  <Link href={itemDetailPath("track", track.id, anniversary && range ? utcPeriodQuery(range.start, range.end) : "")}
                     className="group flex items-center gap-4 rounded-lg py-2 outline-none focus-visible:ring-2 focus-visible:ring-vert">
                     <span className="w-5 shrink-0 text-sm font-semibold tabular-nums text-gray-500">{index + 1}</span>
                     <span className="min-w-0 flex-1">
@@ -300,7 +308,7 @@ function MemoryRow({ kind, memories, loading, onPlaylist }: {
                       {track.artist && <span className="block truncate text-sm text-gray-400">{track.artist}</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
-                      {anniversary ? `${number.format(track.plays)} ${dict.plays.toLowerCase()}` : date.format(dateAtUtc(track.last_date))}
+                      {anniversary ? `${number.format(track.plays)} ${dict.plays.toLowerCase()}` : track.last_date && date.format(dateAtUtc(track.last_date))}
                       <ArrowUpRight size={14} aria-hidden="true" />
                     </span>
                   </Link>
@@ -313,7 +321,7 @@ function MemoryRow({ kind, memories, loading, onPlaylist }: {
         </button>
       </article>
       <div className={anniversary ? "" : VISUAL_FIRST}>
-        {loading && !memories ? <Pulse className="aspect-[4/3] w-full" /> : <CoverStack tracks={tracks} />}
+        {loading && !all ? <Pulse className="aspect-[4/3] w-full" /> : <CoverStack tracks={tracks} />}
       </div>
     </div>
   );

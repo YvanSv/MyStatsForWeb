@@ -11,7 +11,7 @@ from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory
 
-from .spotify_availability import listens_only_on_spotify, song_key, songs_played_since, spotify_ids, unplayable_spotify_ids
+from .spotify_availability import listens_only_on_spotify, song_key, spotify_ids, unplayable_spotify_ids
 
 router = APIRouter()
 UserId = Annotated[int, Depends(get_current_user_id)]
@@ -208,17 +208,16 @@ MEMORY_CANDIDATES = 20
 @router.get("/memories")
 async def memories(user_id: UserId, db: Database):
     """
-    Souvenirs de l'accueil : les titres les plus écoutés il y a un an (semaine de l'anniversaire), et ceux qu'on
-    n'écoute plus depuis 6 mois. Un morceau réécouté depuis sous une autre version (réédition, autre ISRC) n'est
-    pas « oublié ». Si toutes les écoutes viennent de Spotify, les titres que Spotify ne peut plus lire sont écartés ;
-    avec une autre source (Apple Music…), on les garde : l'utilisateur peut encore les écouter ailleurs.
+    Souvenir de l'accueil : les titres les plus écoutés il y a un an (semaine de l'anniversaire), un par morceau
+    même s'il existe en plusieurs versions. Si toutes les écoutes viennent de Spotify, les titres que Spotify ne peut
+    plus lire sont écartés ; avec une autre source (Apple Music…), on les garde : l'utilisateur peut encore les écouter
+    ailleurs. (La ligne « À redécouvrir » de l'accueil reprend la playlist du même nom.)
     """
     today = datetime.now(timezone.utc).date()
     year = today.year - 1
     anniversary = today.replace(year=year, day=min(today.day, monthrange(year, today.month)[1]))
     start = anniversary - timedelta(days=6)
     start_at, end_at = day_bounds(start, anniversary)
-    cutoff = months_before(today, 6)
     count = func.count(TrackHistory.id)
     latest = func.max(TrackHistory.played_at)
     spotify = spotify_ids().subquery()
@@ -235,13 +234,12 @@ async def memories(user_id: UserId, db: Database):
             .order_by(count.desc(), latest.desc(), Track.id).limit(MEMORY_CANDIDATES))
 
     anniversary_rows = db.exec(base.where(TrackHistory.played_at >= start_at, TrackHistory.played_at < end_at)).all()
-    forgotten_rows = db.exec(base.having(count >= 2, latest < datetime.combine(cutoff, time.min))).all()
     unplayable = set()
     if listens_only_on_spotify(db, user_id):
-        unplayable = await unplayable_spotify_ids(user_id, db, [row[6] for row in anniversary_rows + forgotten_rows])
+        unplayable = await unplayable_spotify_ids(user_id, db, [row[6] for row in anniversary_rows])
 
-    def tracks(rows, seen):
-        picked = []
+    def tracks(rows):
+        seen, picked = set(), []
         for track_id, title, plays, last, artist, image, spotify_id in rows:
             key = song_key(title, artist)
             if key in seen or (spotify_id and spotify_id in unplayable):
@@ -253,6 +251,4 @@ async def memories(user_id: UserId, db: Database):
                 break
         return picked
 
-    return {"start": start, "end": anniversary,
-            "anniversary": tracks(anniversary_rows, set()),
-            "forgotten": tracks(forgotten_rows, songs_played_since(db, user_id, datetime.combine(cutoff, time.min)))}
+    return {"start": start, "end": anniversary, "anniversary": tracks(anniversary_rows)}

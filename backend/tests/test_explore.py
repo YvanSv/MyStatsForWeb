@@ -133,7 +133,7 @@ def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch)
 
 @pytest.fixture
 def forgotten(db, make_user, client, monkeypatch):
-    """12/12/2026 : « oubliés » = écoutés au moins 2 fois, plus depuis le 12/06/2026. Garo a été retiré de Spotify."""
+    """12/12/2026 : souvenirs de la semaine du 06 au 12/12/2025. Garo a été retiré de Spotify."""
     from app.data.my import spotify_availability
     from app.models import TrackMapping
 
@@ -155,7 +155,7 @@ def forgotten(db, make_user, client, monkeypatch):
         db.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=spotify_id, track_id=tracks[title].id))
         for day in (1, 2):
             db.add(TrackHistory(user_id=user.id, track_id=tracks[title].id, artist_id=artist.id,
-                                played_at=datetime(2025, 3, day), provider=MusicProvider.SPOTIFY, ms_played=120000))
+                                played_at=datetime(2025, 12, 9 + day), provider=MusicProvider.SPOTIFY, ms_played=120000))
     db.commit()
     client.cookies.set("session_id", "forgetful")
 
@@ -178,7 +178,7 @@ def forgotten(db, make_user, client, monkeypatch):
     return user, artist, tracks, calls
 
 
-def names(response, key="forgotten"):
+def names(response, key="anniversary"):
     return sorted(row["name"] for row in response.json()[key])
 
 
@@ -199,12 +199,14 @@ def test_memories_garde_un_titre_retire_de_spotify_si_une_autre_source_est_impor
     assert calls == []
 
 
-def test_memories_un_titre_reecoute_sous_une_autre_version_n_est_pas_oublie(client, db, forgotten):
+def test_memories_un_seul_exemplaire_d_un_morceau_ecoute_sous_deux_versions(client, db, forgotten):
     user, artist, tracks, _ = forgotten
     reedition = Track(title="side", artist_id=artist.id)
     db.add(reedition)
     db.flush()
     db.add(TrackHistory(user_id=user.id, track_id=reedition.id, artist_id=artist.id,
-                        played_at=datetime(2026, 11, 1), provider=MusicProvider.SPOTIFY, ms_played=120000))
+                        played_at=datetime(2025, 12, 8), provider=MusicProvider.SPOTIFY, ms_played=120000))
     db.commit()
-    assert names(client.get("/data/my/memories")) == ["Démons"]
+    response = client.get("/data/my/memories")
+    assert names(response) == ["Démons", "Side"]
+    assert "forgotten" not in response.json()
