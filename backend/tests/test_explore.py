@@ -127,5 +127,5 @@ def test_memories_retrouve_le_titre_d_il_y_a_un_an(client, library, monkeypatch)
     result = client.get("/data/my/memories")
     assert result.status_code == 200, result.text
     assert result.json()["anniversary"] == [
-        {"id": library[1].id, "name": "Titre de test", "plays": 2, "last_date": "2025-12-11"},
+        {"id": library[1].id, "name": "Titre de test", "plays": 2, "last_date": "2025-12-11", "artist": "Bekar", "image": None},
     ]

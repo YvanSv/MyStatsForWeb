@@ -10,20 +10,20 @@ import { useLanguage } from "../../context/languageContext";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration } from "../../services/duration";
-import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type PlaylistKind } from "../../services/explore";
+import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type Memory, type PlaylistKind } from "../../services/explore";
 import { itemDetailPath } from "../../services/url";
-import { PILL_ACTION, STRETCHED_LINK } from "../../styles/general";
+import { PILL_ACTION } from "../../styles/general";
 import SmartPlaylistDialog from "../SmartPlaylistDialog";
 import ArtistImage from "./ArtistImage";
 import DailyChart from "./DailyChart";
 
 export type TodayStats = { streams: number; minutes: number } | null | undefined;
 
-// Une section = une idée. Sans trait ni cadre : son nom dans une colonne étroite à gauche, son contenu à droite,
-// et beaucoup d'espace entre deux sections
-const SECTION = "relative grid gap-4 py-10 sm:py-14 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10";
-const LABEL = "flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert md:pt-2";
-// Étiquette d'un sous-bloc à l'intérieur d'une section (les deux souvenirs)
+// Lignes en zigzag : texte | visuel, puis visuel | texte sur la ligne suivante.
+// Le texte vient toujours en premier dans la page (et sur mobile) ; sur grand écran, VISUAL_FIRST passe le visuel à gauche
+const ROW = "grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-2 lg:gap-16";
+const VISUAL_FIRST = "lg:order-first";
+const LABEL = "mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert";
 const SUBLABEL = "mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gray-400";
 const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl";
 const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl";
@@ -43,21 +43,9 @@ const Pulse = ({ className, label }: { className: string; label?: string }) => l
   ? <span className={`inline-block animate-pulse rounded-md bg-white/10 align-middle ${className}`}><span className="sr-only">{label}</span></span>
   : <span aria-hidden="true" className={`block animate-pulse rounded-md bg-white/10 ${className}`} />;
 
-/** Section nommée par son étiquette */
-function Section({ id, icon, label, busy, className = "", children }: {
-  id: string; icon: ReactNode; label: ReactNode; busy?: boolean; className?: string; children: ReactNode;
-}) {
-  return (
-    <article aria-labelledby={id} aria-busy={busy || undefined} className={`${SECTION} ${className}`}>
-      <p id={id} className={LABEL}>{icon}<span className="min-w-0">{label}</span></p>
-      <div className="min-w-0">{children}</div>
-    </article>
-  );
-}
-
 /**
- * Accueil connecté : une suite de sections en pleine largeur, une idée chacune,
- * pour ne montrer que peu d'informations à la fois.
+ * Accueil connecté : quatre lignes de deux colonnes en zigzag (texte et visuel alternent de côté),
+ * puis les playlists et le résumé en conclusion.
  */
 export default function HomeSections({ today, weekly, loadMemories }: {
   today: TodayStats;
@@ -69,180 +57,219 @@ export default function HomeSections({ today, weekly, loadMemories }: {
   const { data: memories, loading: memoriesLoading } = useAsyncData(loadMemories, [loadMemories]);
 
   return (
-    <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pt-6 pb-4 sm:px-6">
+    <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6">
       <h2 id="home-sections-title" className="sr-only">{t.home.weekly.title}</h2>
-      <WeekSection weekly={weekly} />
-      <TodaySection today={today} weekly={weekly} />
-      <RisingSection weekly={weekly} />
-      <DiscoveriesSection weekly={weekly} />
+      <WeekRow today={today} weekly={weekly} />
+      <ArtistsRow weekly={weekly} />
+      {(["anniversary", "forgotten"] as const).map((kind) => (
+        <MemoryRow key={kind} kind={kind} memories={memories} loading={memoriesLoading}
+          onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
+      ))}
 
-      {/* Souvenirs : une section, deux colonnes */}
-      <Section id="memories-label" icon={<History {...ICON} />} label={t.explore.memories}>
-        <div className="grid gap-12 lg:grid-cols-2">
-          {(["anniversary", "forgotten"] as const).map((kind) => (
-            <MemorySection key={kind} kind={kind} memories={memories} loading={memoriesLoading}
-              onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
-          ))}
-        </div>
-      </Section>
-
-      {/* Pour vous : playlists et résumé, quatre colonnes sans cadre */}
-      <Section id="for-you-label" icon={<ListMusic {...ICON} />} label={t.explore.playlistsTitle}>
-        <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+      {/* Conclusion : playlists et résumé, en pastilles centrées */}
+      <article aria-labelledby="for-you-label" className="flex flex-col items-center py-12 text-center sm:py-16">
+        <p id="for-you-label" className={`${LABEL} justify-center`}><ListMusic {...ICON} />{t.explore.playlistsTitle}</p>
+        <p className={SENTENCE}>{t.home.feed.playlists}</p>
+        <ul className="mt-6 flex flex-wrap justify-center gap-3">
           {PLAYLISTS.map(({ kind, Icon }) => (
-            <li key={kind} className="flex flex-col gap-2">
-              <h3 className="flex items-center gap-2 text-lg font-semibold"><Icon {...ICON} />{t.explore.playlists[kind].title}</h3>
-              <p className="text-sm text-gray-400">{t.explore.playlists[kind].summary}</p>
-              <button type="button" onClick={() => setPlaylist(kind)} className={`${PILL_ACTION} mt-auto`}>
-                <ListMusic size={14} aria-hidden="true" />{t.explore.playlistButton}
+            <li key={kind}>
+              <button type="button" onClick={() => setPlaylist(kind)} title={t.explore.playlists[kind].summary}
+                className={`${PILL_ACTION} px-4 py-2 text-sm`}>
+                <Icon size={15} aria-hidden="true" />{t.explore.playlists[kind].title}
               </button>
             </li>
           ))}
-          <li className="flex flex-col gap-2">
-            <h3 className="flex items-center gap-2 text-lg font-semibold"><Sparkles {...ICON} />{t.home.shareTitle}</h3>
-            <p className="text-sm text-gray-400">{t.home.shareSub}</p>
-            <Link href={FRONT_ROUTES.RESUME} className={`${PILL_ACTION} mt-auto`}>
-              <Sparkles size={14} aria-hidden="true" />{t.home.btnShare}
-            </Link>
-          </li>
         </ul>
-      </Section>
+        <h3 className="mt-12 text-lg font-semibold">{t.home.shareTitle}</h3>
+        <p className="mt-1 text-sm text-gray-400">{t.home.shareSub}</p>
+        <Link href={FRONT_ROUTES.RESUME} className={`${PILL_ACTION} mt-4 border-vert/50 px-4 py-2 text-sm text-vert`}>
+          <Sparkles size={15} aria-hidden="true" />{t.home.btnShare}
+        </Link>
+      </article>
       {playlist && <SmartPlaylistDialog kind={playlist} onClose={() => setPlaylist(null)} />}
     </section>
   );
 }
 
-/** « Vous avez écouté 26 h 50 de musique », l'écart avec la semaine d'avant et, à droite, les 7 jours */
-function WeekSection({ weekly }: { weekly: WeeklyStats | null | undefined }) {
+/** Ligne 1 — texte : la semaine en une phrase et aujourd'hui ; visuel : les barres des 7 jours */
+function WeekRow({ today, weekly }: { today: TodayStats; weekly: WeeklyStats | null | undefined }) {
   const { t } = useLanguage();
   const dict = t.home.weekly;
   const feed = t.home.feed;
   const locale = t.common.locale;
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
-  const label = weekly
-    ? <>{feed.weekLabel} · {date.format(dateAtUtc(weekly.start_date))} – {date.format(dateAtUtc(weekly.end_date))}</>
-    : feed.weekLabel;
-  const section = (children: ReactNode) => (
-    <Section id="week-label" icon={<Clock3 {...ICON} />} label={label} busy={weekly === undefined}>{children}</Section>
-  );
-  if (weekly === undefined) return section(<div className="flex flex-col gap-4"><Pulse className="h-12 w-3/4" /><Pulse className="h-5 w-1/2" /></div>);
-  if (weekly === null) return section(<p role="status" className={DETAIL}>{dict.unavailable}</p>);
+  const delta = weekly ? Math.round(weekly.minutes - weekly.previous_minutes) : 0;
 
-  const delta = Math.round(weekly.minutes - weekly.previous_minutes);
-  const rankings = new URLSearchParams({ date_min: weekly.start_date, date_max: weekly.end_date, sort: "total_minutes", direction: "desc" });
-  const comparison = new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date });
-
-  return section(
-    <div className="grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+  return (
+    <div className={ROW}>
       <div>
-        <p className={BIG}>{feed.weekBefore} <Hi>{formatDuration(weekly.minutes, locale)}</Hi> {feed.weekAfter}</p>
-        <p className={`mt-3 ${DETAIL}`}>
-          {delta === 0 ? feed.same : <><span className="font-semibold text-gray-200">{formatDuration(delta, locale)}</span> {delta > 0 ? feed.more : feed.less}.</>}
-        </p>
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <Link href={`${FRONT_ROUTES.MY_TRACKS}?${rankings}`} className={PILL_ACTION}>
-            <ListOrdered size={14} aria-hidden="true" />{dict.viewTracks}
-          </Link>
-          <Link href={`${FRONT_ROUTES.MY_COMPARE}?${comparison}`} className={PILL_ACTION}>
-            <ChartNoAxesCombined size={14} aria-hidden="true" />{dict.compareWeeks}
-          </Link>
-        </div>
+        <article aria-labelledby="week-label" aria-busy={weekly === undefined || undefined}>
+          <p id="week-label" className={LABEL}>
+            <Clock3 {...ICON} />{feed.weekLabel}
+            {weekly && <> · {date.format(dateAtUtc(weekly.start_date))} – {date.format(dateAtUtc(weekly.end_date))}</>}
+          </p>
+          {weekly === undefined ? <div className="flex flex-col gap-4"><Pulse className="h-12 w-3/4" /><Pulse className="h-5 w-1/2" /></div>
+            : weekly === null ? <p role="status" className={DETAIL}>{dict.unavailable}</p>
+            : (
+              <>
+                <p className={BIG}>{feed.weekBefore} <Hi>{formatDuration(weekly.minutes, locale)}</Hi> {feed.weekAfter}</p>
+                <p className={`mt-3 ${DETAIL}`}>
+                  {delta === 0 ? feed.same : <><span className="font-semibold text-gray-200">{formatDuration(delta, locale)}</span> {delta > 0 ? feed.more : feed.less}.</>}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center gap-2">
+                  <Link href={`${FRONT_ROUTES.MY_TRACKS}?${new URLSearchParams({ date_min: weekly.start_date, date_max: weekly.end_date, sort: "total_minutes", direction: "desc" })}`} className={PILL_ACTION}>
+                    <ListOrdered size={14} aria-hidden="true" />{dict.viewTracks}
+                  </Link>
+                  <Link href={`${FRONT_ROUTES.MY_COMPARE}?${new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date })}`} className={PILL_ACTION}>
+                    <ChartNoAxesCombined size={14} aria-hidden="true" />{dict.compareWeeks}
+                  </Link>
+                </div>
+              </>
+            )}
+        </article>
+        <TodayBlock today={today} weekly={weekly} />
       </div>
-      {weekly.daily && weekly.daily.length > 0 && <DailyChart days={weekly.daily} className="h-44" />}
+      <div>
+        {weekly === undefined ? <Pulse className="h-56 w-full" />
+          : weekly?.daily && weekly.daily.length > 0 ? <DailyChart days={weekly.daily} className="h-56 sm:h-64" /> : null}
+      </div>
     </div>
   );
 }
 
-/** Aujourd'hui : deux grands chiffres, puis la comparaison avec la moyenne */
-function TodaySection({ today, weekly }: { today: TodayStats; weekly: WeeklyStats | null | undefined }) {
+/** Aujourd'hui : deux chiffres et la comparaison avec la moyenne, sous la phrase de la semaine */
+function TodayBlock({ today, weekly }: { today: TodayStats; weekly: WeeklyStats | null | undefined }) {
   const { t } = useLanguage();
   const dict = t.home;
   const locale = t.common.locale;
   const average = weekly ? weekly.minutes / 7 : null;
   const stat = (value: string | null, label: string) => (
-    <p className="flex flex-col gap-1">
-      {value === null ? <Pulse className="h-12 w-24" label={dict.loading} /> : <span className="text-5xl font-bold tabular-nums text-vert">{value}</span>}{" "}
+    <p className="flex items-baseline gap-1.5">
+      {value === null ? <Pulse className="h-8 w-16" label={dict.loading} /> : <span className="text-3xl font-bold tabular-nums text-vert">{value}</span>}{" "}
       <span className="text-sm text-gray-400">{label}</span>
     </p>
   );
 
   return (
-    <Section id="today-label" icon={<CalendarDays {...ICON} />} label={dict.today} busy={today === undefined}>
-      <div className="grid items-end gap-8 sm:grid-cols-3">
+    <article aria-labelledby="today-label" aria-busy={today === undefined} className="mt-10">
+      <p id="today-label" className={SUBLABEL}><CalendarDays size={15} aria-hidden="true" />{dict.today}</p>
+      <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
         {stat(today === undefined ? null : today ? today.streams.toLocaleString(locale) : "–", today?.streams === 1 ? dict.todayStream : dict.todayStreams)}
         {stat(today === undefined ? null : today ? formatDuration(today.minutes, locale) : "–", dict.todayTime)}
-        {today && average !== null && (
-          <p className={DETAIL}>
-            {today.minutes >= average ? dict.feed.aboveAverage : dict.feed.belowAverage} {formatDuration(average, locale)} {dict.perDay}.
-          </p>
-        )}
       </div>
-    </Section>
+      {today && average !== null && (
+        <p className="mt-2 text-sm text-gray-400">
+          {today.minutes >= average ? dict.feed.aboveAverage : dict.feed.belowAverage} {formatDuration(average, locale)} {dict.perDay}.
+        </p>
+      )}
+    </article>
   );
 }
 
-/** « Vous écoutez beaucoup plus … » : grande bannière sur fond de la photo floutée de l'artiste */
-function RisingSection({ weekly }: { weekly: WeeklyStats | null | undefined }) {
+/** Ligne 2 — visuel : la photo de l'artiste en hausse (ou les découvertes) ; texte : artiste en hausse et découvertes */
+function ArtistsRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
   const { t } = useLanguage();
   const dict = t.home.weekly;
+  const feed = t.home.feed;
+  const number = new Intl.NumberFormat(t.common.locale);
+  if (weekly === undefined) return <div className={ROW} aria-hidden="true"><Pulse className="h-24 w-full" /><Pulse className={`aspect-[4/3] w-full ${VISUAL_FIRST}`} /></div>;
   const artist = weekly?.rising_artist;
-  // Rien à raconter : la section ne s'affiche pas
-  if (weekly === null || (weekly && !artist)) return null;
+  const discoveries = weekly?.discoveries ?? [];
+  // Rien à raconter : la ligne ne s'affiche pas
+  if (!artist && discoveries.length === 0) return null;
 
   return (
-    <Section id="rising-label" icon={<TrendingUp {...ICON} />} label={dict.risingArtist} busy={weekly === undefined}>
-      {!artist ? <Pulse className="h-40 w-full" /> : (
-        <div className="group relative isolate flex items-center gap-6 overflow-hidden rounded-3xl p-6 sm:gap-10 sm:p-10">
-          {artist.image && (
-            <div aria-hidden="true" className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-60 blur-2xl transition-transform duration-700 group-hover:scale-150"
-              style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
-          )}
-          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/55 to-black/25" />
-          <ArtistImage artist={artist} className="size-24 rounded-2xl text-4xl shadow-2xl ring-1 ring-white/10 sm:size-40" />
-          <div className="min-w-0">
+    <div className={ROW}>
+      <div className="flex flex-col gap-12">
+        {artist && (
+          <article aria-labelledby="rising-label">
+            <p id="rising-label" className={LABEL}><TrendingUp {...ICON} />{dict.risingArtist}</p>
             <Link href={itemDetailPath("artist", artist.id)}
-              className={`${STRETCHED_LINK} ${BIG} block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-vert`}>
-              {t.home.feed.risingBefore} <span className="wrap-anywhere text-vert group-hover:underline">{artist.name}</span>
+              className={`${BIG} group block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-vert`}>
+              {feed.risingBefore} <span className="wrap-anywhere text-vert group-hover:underline">{artist.name}</span>
             </Link>
             <p className="mt-3 flex items-center gap-2 text-base text-gray-300">
-              {dict.extraStreams(artist.extra_streams, new Intl.NumberFormat(t.common.locale).format(artist.extra_streams))} {dict.comparedWithPreviousWeek}
-              <ArrowRight size={16} className="shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+              {dict.extraStreams(artist.extra_streams, number.format(artist.extra_streams))} {dict.comparedWithPreviousWeek}
+              <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
             </p>
+          </article>
+        )}
+        {discoveries.length > 0 && (
+          <article aria-labelledby="discoveries-label">
+            <p id="discoveries-label" className={artist ? SUBLABEL : LABEL}>
+              <UserPlus size={15} aria-hidden="true" className={artist ? "" : "text-vert"} />{dict.discoveries}
+            </p>
+            <p className={SENTENCE}><Hi>{feed.discoveries(discoveries.length, number.format(discoveries.length))}</Hi> {feed.discoveriesAfter}</p>
+            <ul className="mt-5 flex flex-wrap gap-3">
+              {discoveries.map((discovered) => (
+                <li key={discovered.id} className="min-w-0 max-w-full">
+                  <Link href={itemDetailPath("artist", discovered.id)}
+                    className="flex min-w-0 items-center gap-3 rounded-full border border-white/10 py-1.5 pr-4 pl-1.5 font-semibold outline-none transition-colors hover:border-vert/50 hover:text-vert focus-visible:ring-2 focus-visible:ring-vert">
+                    <ArtistImage artist={discovered} className="size-9 rounded-full text-sm" />
+                    <span className="min-w-0 truncate">{discovered.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </article>
+        )}
+      </div>
+
+      <div className={VISUAL_FIRST}>
+        {artist ? (
+          // Doublon visuel du lien de la phrase : retiré de la tabulation et des lecteurs d'écran
+          <Link href={itemDetailPath("artist", artist.id)} tabIndex={-1} aria-hidden="true"
+            className="group relative isolate grid aspect-[4/3] place-items-center overflow-hidden rounded-3xl">
+            {artist.image && (
+              <span data-testid="rising-backdrop" className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-60 blur-2xl transition-transform duration-700 group-hover:scale-150"
+                style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
+            )}
+            <span className="absolute inset-0 -z-10 bg-black/40" />
+            <ArtistImage artist={artist} className="size-40 rounded-3xl text-6xl shadow-2xl ring-1 ring-white/10 transition-transform duration-300 group-hover:scale-105 sm:size-56" />
+          </Link>
+        ) : (
+          <div aria-hidden="true" className="flex justify-center -space-x-8">
+            {discoveries.map((discovered) => (
+              <ArtistImage key={discovered.id} artist={discovered} className="size-28 rounded-full text-4xl shadow-2xl ring-4 ring-bg1 sm:size-36" />
+            ))}
           </div>
-        </div>
-      )}
-    </Section>
+        )}
+      </div>
+    </div>
   );
 }
 
-/** « 2 nouveaux artistes dans vos écoutes », chacun en pastille avec sa photo */
-function DiscoveriesSection({ weekly }: { weekly: WeeklyStats | null | undefined }) {
-  const { t } = useLanguage();
-  const discoveries = weekly?.discoveries ?? [];
-  if (!weekly || discoveries.length === 0) return null;
-
+/** Pochettes des titres en éventail ; un carré neutre quand la pochette manque */
+function CoverStack({ tracks }: { tracks: Memory[] }) {
+  const placement = [
+    { left: "0%", top: "14%", rotate: "-8deg" },
+    { left: "24%", top: "0%", rotate: "3deg" },
+    { left: "48%", top: "18%", rotate: "10deg" },
+  ];
   return (
-    <Section id="discoveries-label" icon={<UserPlus {...ICON} />} label={t.home.weekly.discoveries}>
-      <p className={SENTENCE}>
-        <Hi>{t.home.feed.discoveries(discoveries.length, new Intl.NumberFormat(t.common.locale).format(discoveries.length))}</Hi> {t.home.feed.discoveriesAfter}
-      </p>
-      <ul className="mt-6 flex flex-wrap gap-3">
-        {discoveries.map((artist) => (
-          <li key={artist.id} className="min-w-0 max-w-full">
-            <Link href={itemDetailPath("artist", artist.id)}
-              className="flex min-w-0 items-center gap-3 rounded-full border border-white/10 py-1.5 pr-4 pl-1.5 font-semibold outline-none transition-colors hover:border-vert/50 hover:text-vert focus-visible:ring-2 focus-visible:ring-vert">
-              <ArtistImage artist={artist} className="size-9 rounded-full text-sm" />
-              <span className="min-w-0 truncate">{artist.name}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <div aria-hidden="true" className="relative mx-auto aspect-[4/3] w-full max-w-md">
+      {placement.map((place, index) => {
+        const track = tracks[index];
+        return (
+          <span key={index} data-testid="cover"
+            className="absolute grid aspect-square w-[52%] place-items-center overflow-hidden rounded-2xl bg-bg2 shadow-2xl ring-1 ring-white/10"
+            style={{ left: place.left, top: place.top, transform: `rotate(${place.rotate})`, zIndex: index }}>
+            {track?.image
+              // eslint-disable-next-line @next/next/no-img-element -- pochettes Spotify externes, comme sur le reste du site
+              ? <img src={track.image} alt="" className="size-full object-cover" />
+              : <Music2 size={40} className="text-gray-600" />}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
-/** « Il y a un an, vous écoutiez… » ou « Ces titres vous manquent peut-être » : trois titres et leur playlist */
-function MemorySection({ kind, memories, loading, onPlaylist }: {
+/**
+ * Ligne 3 — « Il y a un an, vous écoutiez… » (texte | pochettes) ;
+ * ligne 4 — « Ces titres vous manquent peut-être » (pochettes | texte)
+ */
+function MemoryRow({ kind, memories, loading, onPlaylist }: {
   kind: "anniversary" | "forgotten";
   memories: Memories | null;
   loading: boolean;
@@ -254,40 +281,50 @@ function MemorySection({ kind, memories, loading, onPlaylist }: {
   const date = new Intl.DateTimeFormat(t.common.locale, { dateStyle: "medium", timeZone: "UTC" });
   const number = new Intl.NumberFormat(t.common.locale);
   const tracks = memories?.[kind].slice(0, 3) ?? [];
+  const id = `memory-${kind}`;
 
   return (
-    <article aria-labelledby={`memory-${kind}`} aria-busy={(loading && !memories) || undefined} className="flex min-w-0 flex-col">
-      <p id={`memory-${kind}`} className={SUBLABEL}>
-        {anniversary ? <History size={15} aria-hidden="true" /> : <Music2 size={15} aria-hidden="true" />}
-        {anniversary ? dict.yearAgo : dict.forgotten}
-      </p>
-      <p className={SENTENCE}>{anniversary ? t.home.feed.yearAgo : t.home.feed.forgotten}</p>
-      {anniversary && memories && (
-        <Link href={journalPath(memories.start, memories.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
-          {date.format(dateAtUtc(memories.start))} – {date.format(dateAtUtc(memories.end))}
-        </Link>
-      )}
-      {!memories ? (loading ? <div className="mt-4 flex flex-col gap-2"><Pulse className="h-6 w-full" /><Pulse className="h-6 w-full" /><Pulse className="h-6 w-full" /></div> : null)
-        : tracks.length === 0 ? <p className={`mt-4 ${DETAIL}`}>{anniversary ? dict.noAnniversary : dict.noForgotten}</p>
-        : (
-          <ul className="mt-4 divide-y divide-white/10">
-            {tracks.map((track) => (
-              <li key={track.id}>
-                <Link href={itemDetailPath("track", track.id, anniversary ? utcPeriodQuery(memories.start, memories.end) : "")}
-                  className="flex items-center justify-between gap-2 rounded-md py-2.5 hover:text-vert focus-visible:outline-2 focus-visible:outline-vert">
-                  <span className="min-w-0 truncate font-medium">{track.name || t.rankingcell.unknown}</span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
-                    {anniversary ? `${number.format(track.plays)} ${dict.plays.toLowerCase()}` : date.format(dateAtUtc(track.last_date))}
-                    <ArrowUpRight size={14} aria-hidden="true" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+    <div className={ROW}>
+      <article aria-labelledby={id} aria-busy={(loading && !memories) || undefined}>
+        <p id={id} className={LABEL}>
+          {anniversary ? <History {...ICON} /> : <Music2 {...ICON} />}
+          {anniversary ? dict.yearAgo : dict.forgotten}
+        </p>
+        <p className={SENTENCE}>{anniversary ? t.home.feed.yearAgo : t.home.feed.forgotten}</p>
+        {anniversary && memories && (
+          <Link href={journalPath(memories.start, memories.end)} className="mt-2 inline-block text-sm text-gray-400 hover:text-vert">
+            {date.format(dateAtUtc(memories.start))} – {date.format(dateAtUtc(memories.end))}
+          </Link>
         )}
-      <button type="button" onClick={onPlaylist} className={`${PILL_ACTION} mt-5 w-fit`}>
-        <ListMusic size={14} aria-hidden="true" />{dict.playlistButton}
-      </button>
-    </article>
+        {!memories ? (loading ? <div className="mt-5 flex flex-col gap-3"><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /><Pulse className="h-10 w-full" /></div> : null)
+          : tracks.length === 0 ? <p className={`mt-5 ${DETAIL}`}>{anniversary ? dict.noAnniversary : dict.noForgotten}</p>
+          : (
+            <ol className="mt-5 flex flex-col gap-1">
+              {tracks.map((track, index) => (
+                <li key={track.id}>
+                  <Link href={itemDetailPath("track", track.id, anniversary ? utcPeriodQuery(memories.start, memories.end) : "")}
+                    className="group flex items-center gap-4 rounded-lg py-2 outline-none focus-visible:ring-2 focus-visible:ring-vert">
+                    <span className="w-5 shrink-0 text-sm font-semibold tabular-nums text-gray-500">{index + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold group-hover:text-vert">{track.name || t.rankingcell.unknown}</span>
+                      {track.artist && <span className="block truncate text-sm text-gray-400">{track.artist}</span>}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
+                      {anniversary ? `${number.format(track.plays)} ${dict.plays.toLowerCase()}` : date.format(dateAtUtc(track.last_date))}
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
+        <button type="button" onClick={onPlaylist} className={`${PILL_ACTION} mt-6`}>
+          <ListMusic size={14} aria-hidden="true" />{dict.playlistButton}
+        </button>
+      </article>
+      <div className={anniversary ? "" : VISUAL_FIRST}>
+        {loading && !memories ? <Pulse className="aspect-[4/3] w-full" /> : <CoverStack tracks={tracks} />}
+      </div>
+    </div>
   );
 }

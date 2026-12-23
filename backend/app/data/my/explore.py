@@ -209,13 +209,18 @@ def memories(user_id: UserId, db: Database):
     cutoff = months_before(today, 6)
     count = func.count(TrackHistory.id)
     latest = func.max(TrackHistory.played_at)
-    base = (select(Track.id, Track.title, count, latest).select_from(TrackHistory)
-            .join(Track, Track.id == TrackHistory.track_id).where(TrackHistory.user_id == user_id)
-            .group_by(Track.id, Track.title).order_by(count.desc(), latest.desc(), Track.id).limit(3))
+    # Artiste et pochette de l'album : l'accueil les affiche à côté des titres
+    base = (select(Track.id, Track.title, count, latest, Artist.name, Album.image_url).select_from(TrackHistory)
+            .join(Track, Track.id == TrackHistory.track_id)
+            .outerjoin(Artist, Artist.id == Track.artist_id)
+            .outerjoin(Album, Album.id == Track.album_id)
+            .where(TrackHistory.user_id == user_id)
+            .group_by(Track.id, Track.title, Artist.name, Album.image_url)
+            .order_by(count.desc(), latest.desc(), Track.id).limit(3))
 
     def tracks(query):
-        return [{"id": track_id, "name": title, "plays": plays, "last_date": last.date()}
-                for track_id, title, plays, last in db.exec(query).all()]
+        return [{"id": track_id, "name": title, "plays": plays, "last_date": last.date(), "artist": artist, "image": image}
+                for track_id, title, plays, last, artist, image in db.exec(query).all()]
 
     return {"start": start, "end": anniversary,
             "anniversary": tracks(base.where(TrackHistory.played_at >= start_at, TrackHistory.played_at < end_at)),

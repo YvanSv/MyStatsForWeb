@@ -23,7 +23,7 @@ const WEEKLY: WeeklyStats = {
   discoveries: [{ id: 15, name: "nouveau groupe", image: null }, { id: 16, name: "Avec image", image: "https://img/16.jpg" }],
   daily: DAILY,
 };
-const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, last_date: "2025-01-02" });
+const track = (id: number) => ({ id, name: `Titre ${id}`, plays: id, last_date: "2025-01-02", artist: `Artiste ${id}`, image: id === 1 ? "https://img/c1.jpg" : null });
 const MEMORIES = {
   start: "2025-12-01", end: "2025-12-31",
   anniversary: [track(1), track(2), track(3), track(4)],
@@ -93,11 +93,14 @@ describe("HomeSections", () => {
     const user = userEvent.setup();
     await renderSections();
     const buttons = screen.getAllByRole("button", { name: t.explore.playlistButton });
-    expect(buttons).toHaveLength(5);
+    expect(buttons).toHaveLength(2);
     await user.click(buttons[0]);
     expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("year_ago");
-    await user.click(buttons[2]);
-    expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("discoveries");
+    await user.click(buttons[1]);
+    expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("rediscover");
+    // Les autres playlists : une pastille chacune, à leur nom
+    await user.click(screen.getByRole("button", { name: t.explore.playlists.gems.title }));
+    expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("gems");
   });
 
   it("propose de créer le résumé", async () => {
@@ -125,5 +128,25 @@ describe("HomeSections", () => {
     await renderSections();
     expect(screen.getByRole("article", { name: t.explore.yearAgo })).toHaveTextContent(feed.yearAgo);
     expect(screen.getByRole("article", { name: t.explore.forgotten })).toHaveTextContent(feed.forgotten);
+  });
+
+  it("montre l'artiste de chaque souvenir et ses pochettes en éventail", async () => {
+    await renderSections();
+    const yearAgo = screen.getByRole("article", { name: t.explore.yearAgo });
+    expect(yearAgo).toHaveTextContent("Titre 1Artiste 1");
+    const covers = screen.getAllByTestId("cover");
+    // Trois pochettes par souvenir ; un carré neutre quand la pochette manque
+    expect(covers).toHaveLength(6);
+    expect(covers[0].querySelector("img")).toHaveAttribute("src", "https://img/c1.jpg");
+    expect(covers[1].querySelector("img")).toBeNull();
+  });
+
+  it("alterne texte et visuel d'une ligne à l'autre", async () => {
+    await renderSections();
+    // Ligne 2 (artistes) et ligne 4 (à redécouvrir) : le visuel passe à gauche sur grand écran
+    const visualOf = (name: string) => screen.getByRole("article", { name }).closest(".grid")!.querySelectorAll(":scope > div")[1];
+    expect(visualOf(t.home.weekly.risingArtist)).toHaveClass("lg:order-first");
+    expect(screen.getByRole("article", { name: t.explore.yearAgo }).nextElementSibling).not.toHaveClass("lg:order-first");
+    expect(screen.getByRole("article", { name: t.explore.forgotten }).nextElementSibling).toHaveClass("lg:order-first");
   });
 });

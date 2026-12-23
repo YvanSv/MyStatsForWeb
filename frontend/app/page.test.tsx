@@ -332,12 +332,14 @@ describe("HomePage - visiteur connecté", () => {
     expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
   });
 
-  it("rend toute la bannière de l'artiste en hausse cliquable", async () => {
+  it("mène à l'artiste en hausse par sa phrase et par sa photo", async () => {
     await renderHome();
     const artist = screen.getByRole("link", { name: /Bekar/ });
     expect(artist).toHaveTextContent(`${dict.feed.risingBefore} Bekar`);
-    expect(artist.className).toContain("after:inset-0");
-    expect(artist.parentElement!.parentElement).toHaveClass("relative");
+    // La photo est un doublon du lien : cliquable, mais hors tabulation et lecteurs d'écran
+    const photo = [...document.querySelectorAll('a[href="/my/artists/8"]')].find((link) => link !== artist)!;
+    expect(photo).toHaveAttribute("tabindex", "-1");
+    expect(photo).toHaveAttribute("aria-hidden", "true");
   });
 
   it("affiche les états vides si aucun artiste ne se démarque", async () => {
