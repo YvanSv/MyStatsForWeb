@@ -38,6 +38,19 @@ beforeEach(() => {
 });
 
 describe("SmartPlaylistDialog", () => {
+  it("affiche un squelette de la taille de la liste pendant le chargement, puis les titres", async () => {
+    let resolve!: (value: unknown) => void;
+    h.getSmartPlaylist.mockReturnValue(new Promise((done) => { resolve = done; }));
+    render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent(dict.loading);
+    expect(screen.getAllByTestId("playlist-skeleton-row")).toHaveLength(12);
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true");
+    resolve(PLAYLIST);
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    expect(screen.queryByTestId("playlist-skeleton-row")).toBeNull();
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "false");
+  });
+
   it("remplace un titre retiré par le suivant puis crée la playlist dans cet ordre", async () => {
     render(<SmartPlaylistDialog kind="rediscover" onClose={vi.fn()} />);
     await screen.findByText("Titre 1");

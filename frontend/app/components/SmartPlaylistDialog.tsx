@@ -84,11 +84,12 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        {data && <p className="mb-4 text-sm text-gray-400">{typeof texts.intro === "string" ? texts.intro : texts.intro(data.cutoff ? date.format(dateAtUtc(data.cutoff)) : "")}</p>}
+        {data ? <p className="mb-4 text-sm text-gray-400">{typeof texts.intro === "string" ? texts.intro : texts.intro(data.cutoff ? date.format(dateAtUtc(data.cutoff)) : "")}</p>
+          : !failed && <div aria-hidden="true" className="mb-4 flex flex-col gap-2"><span className="h-4 w-full animate-pulse rounded bg-white/10" /><span className="h-4 w-2/3 animate-pulse rounded bg-white/10" /></div>}
 
         <div className="-mx-2 min-h-24 flex-1 overflow-y-auto px-2">
           {failed ? <p className="py-6 text-sm text-gray-400">{dict.failed}</p>
-            : !data ? <p className="py-6 text-sm text-gray-400" role="status">{dict.loading}</p>
+            : !data ? <PlaylistSkeleton label={dict.loading} />
             : visible.length === 0 ? <p className="py-6 text-sm text-gray-400">{texts.empty}</p>
             : <ol className="divide-y divide-white/10">
               {visible.map((track, index) => <li key={track.id} className="group flex items-center gap-3 py-2">
@@ -134,6 +135,30 @@ export default function SmartPlaylistDialog({ kind, onClose }: { kind: PlaylistK
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Lignes du squelette : assez pour remplir la fenêtre comme la vraie liste (30 titres), sans saut à l'arrivée des titres
+const SKELETON_ROWS = 12;
+
+/** Squelette de la liste : mêmes lignes que les titres (numéro, pochette, titre et artiste) */
+function PlaylistSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status">
+      <span className="sr-only">{label}</span>
+      <ol aria-hidden="true" className="divide-y divide-white/10">
+        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
+          <li key={index} data-testid="playlist-skeleton-row" className="flex items-center gap-3 py-2">
+            <span className="w-5 shrink-0" />
+            <span className="h-10 w-10 shrink-0 animate-pulse rounded-md bg-white/10" />
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="h-3.5 animate-pulse rounded bg-white/10" style={{ width: `${55 + ((index * 37) % 35)}%` }} />
+              <span className="h-3 animate-pulse rounded bg-white/5" style={{ width: `${30 + ((index * 23) % 25)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
