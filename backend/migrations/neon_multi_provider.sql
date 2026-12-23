@@ -237,6 +237,34 @@ BEGIN
         FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
     );
     CREATE INDEX ix_importbatch_user_id ON importbatch (user_id);
+    CREATE TABLE apicallstat (
+        id SERIAL NOT NULL,
+        minute TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+        provider VARCHAR(20) NOT NULL,
+        endpoint VARCHAR(80) NOT NULL,
+        user_id INTEGER,
+        calls INTEGER NOT NULL,
+        errors INTEGER NOT NULL,
+        rate_limited INTEGER NOT NULL,
+        PRIMARY KEY (id),
+        FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
+    );
+    CREATE INDEX ix_apicallstat_minute_provider ON apicallstat (minute, provider);
+    CREATE INDEX ix_apicallstat_user_id ON apicallstat (user_id);
+    CREATE TABLE spotifyqueuestat (
+        id SERIAL NOT NULL,
+        minute TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+        task VARCHAR(40) NOT NULL,
+        user_id INTEGER,
+        tasks INTEGER NOT NULL,
+        wait_ms INTEGER NOT NULL,
+        max_wait_ms INTEGER NOT NULL,
+        run_ms INTEGER NOT NULL,
+        PRIMARY KEY (id),
+        FOREIGN KEY(user_id) REFERENCES "user" (id) ON DELETE CASCADE
+    );
+    CREATE INDEX ix_spotifyqueuestat_minute ON spotifyqueuestat (minute);
+    CREATE INDEX ix_spotifyqueuestat_user_id ON spotifyqueuestat (user_id);
     CREATE TABLE usageevent (
         id SERIAL NOT NULL,
         name VARCHAR(40) NOT NULL,

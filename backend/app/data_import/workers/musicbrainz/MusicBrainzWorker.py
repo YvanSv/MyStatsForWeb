@@ -1,5 +1,7 @@
 import httpx
 
+from app.analytics.api_calls import record_http_call
+
 class MusicBrainzClient:
     """
     Client pour interagir avec l'API MusicBrainz (Web Service v2).
@@ -32,6 +34,7 @@ class MusicBrainzClient:
         async with httpx.AsyncClient(timeout=15.0) as client:
             try:
                 response = await client.get(url, params=params, headers=self.headers)
+                record_http_call(url, response.status_code)
                 
                 if response.status_code == 200:
                     data = response.json()
@@ -57,6 +60,8 @@ class MusicBrainzClient:
                     print(f"❌ Erreur MusicBrainz ({response.status_code}): {response.text}")
                     return None
             except Exception as e:
+                if isinstance(e, httpx.RequestError):
+                    record_http_call(url, None)
                 print(f"❌ Erreur de connexion MusicBrainz: {e}")
                 return None
 
@@ -68,6 +73,7 @@ class MusicBrainzClient:
         async with httpx.AsyncClient(timeout=10.0) as client:
             try:
                 response = await client.get(url)
+                record_http_call(url, response.status_code)
                 if response.status_code == 200:
                     images = response.json().get("images", [])
                     # On cherche l'image 'Front'

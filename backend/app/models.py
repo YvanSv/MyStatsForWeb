@@ -134,6 +134,35 @@ class TrackHistory(SQLModel, table=True):
 
 # --- MESURE D'AUDIENCE (KPI) ---
 
+class ApiCallStat(SQLModel, table=True):
+    """
+    Appels aux API externes agrégés par minute, fournisseur, endpoint (identifiants masqués) et utilisateur
+    (None : workers sans requête, ou visiteur non connecté). Écrit par app/analytics/api_calls.flush.
+    """
+    __table_args__ = (Index("ix_apicallstat_minute_provider", "minute", "provider"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    minute: datetime
+    provider: str = Field(max_length=20)
+    endpoint: str = Field(max_length=80)
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", ondelete="CASCADE", index=True)
+    calls: int = 0
+    errors: int = 0
+    rate_limited: int = 0
+
+class SpotifyQueueStat(SQLModel, table=True):
+    """
+    File des appels Spotify (run_spotify_task) agrégée par minute, tâche (méthode spotipy) et utilisateur :
+    attente entre la demande et le départ réel de l'appel, et durée de l'appel, en millisecondes.
+    """
+    id: Optional[int] = Field(default=None, primary_key=True)
+    minute: datetime = Field(index=True)
+    task: str = Field(max_length=40)
+    user_id: Optional[int] = Field(default=None, foreign_key="user.id", ondelete="CASCADE", index=True)
+    tasks: int = 0
+    wait_ms: int = 0
+    max_wait_ms: int = 0
+    run_ms: int = 0
+
 class UsageEvent(SQLModel, table=True):
     """
     Une utilisation du site (page vue, connexion, import…), pour le dashboard admin.

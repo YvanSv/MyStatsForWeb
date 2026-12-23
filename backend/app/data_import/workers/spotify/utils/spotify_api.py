@@ -3,6 +3,8 @@ import os
 import spotipy
 from spotipy.oauth2 import SpotifyClientCredentials
 
+from app.analytics.api_calls import counted_requests_session
+
 
 class SpotifyConfigurationError(RuntimeError):
     pass
@@ -20,12 +22,14 @@ def get_spotify_client():
         )
     auth_manager = SpotifyClientCredentials(
         client_id=client_id,
-        client_secret=client_secret
+        client_secret=client_secret,
+        requests_session=counted_requests_session(),
     )
-    return spotipy.Spotify(auth_manager=auth_manager)
+    # Chaque requête HTTP (jetons et nouvelles tentatives compris) est comptée pour le dashboard admin
+    return spotipy.Spotify(auth_manager=auth_manager, requests_session=counted_requests_session())
 
 def get_spotify_users_client(access_token):
     """
     Initialise et retourne un client Spotify (mode Client-to-Server)
     """
-    return spotipy.Spotify(auth=access_token)
+    return spotipy.Spotify(auth=access_token, requests_session=counted_requests_session())

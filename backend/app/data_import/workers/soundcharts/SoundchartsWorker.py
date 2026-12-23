@@ -1,6 +1,8 @@
 import os
 import httpx
 
+from app.analytics.api_calls import record_http_call
+
 # Récupération des variables d'environnement
 SOUNDCHARTS_APP_ID = os.getenv("SOUNDCHARTS_CLIENT_ID") or 'soundcharts'
 SOUNDCHARTS_API_KEY = os.getenv("SOUNDCHARTS_CLIENT_SECRET") or 'soundcharts'
@@ -27,6 +29,7 @@ class SoundchartsClient:
         async with httpx.AsyncClient(timeout=10.0) as client:
             try:
                 response = await client.get(url, headers=self.headers)
+                record_http_call(url, response.status_code)
                 
                 if response.status_code == 200: response.json()
                 elif response.status_code == 429:

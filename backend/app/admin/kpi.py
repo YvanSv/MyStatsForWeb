@@ -11,7 +11,8 @@ from sqlalchemy import distinct, func
 from sqlmodel import Session, select
 
 from app.database import get_session
-from app.models import ImportBatch, MusicProvider, UsageEvent, User, UserAccount
+from app.analytics import api_calls
+from app.models import ApiCallStat, ImportBatch, MusicProvider, SpotifyQueueStat, UsageEvent, User, UserAccount
 
 router = APIRouter(prefix="/kpi")
 
@@ -128,3 +129,137 @@ def kpi(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_session))
 
     return {"days": days, "since": since, "totals": totals, "activity": activity, "daily": daily,
             "features": features, "pages": pages, "funnel": funnel, "users": users[:MAX_USERS]}
+
+
+# --- Appels aux API externes ---
+
+PROVIDER_ORDER = ["spotify", "musicbrainz", "coverartarchive", "soundcharts"]
+QUEUES = ["spotify", "musicbrainz"]
+TOP_ENDPOINTS = 20
+SYSTEM = "system"
+
+
+def _ordered(providers) -> list[str]:
+    return sorted(set(providers), key=lambda p: (PROVIDER_ORDER.index(p) if p in PROVIDER_ORDER else len(PROVIDER_ORDER), p))
+
+
+def _user_filter(model, user: str | None):
+    """`user` : id d'un utilisateur, « system » pour les appels sans utilisateur, rien pour tout le monde."""
+    if not user:
+        return []
+    if user == SYSTEM:
+        return [model.user_id.is_(None)]
+    return [model.user_id == int(user)] if user.isdigit() else [model.user_id == -1]
+
+
+@router.get("/api-calls")
+def api_calls_stats(hours: int = Query(1, ge=1, le=24), user: str | None = Query(None, max_length=12),
+                    db: Session = Depends(get_session)):
+    """Appels par minute et par fournisseur, détail par endpoint et par utilisateur (email), attente de la file Spotify."""
+    api_calls.flush(db)  # les compteurs de la minute en cours aussi
+    now = _now().replace(second=0, microsecond=0)
+    since = now - timedelta(minutes=hours * 60 - 1)
+    calls_where = [ApiCallStat.minute >= since, *_user_filter(ApiCallStat, user)]
+    queue_where = [SpotifyQueueStat.minute >= since, *_user_filter(SpotifyQueueStat, user)]
+
+    per_minute = db.exec(select(ApiCallStat.minute, ApiCallStat.provider, func.sum(ApiCallStat.calls))
+                         .where(*calls_where).group_by(ApiCallStat.minute, ApiCallStat.provider)).all()
+    providers = _ordered(p for _, p, _ in per_minute)
+    minutes = [since + timedelta(minutes=i) for i in range(hours * 60)]
+    series = {m: {"minute": m, **{p: 0 for p in providers}, "wait_ms": None, "max_wait_ms": None} for m in minutes}
+    peaks: dict[str, int] = {}
+    for minute, provider, calls in per_minute:
+        if minute in series:
+            series[minute][provider] = int(calls)
+        peaks[provider] = max(peaks.get(provider, 0), int(calls))
+
+    for minute, tasks, wait, longest in db.exec(
+            select(SpotifyQueueStat.minute, func.sum(SpotifyQueueStat.tasks), func.sum(SpotifyQueueStat.wait_ms),
+                   func.max(SpotifyQueueStat.max_wait_ms)).where(*queue_where).group_by(SpotifyQueueStat.minute)).all():
+        if minute in series and tasks:
+            series[minute].update(wait_ms=round(wait / tasks), max_wait_ms=int(longest))
+
+    totals = [{"provider": p, "calls": int(c), "errors": int(e), "rate_limited": int(r), "peak": peaks.get(p, 0)}
+              for p, c, e, r in db.exec(select(ApiCallStat.provider, func.sum(ApiCallStat.calls), func.sum(ApiCallStat.errors),
+                                               func.sum(ApiCallStat.rate_limited)).where(*calls_where)
+                                        .group_by(ApiCallStat.provider)).all()]
+    totals.sort(key=lambda t: providers.index(t["provider"]))
+
+    calls_sum = func.sum(ApiCallStat.calls)
+    endpoints = [{"provider": p, "endpoint": ep, "calls": int(c), "errors": int(e), "rate_limited": int(r)}
+                 for p, ep, c, e, r in db.exec(
+                     select(ApiCallStat.provider, ApiCallStat.endpoint, calls_sum, func.sum(ApiCallStat.errors),
+                            func.sum(ApiCallStat.rate_limited)).where(*calls_where)
+                     .group_by(ApiCallStat.provider, ApiCallStat.endpoint).order_by(calls_sum.desc()).limit(TOP_ENDPOINTS)).all()]
+
+    # Par utilisateur : email seulement ; None = appels sans utilisateur (workers, visiteurs)
+    emails = dict(db.exec(select(User.id, User.email)).all())
+    users: dict = {}
+
+    def user_row(user_id):
+        key = user_id if user_id in emails else None
+        return users.setdefault(key, {"user": str(key) if key is not None else SYSTEM, "email": emails.get(key),
+                                      "calls": 0, "errors": 0, "rate_limited": 0, "by_provider": {},
+                                      "tasks": 0, "avg_wait_ms": None, "_wait": 0})
+
+    for user_id, provider, c, e, r in db.exec(
+            select(ApiCallStat.user_id, ApiCallStat.provider, func.sum(ApiCallStat.calls), func.sum(ApiCallStat.errors),
+                   func.sum(ApiCallStat.rate_limited)).where(*calls_where)
+            .group_by(ApiCallStat.user_id, ApiCallStat.provider)).all():
+        row = user_row(user_id)
+        row["calls"] += int(c)
+        row["errors"] += int(e)
+        row["rate_limited"] += int(r)
+        row["by_provider"][provider] = row["by_provider"].get(provider, 0) + int(c)
+    for user_id, tasks, wait in db.exec(
+            select(SpotifyQueueStat.user_id, func.sum(SpotifyQueueStat.tasks), func.sum(SpotifyQueueStat.wait_ms))
+            .where(*queue_where).group_by(SpotifyQueueStat.user_id)).all():
+        row = user_row(user_id)
+        row["tasks"] += int(tasks)
+        row["_wait"] += int(wait)
+    for row in users.values():
+        row["avg_wait_ms"] = round(row.pop("_wait") / row["tasks"]) if row["tasks"] else None
+    by_user = sorted(users.values(), key=lambda r: r["calls"], reverse=True)
+
+    # File Spotify : attente moyenne entre la demande et le départ réel de l'appel, par tâche
+    task_rows = db.exec(select(SpotifyQueueStat.task, func.sum(SpotifyQueueStat.tasks), func.sum(SpotifyQueueStat.wait_ms),
+                               func.max(SpotifyQueueStat.max_wait_ms), func.sum(SpotifyQueueStat.run_ms))
+                        .where(*queue_where).group_by(SpotifyQueueStat.task)).all()
+    tasks_total = sum(int(n) for _, n, *_ in task_rows)
+    wait_total = sum(int(w) for _, _, w, *_ in task_rows)
+    queue = {
+        "tasks": tasks_total,
+        "avg_wait_ms": round(wait_total / tasks_total) if tasks_total else None,
+        "max_wait_ms": max((int(m) for *_, m, _ in task_rows), default=None),
+        "avg_run_ms": round(sum(int(r) for *_, r in task_rows) / tasks_total) if tasks_total else None,
+        "by_task": sorted(({"task": t, "tasks": int(n), "avg_wait_ms": round(w / n), "max_wait_ms": int(m),
+                            "avg_run_ms": round(r / n)} for t, n, w, m, r in task_rows if n),
+                          key=lambda row: row["tasks"], reverse=True),
+    }
+
+    return {"hours": hours, "since": since, "providers": providers, "series": list(series.values()),
+            "totals": totals, "endpoints": endpoints, "users": by_user, "queue": queue}
+
+
+@router.get("/api-queue")
+def api_queue(db: Session = Depends(get_session)):
+    """Files d'attente en direct (Spotify, MusicBrainz) : appel en cours et appels en attente, avec l'email du demandeur."""
+    now = _now()
+    entries = api_calls.queue_snapshot()
+    sessions = {e["session"] for e in entries if e["session"]}
+    emails = dict(db.exec(select(User.session_id, User.email).where(User.session_id.in_(sessions))).all()) if sessions else {}
+
+    def item(entry, since):
+        return {"task": entry["task"], "email": emails.get(entry["session"]),
+                "seconds": round((now - entry[since]).total_seconds(), 1)}
+
+    queues = []
+    for name in QUEUES:
+        mine = [e for e in entries if e["queue"] == name]
+        waiting = [e for e in mine if e["started_at"] is None]
+        running = next((e for e in mine if e["started_at"] is not None), None)
+        queues.append({"queue": name, "waiting_count": len(waiting),
+                       "oldest_wait_s": item(waiting[0], "requested_at")["seconds"] if waiting else None,
+                       "running": item(running, "started_at") if running else None,
+                       "waiting": [item(e, "requested_at") for e in waiting[:50]]})
+    return {"at": now, "queues": queues}

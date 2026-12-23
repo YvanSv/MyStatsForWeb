@@ -77,3 +77,12 @@ def _reset_spotify_availability():
     spotify_availability._checked.clear()
     yield
     spotify_availability._checked.clear()
+
+
+@pytest.fixture(autouse=True)
+def _reset_api_calls():
+    """Les compteurs d'appels API et les files en direct sont en mémoire : chaque test part de zéro."""
+    from app.analytics import api_calls
+    api_calls.reset()
+    yield
+    api_calls.reset()

@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from app.models import MusicProvider, User, UserAccount
 from app.database import get_session
 from app.analytics import record_event
+from app.analytics.api_calls import record_http_call
 from .utils.auth_utils import create_uuid_session, delete_spotify_state_cookie, set_session_cookie, set_spotify_state_cookie, SPOTIFY_STATE_COOKIE
 
 load_dotenv()
@@ -136,6 +137,7 @@ async def callback(
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )
+        record_http_call("https://accounts.spotify.com/api/token", token_res.status_code)
         if token_res.status_code != 200: 
             return fail("/auth", "spotify_token_error")
 
@@ -150,6 +152,7 @@ async def callback(
             "https://api.spotify.com/v1/me",
             headers={"Authorization": f"Bearer {access_token}"}
         )
+        record_http_call("https://api.spotify.com/v1/me", user_res.status_code)
         if user_res.status_code != 200: 
             return fail("/auth", "spotify_profile_error")
 

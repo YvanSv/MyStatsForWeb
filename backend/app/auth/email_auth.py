@@ -7,7 +7,7 @@ from pydantic_core import PydanticCustomError
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlmodel import Session, select
 from app.database import get_session
-from app.models import MusicProvider, UsageEvent, User
+from app.models import ApiCallStat, MusicProvider, SpotifyQueueStat, UsageEvent, User
 from app.analytics import record_event
 from .utils.auth_utils import IS_PRODUCTION, create_uuid_session, get_password_hash, set_session_cookie, verify_password
 from app.utils.profile_defaults import default_avatar
@@ -300,6 +300,11 @@ async def delete_account(
         # Suppression de l'utilisateur et de sa trace d'usage (SQLite ne cascade pas toujours)
         for event in session.exec(select(UsageEvent).where(UsageEvent.user_id == user.id)).all():
             session.delete(event)
+        # Les compteurs d'appels API restent dans les totaux, sans lien avec le compte supprimé
+        for model in (ApiCallStat, SpotifyQueueStat):
+            for stat in session.exec(select(model).where(model.user_id == user.id)).all():
+                stat.user_id = None
+                session.add(stat)
         session.delete(user)
         session.commit()
         # Nettoyage du cookie côté client

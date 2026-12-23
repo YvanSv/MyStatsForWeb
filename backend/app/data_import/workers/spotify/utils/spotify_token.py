@@ -4,6 +4,7 @@ import os
 import httpx
 from sqlmodel import Session
 from app.models import User, UserAccount
+from app.analytics.api_calls import record_http_call
 from sqlmodel import select
 
 class SpotifyAccountNotLinkedError(Exception):
@@ -58,8 +59,12 @@ async def refresh_spotify_token(account: UserAccount, db: Session, client_id: st
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(url, data=payload, headers=headers)
+        record_http_call(url, response.status_code)
         data = response.json()
-    except (httpx.RequestError, ValueError) as exc:
+    except httpx.RequestError as exc:
+        record_http_call(url, None)
+        raise SpotifyTokenUnavailableError from exc
+    except ValueError as exc:
         raise SpotifyTokenUnavailableError from exc
 
     if not isinstance(data, dict):

@@ -3,7 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi_cache import FastAPICache
 from contextlib import asynccontextmanager
-from .database import create_db_and_tables
+import asyncio
+from sqlmodel import Session
+from .database import create_db_and_tables, engine
+from .analytics import api_calls
 from .auth import router as auth_router
 from .data import router as overview_router
 from .data.my import router as my_data_router
@@ -22,9 +25,24 @@ from .analytics import router as analytics_router
 async def lifespan(app: FastAPI):
     create_db_and_tables()
     FastAPICache.init(BoundedMemoryCache())
+    # Compteurs d'appels aux API externes : écrits en base chaque minute, et une dernière fois à l'arrêt
+    flusher = asyncio.create_task(api_calls.flush_loop(lambda: Session(engine)))
     yield
+    flusher.cancel()
+    with Session(engine) as db:
+        api_calls.flush(db)
 
 app = FastAPI(title="MyStats Spotify API",lifespan=lifespan)
+
+@app.middleware("http")
+async def remember_session(request: Request, call_next):
+    """Les appels aux API externes faits pendant cette requête sont attribués à son utilisateur."""
+    token = api_calls.current_session.set(request.cookies.get("session_id"))
+    try:
+        return await call_next(request)
+    finally:
+        api_calls.current_session.reset(token)
+
 
 @app.exception_handler(SpotifyReconnectRequiredError)
 async def spotify_reconnect(_request: Request, _exc: SpotifyReconnectRequiredError):
