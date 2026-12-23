@@ -124,12 +124,13 @@ export default function Header() {
     ...(isLoggedIn ? [{
       id: "my-stats", label: dict.myStats, icon: <ChartBar size={ICON} aria-hidden="true" />, columns: 2 as const,
       items: [
+        // Rangées ligne par ligne sur 2 colonnes : à droite titres, albums, artistes ; à gauche le reste
         item("overview", FRONT_ROUTES.MY_RANKINGS, <LayoutGrid size={ICON} />, true),
         item("tracks", FRONT_ROUTES.MY_TRACKS, <Music2 size={ICON} />),
-        item("albums", FRONT_ROUTES.MY_ALBUMS, <Disc size={ICON} />),
-        item("artists", FRONT_ROUTES.MY_ARTISTS, <Mic2 size={ICON} />),
-        item("dashboard", FRONT_ROUTES.DASHBOARD, <ChartBar size={ICON} />),
         item("journal", FRONT_ROUTES.MY_JOURNAL, <CalendarDays size={ICON} />),
+        item("albums", FRONT_ROUTES.MY_ALBUMS, <Disc size={ICON} />),
+        item("dashboard", FRONT_ROUTES.DASHBOARD, <ChartBar size={ICON} />),
+        item("artists", FRONT_ROUTES.MY_ARTISTS, <Mic2 size={ICON} />),
         item("compare", FRONT_ROUTES.MY_COMPARE, <ChartNoAxesCombined size={ICON} />),
       ],
     }] : []),
