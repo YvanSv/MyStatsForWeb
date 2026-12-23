@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
@@ -16,6 +16,8 @@ import toast from "react-hot-toast";
 import { errorMessage } from "./services/errors";
 import { TOAST_ERROR_OPTIONS } from "./constants/ui";
 import { openLibrarySearch } from "./components/LibrarySearch";
+import { useCachedData } from "./hooks/useCachedData";
+import { localDateKey } from "./services/cache";
 
 const INITIALS_STATS = {
   users: 0,
@@ -31,9 +33,6 @@ export default function HomePage() {
   const { t } = useLanguage();
   const formatter = useMemo(() => new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0}), [t.common.locale]);
   const { refreshUserData, getTodayStats, getWeeklyStats, getMemories } = useApiMyDatas();
-  // undefined : en chargement ; null : indisponible
-  const [todayResult, setTodayResult] = useState<{ userId: number | undefined; stats: Today } | null>(null);
-  const [weeklyResult, setWeeklyResult] = useState<{ userId: number | undefined; stats: WeeklyStats | null } | null>(null);
   // null : stats globales en cours de chargement (indépendant des stats du jour)
   const [globalStats, setGlobalStats] = useState<typeof INITIALS_STATS | null>(null);
   const stats = globalStats ?? INITIALS_STATS;
@@ -67,54 +66,44 @@ export default function HomePage() {
     return () => { cancelled = true; };
   }, [getHomeData, isLoggedIn]);
 
+  // Synchronisation Spotify : une seule par visite de la page, attendue par les stats du jour et de la semaine
+  const syncRef = useRef<{ userId: number | undefined; promise: Promise<unknown> } | null>(null);
+  const ensureSync = useCallback(() => {
+    if (!hasSpotifyAccount) return Promise.resolve();
+    if (syncRef.current?.userId !== userId) syncRef.current = { userId, promise: refreshUserData() };
+    return syncRef.current!.promise;
+  }, [hasSpotifyAccount, userId, refreshUserData]);
+
+  const loadToday = useCallback(async (): Promise<NonNullable<Today>> => {
+    await ensureSync();
+    const today = await getTodayStats();
+    return { streams: today?.nb_streams ?? 0, minutes: today?.nb_minutes ?? 0 };
+  }, [ensureSync, getTodayStats]);
+  const loadWeekly = useCallback(async () => {
+    // L'aperçu reste disponible sur l'historique déjà enregistré si Spotify échoue.
+    await ensureSync().catch(() => undefined);
+    return getWeeklyStats();
+  }, [ensureSync, getWeeklyStats]);
+
+  // Les dernières stats gardées s'affichent tout de suite, les fraîches les remplacent à leur arrivée.
+  // La clé du jour porte la date : les chiffres d'hier ne sont jamais montrés comme ceux d'aujourd'hui.
+  const cacheUser = isLoggedIn ? userId : null;
+  const todayQuery = useCachedData(cacheUser, `home:today:${localDateKey()}`, loadToday, [loadToday]);
+  const weeklyQuery = useCachedData<WeeklyStats | null>(cacheUser, "home:weekly", loadWeekly, [loadWeekly]);
   useEffect(() => {
-    if (!isLoggedIn) return;
-    let cancelled = false;
-    const sync = hasSpotifyAccount ? refreshUserData() : Promise.resolve();
+    if (todayQuery.error) toast.error(errorMessage(todayQuery.error, tRef.current), TOAST_ERROR_OPTIONS);
+  }, [todayQuery.error]);
 
-    const loadToday = async () => {
-      try {
-        await sync;
-        if (cancelled) return;
-        const today = await getTodayStats();
-        if (!cancelled) setTodayResult({ userId, stats: { streams: today?.nb_streams ?? 0, minutes: today?.nb_minutes ?? 0 } });
-      } catch (e) {
-        console.error("Erreur lors du chargement des stats du jour", e);
-        if (!cancelled) {
-          setTodayResult({ userId, stats: null });
-          toast.error(errorMessage(e, tRef.current), TOAST_ERROR_OPTIONS);
-        }
-      }
-    };
-    const loadWeekly = async () => {
-      // L'aperçu reste disponible sur l'historique déjà enregistré si Spotify échoue.
-      await sync.catch(() => undefined);
-      if (cancelled) return;
-      try {
-        const stats = await getWeeklyStats();
-        if (!cancelled) setWeeklyResult({ userId, stats });
-      } catch (e) {
-        if (!cancelled) {
-          console.error("Erreur lors du chargement de l’aperçu de la semaine", e);
-          setWeeklyResult({ userId, stats: null });
-        }
-      }
-    };
-    loadToday();
-    loadWeekly();
-    return () => { cancelled = true; };
-  }, [isLoggedIn, userId, hasSpotifyAccount, refreshUserData, getTodayStats, getWeeklyStats]);
-
-  // Résultats d'un autre utilisateur ou d'un chargement précédent : considérés comme en cours
-  const weekly = weeklyResult?.userId === userId ? weeklyResult?.stats : undefined;
-  const today = todayResult?.userId === userId ? todayResult?.stats : undefined;
+  // undefined : en chargement ; null : indisponible
+  const today: Today = todayQuery.data ?? (todayQuery.loading ? undefined : null);
+  const weekly = weeklyQuery.data ?? (weeklyQuery.loading ? undefined : null);
 
   return (
     <main className={ACCUEIL_STYLES.MAIN}>
       {user?.is_logged_in ? (
         <>
           <HomeHeader name={user.user_name} />
-          <HomeSections key={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
+          <HomeSections key={user.id} userId={user.id} today={today} weekly={weekly} loadMemories={getMemories} />
         </>
       ) : (
         <>

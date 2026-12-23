@@ -6,6 +6,7 @@ import { languages } from "./constants/locales/lang";
 import { FRONT_ROUTES } from "./constants/routes";
 import HomePage from "./page";
 import { OPEN_LIBRARY_SEARCH } from "./components/LibrarySearch";
+import { cacheKey, localDateKey, writeCache } from "./services/cache";
 
 const dict = languages.fr.home;
 
@@ -255,6 +256,33 @@ describe("HomePage - visiteur connecté", () => {
     expect(todayLoading()).toBeNull();
     expect(todayBox()).toHaveTextContent(`1 ${dict.todayStream}`);
     expect(todayBox()).toHaveTextContent(`2 min ${dict.todayTime}`);
+  });
+
+  it("affiche tout de suite les stats gardées de la dernière visite, puis les fraîches", async () => {
+    writeCache(cacheKey(1, `home:today:${localDateKey()}`), { streams: 5, minutes: 60 });
+    const d = deferred<{ nb_streams: number; nb_minutes: number }>();
+    h.getTodayStats.mockReturnValue(d.promise);
+    await renderHome();
+    expect(todayLoading()).toBeNull();
+    expect(todayBox()).toHaveTextContent(`5 ${dict.todayStreams}`);
+    await act(async () => { d.resolve({ nb_streams: 7, nb_minutes: 90 }); });
+    expect(todayBox()).toHaveTextContent(`7 ${dict.todayStreams}`);
+  });
+
+  it("ne montre pas les stats d'hier comme celles d'aujourd'hui", async () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    writeCache(cacheKey(1, `home:today:${localDateKey(yesterday)}`), { streams: 5, minutes: 60 });
+    h.getTodayStats.mockReturnValue(new Promise(() => {}));
+    await renderHome();
+    expect(todayLoading()).not.toBeNull();
+  });
+
+  it("garde les stats d'un utilisateur pour lui seul", async () => {
+    writeCache(cacheKey(2, `home:today:${localDateKey()}`), { streams: 5, minutes: 60 });
+    h.getTodayStats.mockReturnValue(new Promise(() => {}));
+    await renderHome();
+    expect(todayLoading()).not.toBeNull();
   });
 
   it("appelle refreshUserData puis getTodayStats, dans cet ordre", async () => {

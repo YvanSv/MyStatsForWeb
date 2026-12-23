@@ -4,6 +4,7 @@ import { languages } from "../constants/locales/lang";
 import { API_ENDPOINTS } from "../constants/routes";
 import { AuthProvider, useAuth } from "./authContext";
 import { apiRequest } from "../services/api";
+import { cacheKey, readCache, writeCache } from "../services/cache";
 
 // --- Mocks -----------------------------------------------------------------
 
@@ -222,6 +223,14 @@ describe("AuthProvider – logout", () => {
     expect(result.current.user).toBeNull();
     expect(result.current.isLoggedIn).toBe(false);
     expect(h.push).toHaveBeenCalledWith("/");
+  });
+
+  it("vide le cache des stats gardées dans le navigateur", async () => {
+    writeCache(cacheKey(1, "home:weekly"), { total: 1 });
+    const { result } = await renderAuth();
+    await act(async () => { await result.current.logout(); });
+    expect(readCache(cacheKey(1, "home:weekly"))).toBeNull();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("mystats:cache:"))).toEqual([]);
   });
 
   it("déconnecte quand même l'utilisateur si l'appel échoue", async () => {

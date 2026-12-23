@@ -32,7 +32,7 @@ const MEMORIES = {
 
 const renderSections = async (props: Partial<Parameters<typeof HomeSections>[0]> = {}) => {
   await act(async () => {
-    render(<HomeSections today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
+    render(<HomeSections userId={1} today={{ streams: 3, minutes: 75 }} weekly={WEEKLY} loadMemories={async () => MEMORIES} {...props} />);
   });
 };
 
@@ -60,7 +60,7 @@ describe("HomeSections", () => {
   });
 
   it("affiche l'artiste en hausse avec sa photo et un fond flouté", async () => {
-    const { container } = render(<HomeSections today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
+    const { container } = render(<HomeSections userId={1} today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
     await act(async () => {});
     expect(screen.getByRole("link", { name: `${feed.risingBefore} Bekar` })).toHaveAttribute("href", "/my/artists/8");
     expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });

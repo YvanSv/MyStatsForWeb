@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import { FRONT_ROUTES } from "../../constants/routes";
 import { useLanguage } from "../../context/languageContext";
-import { useAsyncData } from "../../hooks/useAsyncData";
+import { useCachedData } from "../../hooks/useCachedData";
+import { localDateKey } from "../../services/cache";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration } from "../../services/duration";
 import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type Memory, type PlaylistKind } from "../../services/explore";
@@ -49,14 +50,16 @@ const Pulse = ({ className, label }: { className: string; label?: string }) => l
  * Accueil connecté : quatre lignes de deux colonnes en zigzag (texte et visuel alternent de côté),
  * puis les playlists et le résumé en conclusion.
  */
-export default function HomeSections({ today, weekly, loadMemories }: {
+export default function HomeSections({ userId, today, weekly, loadMemories }: {
+  userId?: number;
   today: TodayStats;
   weekly: WeeklyStats | null | undefined;
   loadMemories: () => Promise<Memories>;
 }) {
   const { t } = useLanguage();
   const [playlist, setPlaylist] = useState<PlaylistKind | null>(null);
-  const { data: memories, loading: memoriesLoading } = useAsyncData(loadMemories, [loadMemories]);
+  // Souvenirs datés (« il y a un an ») : gardés pour la journée, rechargés en arrière-plan
+  const { data: memories, loading: memoriesLoading } = useCachedData(userId, `home:memories:${localDateKey()}`, loadMemories, [loadMemories]);
 
   return (
     <section aria-labelledby="home-sections-title" className="mx-auto w-full max-w-6xl px-4 pb-8 sm:px-6 2xl:max-w-[88rem]">

@@ -6,6 +6,7 @@ import { useApi } from '@/app/hooks/useApi';
 import { API_ENDPOINTS, FRONT_ROUTES } from '@/app/constants/routes';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from './languageContext';
+import { clearCache } from "@/app/services/cache";
 
 // Structure exacte de ce que renvoie /me
 interface ProviderInfo {
@@ -62,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (expected.some(e => endpoint.startsWith(e))) return;
     if (!userRef.current) return;
     userRef.current = null;
+    clearCache();
     setUser(null);
     toast.error(t.api.redirect);
   }), [t]);
@@ -100,7 +102,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     try {await request(API_ENDPOINTS.LOGOUT, {method: 'POST'})}
     catch (error) {console.error("Logout error:", error)}
-    finally {setUser(null); router.push(FRONT_ROUTES.ACCUEIL);}
+    // Les stats gardées dans le navigateur ne doivent pas survivre à la session
+    finally {clearCache(); setUser(null); router.push(FRONT_ROUTES.ACCUEIL);}
   };
 
   const updateUserProfile = async (data: Record<string, unknown>) => {
@@ -116,11 +119,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const deleteAccount = async () => {
     try {
       await request(API_ENDPOINTS.DELETE_ACCOUNT, {method: 'DELETE'});
+      clearCache();
       setUser(null);
       router.push(FRONT_ROUTES.ACCUEIL);
     } catch (err: unknown) {
       // Si l'erreur est une 401, le compte est probablement déjà supprimé ou la session expirée
       if ((err as { status?: number } | null)?.status === 401) {
+        clearCache();
         setUser(null);
         router.push(FRONT_ROUTES.ACCUEIL);
       }
