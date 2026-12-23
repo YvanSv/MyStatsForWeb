@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { languages } from "./constants/locales/lang";
 import { FRONT_ROUTES } from "./constants/routes";
 import HomePage from "./page";
+import { OPEN_LIBRARY_SEARCH } from "./components/LibrarySearch";
 
 const dict = languages.fr.home;
 
@@ -45,10 +46,11 @@ const WEEKLY = {
 const loggedIn = (id = 1, spotifyLinked = true) => ({
   is_logged_in: true,
   id,
+  user_name: "Yvan",
   providers: { SPOTIFY: { has: spotifyLinked, email: null } },
 });
 
-/** Valeur affichée dans la carte de stat portant ce libellé. */
+/** Valeur (ou squelette de chargement) affichée à côté de ce libellé. */
 const statValue = (label: string) => {
   const labelEl = screen.getByText(label);
   return labelEl.parentElement!.firstElementChild!.textContent;
@@ -94,10 +96,9 @@ describe("HomePage - visiteur déconnecté", () => {
 
   it("n'affiche ni activité du jour ni partage de résumé", async () => {
     await renderHome();
-    expect(screen.queryByText(dict.titre)).toBeNull();
-    expect(screen.queryByText("Streams")).toBeNull();
-    expect(screen.queryByText("Minutes")).toBeNull();
-    expect(screen.queryByRole("button", { name: new RegExp(dict.btnShare) })).toBeNull();
+    expect(screen.queryByText(dict.today)).toBeNull();
+    expect(screen.queryByText(dict.todayTime)).toBeNull();
+    expect(screen.queryByRole("link", { name: dict.btnShare })).toBeNull();
   });
 
   it("ne charge pas les stats du jour", async () => {
@@ -110,7 +111,7 @@ describe("HomePage - visiteur déconnecté", () => {
   it("traite user null et user sans is_logged_in comme déconnecté", async () => {
     h.user = { is_logged_in: false };
     await renderHome();
-    expect(screen.queryByText(dict.titre)).toBeNull();
+    expect(screen.queryByText(dict.today)).toBeNull();
     expect(h.refreshUserData).not.toHaveBeenCalled();
   });
 
@@ -121,13 +122,14 @@ describe("HomePage - visiteur déconnecté", () => {
 });
 
 describe("HomePage - stats globales", () => {
-  it("affiche '...' pendant le chargement puis les valeurs formatées fr-FR", async () => {
+  it("affiche un squelette pendant le chargement puis les valeurs formatées fr-FR", async () => {
     const d = deferred<typeof GLOBAL>();
     h.getHomeData.mockReturnValue(d.promise);
     await renderHome();
     for (const l of [dict.stats1, dict.stats2, dict.stats3, dict.stats4, dict.stats5]) {
-      expect(statValue(l)).toBe("...");
+      expect(statValue(l)).toBe(dict.loading);
     }
+    expect(screen.queryByText("...")).toBeNull();
     await act(async () => { d.resolve(GLOBAL); });
     const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(n);
     expect(statValue(dict.stats1)).toBe(fmt(GLOBAL.streams));
@@ -173,6 +175,7 @@ describe("HomePage - stats globales", () => {
   });
 
   it("ne replante pas et revient aux valeurs initiales (0) si l'API échoue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     h.getHomeData.mockRejectedValue(new Error("boom"));
     await renderHome();
     expect(statValue(dict.stats1)).toBe("0");
@@ -180,10 +183,20 @@ describe("HomePage - stats globales", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
-  it("ne reste pas bloqué sur '...' après un échec", async () => {
+  it("ne reste pas bloqué sur le squelette après un échec", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     h.getHomeData.mockRejectedValue(new Error("boom"));
     await renderHome();
-    expect(screen.queryByText("...")).toBeNull();
+    expect(screen.queryByText(dict.loading)).toBeNull();
+  });
+
+  it("journalise l'échec de getHomeData et garde les valeurs initiales", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("home");
+    h.getHomeData.mockRejectedValue(boom);
+    await renderHome();
+    expect(err).toHaveBeenCalledWith(expect.any(String), boom);
+    expect(statValue(dict.stats1)).toBe("0");
   });
 
   it("ne plante pas si getHomeData renvoie null", async () => {
@@ -203,16 +216,45 @@ describe("HomePage - stats globales", () => {
 describe("HomePage - visiteur connecté", () => {
   beforeEach(() => { h.user = loggedIn(); });
 
-  it("affiche '...' dans les cartes Streams et Minutes avant la réponse", async () => {
+  const streams = () => statValue(dict.todayStreams);
+  const minutes = () => statValue(dict.todayTime);
+
+  it("salue l'utilisateur par son nom dans l'unique titre de niveau 1", async () => {
+    await renderHome();
+    const titles = screen.getAllByRole("heading", { level: 1 });
+    expect(titles).toHaveLength(1);
+    expect(titles[0].textContent).toMatch(/^(Bonjour|Bonsoir), Yvan$/);
+  });
+
+  it("ne montre plus la présentation du site : ni hero, ni stats globales, ni technos", async () => {
+    await renderHome();
+    expect(screen.queryByText(new RegExp(dict.herop1))).toBeNull();
+    expect(screen.queryByRole("button", { name: dict.btn1 })).toBeNull();
+    expect(screen.queryByText(dict.stats1)).toBeNull();
+    expect(screen.queryByText(dict.techtitre)).toBeNull();
+    expect(h.getHomeData).not.toHaveBeenCalled();
+  });
+
+  it("le champ de recherche ouvre la recherche de la bibliothèque", async () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_LIBRARY_SEARCH, opened);
+    await renderHome();
+    await userEvent.setup().click(screen.getByRole("button", { name: new RegExp(dict.searchHint) }));
+    window.removeEventListener(OPEN_LIBRARY_SEARCH, opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("affiche un squelette dans l'activité du jour avant la réponse, sans « ... »", async () => {
     const d = deferred<{ nb_streams: number; nb_minutes: number }>();
     h.getTodayStats.mockReturnValue(d.promise);
     await renderHome();
-    expect(screen.getByText(dict.titre)).toBeInTheDocument();
-    expect(statValue("Streams")).toBe("...");
-    expect(statValue("Minutes")).toBe("...");
+    expect(screen.getByRole("heading", { level: 2, name: dict.today })).toBeInTheDocument();
+    expect(streams()).toBe(dict.loading);
+    expect(minutes()).toBe(dict.loading);
+    expect(screen.queryByText("...")).toBeNull();
     await act(async () => { d.resolve({ nb_streams: 1, nb_minutes: 2 }); });
-    expect(statValue("Streams")).toBe("1");
-    expect(statValue("Minutes")).toBe("2");
+    expect(statValue(dict.todayStream)).toBe("1");
+    expect(minutes()).toBe("2 min");
   });
 
   it("appelle refreshUserData puis getTodayStats, dans cet ordre", async () => {
@@ -229,8 +271,7 @@ describe("HomePage - visiteur connecté", () => {
     expect(h.refreshUserData).not.toHaveBeenCalled();
     expect(h.getTodayStats).toHaveBeenCalledTimes(1);
     expect(h.getWeeklyStats).toHaveBeenCalledTimes(1);
-    expect(statValue("Streams")).toBe("12");
-    expect(statValue("Minutes")).toBe((3456).toLocaleString());
+    expect(streams()).toBe("12");
   });
 
   it("synchronise Spotify quand le même utilisateur vient de lier son compte", async () => {
@@ -251,42 +292,58 @@ describe("HomePage - visiteur connecté", () => {
     expect(h.getTodayStats).toHaveBeenCalledTimes(1);
   });
 
-  it("affiche les stats du jour (nombres)", async () => {
+  it("affiche les stats du jour : écoutes et durée en heures", async () => {
     await renderHome();
-    expect(statValue("Streams")).toBe((12).toLocaleString());
-    expect(statValue("Minutes")).toBe((3456).toLocaleString());
+    expect(streams()).toBe("12");
+    expect(minutes()).toBe("57 h 36");
   });
 
-  it("affiche aussi les stats globales", async () => {
+  it("compare la journée à la moyenne quotidienne des 7 derniers jours", async () => {
     await renderHome();
-    expect(statValue(dict.stats2).replace(/\s/g, " ")).toBe("1 234");
+    // 90 min sur 7 jours : 13 min par jour
+    expect(screen.getByText(`${dict.todayAverage} 13 min ${dict.perDay}`)).toBeVisible();
   });
 
-  it("affiche la section de partage avec ses textes", async () => {
+  it("affiche la section de partage avec ses textes et un lien vers le résumé", async () => {
     await renderHome();
-    expect(screen.getByRole("heading", { level: 3, name: dict.shareTitle })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: dict.shareTitle })).toBeInTheDocument();
     expect(screen.getByText(dict.shareSub)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: dict.btnShare })).toHaveAttribute("href", FRONT_ROUTES.RESUME);
   });
 
-  it("garde '...' dans les cartes du jour si refreshUserData échoue, sans planter", async () => {
+  it("affiche « – » dans l'activité du jour si refreshUserData échoue, sans planter", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     h.refreshUserData.mockRejectedValue(new Error("refresh"));
     await renderHome();
     expect(h.getTodayStats).not.toHaveBeenCalled();
-    expect(statValue("Streams")).toBe("...");
-    expect(statValue("Minutes")).toBe("...");
+    expect(streams()).toBe("–");
+    expect(minutes()).toBe("–");
     expect(screen.getByRole("link", { name: WEEKLY.rising_artist.name })).toBeVisible();
   });
 
-  it("affiche la comparaison, l'artiste en hausse et les découvertes avec leurs liens", async () => {
+  it("affiche la comparaison en heures, l'artiste en hausse et les découvertes avec leurs liens", async () => {
     await renderHome();
     const overview = within(screen.getByRole("region", { name: dict.weekly.title }));
-    expect(overview.getByText("90")).toHaveTextContent("90 min");
+    expect(overview.getByText("1 h 30")).toBeVisible();
     expect(overview.getByText("+30 min")).toBeVisible();
-    expect(overview.getByText(`60 min · ${dict.weekly.previousWeek}`)).toBeVisible();
+    expect(overview.getByText(`1 h · ${dict.weekly.previousWeek}`)).toBeVisible();
     expect(overview.getByRole("link", { name: dict.weekly.viewTracks })).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
     expect(overview.getByRole("link", { name: dict.weekly.compareWeeks })).toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12");
     expect(overview.getByRole("link", { name: "Bekar" })).toHaveAttribute("href", "/my/artists/8");
     expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
+  });
+
+  it("rend les cartes « Temps d'écoute » et « Artiste en hausse » cliquables en entier", async () => {
+    await renderHome();
+    const overview = within(screen.getByRole("region", { name: dict.weekly.title }));
+    const tracks = overview.getByRole("link", { name: dict.weekly.viewTracks });
+    const artist = overview.getByRole("link", { name: "Bekar" });
+    for (const link of [tracks, artist]) {
+      expect(link.className).toContain("after:inset-0");
+      expect(link.closest("div.relative")).not.toBeNull();
+    }
+    // Le second lien de la carte passe au-dessus de la zone cliquable
+    expect(overview.getByRole("link", { name: dict.weekly.compareWeeks }).className).toContain("z-10");
   });
 
   it("affiche les états vides si aucun artiste ne se démarque", async () => {
@@ -296,29 +353,24 @@ describe("HomePage - visiteur connecté", () => {
     expect(screen.getByText(dict.weekly.noDiscoveries)).toBeVisible();
   });
 
-  it("garde '...' si getTodayStats échoue, sans planter", async () => {
+  it("affiche « – » si getTodayStats échoue, sans planter", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     h.getTodayStats.mockRejectedValue(new Error("today"));
     await renderHome();
-    expect(statValue("Streams")).toBe("...");
+    expect(streams()).toBe("–");
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-  });
-
-  it("n'affiche pas '...' dans les stats globales une fois tout terminé, même après un échec des stats du jour", async () => {
-    h.getTodayStats.mockRejectedValue(new Error("today"));
-    await renderHome();
-    expect(statValue(dict.stats1).replace(/\s/g, " ")).toBe("9 876 543");
   });
 
   it("ne plante pas si getTodayStats renvoie null", async () => {
     h.getTodayStats.mockResolvedValue(null);
     await expect(renderHome()).resolves.toBeDefined();
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(streams()).toBe("0");
   });
 
   it("ne plante pas si getTodayStats renvoie des champs absents", async () => {
     h.getTodayStats.mockResolvedValue({});
     await renderHome();
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(minutes()).toBe("0 min");
   });
 
   it("ne recharge pas les stats du jour quand l'objet user est recréé pour le même utilisateur", async () => {
@@ -330,10 +382,14 @@ describe("HomePage - visiteur connecté", () => {
     expect(h.getTodayStats).toHaveBeenCalledTimes(1);
   });
 
-  it("recharge les stats du jour quand un autre utilisateur se connecte", async () => {
+  it("recharge les stats du jour quand un autre utilisateur se connecte, avec un squelette entre-temps", async () => {
     const { rerender } = await renderHome();
+    const d = deferred<void>();
+    h.refreshUserData.mockReturnValue(d.promise);
     h.user = loggedIn(2);
     await act(async () => { rerender(<HomePage />); });
+    expect(streams()).toBe(dict.loading);
+    await act(async () => { d.resolve(); });
     expect(h.refreshUserData).toHaveBeenCalledTimes(2);
     expect(h.getTodayStats).toHaveBeenCalledTimes(2);
   });
@@ -350,7 +406,7 @@ describe("HomePage - visiteur connecté", () => {
     h.getTodayStats = vi.fn().mockResolvedValue({ nb_streams: 99, nb_minutes: 1 });
     await act(async () => { rerender(<HomePage />); });
     expect(h.getTodayStats).toHaveBeenCalledTimes(1);
-    expect(statValue("Streams")).toBe("99");
+    expect(streams()).toBe("99");
   });
 
   it("charge les stats du jour après une connexion (déconnecté -> connecté)", async () => {
@@ -360,52 +416,16 @@ describe("HomePage - visiteur connecté", () => {
     h.user = loggedIn();
     await act(async () => { rerender(<HomePage />); });
     expect(h.refreshUserData).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(dict.titre)).toBeInTheDocument();
+    expect(screen.getByText(dict.today)).toBeInTheDocument();
   });
 
-  it("masque l'activité du jour après une déconnexion", async () => {
+  it("revient à la présentation après une déconnexion", async () => {
     const { rerender } = await renderHome();
     h.user = null;
     await act(async () => { rerender(<HomePage />); });
-    expect(screen.queryByText(dict.titre)).toBeNull();
-  });
-
-  it("ne relance pas getHomeData lors du changement d'utilisateur", async () => {
-    const { rerender } = await renderHome();
-    h.user = loggedIn();
-    await act(async () => { rerender(<HomePage />); });
+    expect(screen.queryByText(dict.today)).toBeNull();
     expect(h.getHomeData).toHaveBeenCalledTimes(1);
-  });
-
-  it("garde les stats globales visibles pendant le chargement des stats du jour", async () => {
-    const d = deferred<void>();
-    h.refreshUserData.mockReturnValue(d.promise);
-    await renderHome();
-    // Les stats globales sont déjà chargées : elles ne devraient pas repasser à '...'
-    expect(statValue(dict.stats1)).not.toBe("...");
-    expect(statValue("Streams")).toBe("...");
-    await act(async () => { d.resolve(); });
-  });
-
-  it("les chargements sont indépendants : les stats du jour arrivent avant les globales sans les débloquer", async () => {
-    const g = deferred<typeof GLOBAL>();
-    h.getHomeData.mockReturnValue(g.promise);
-    await renderHome();
-    expect(statValue("Streams")).toBe((12).toLocaleString());
-    expect(statValue(dict.stats1)).toBe("...");
-    await act(async () => { g.resolve(GLOBAL); });
-    expect(statValue(dict.stats1).replace(/\s/g, " ")).toBe("9 876 543");
-  });
-
-  it("les stats globales ne repassent pas à '...' lors d'un rechargement des stats du jour", async () => {
-    const { rerender } = await renderHome();
-    const d = deferred<void>();
-    h.refreshUserData.mockReturnValue(d.promise);
-    h.user = loggedIn(2);
-    await act(async () => { rerender(<HomePage />); });
-    expect(statValue("Streams")).toBe("...");
-    expect(statValue(dict.stats1)).not.toBe("...");
-    await act(async () => { d.resolve(); });
+    expect(statValue(dict.stats2).replace(/\s/g, " ")).toBe("1 234");
   });
 
   it("journalise l'échec de refreshUserData avec console.error", async () => {
@@ -423,50 +443,21 @@ describe("HomePage - visiteur connecté", () => {
     await renderHome();
     expect(err).toHaveBeenCalledWith(expect.any(String), boom);
   });
-
-  it("journalise l'échec de getHomeData et garde les valeurs initiales", async () => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const boom = new Error("home");
-    h.getHomeData.mockRejectedValue(boom);
-    await renderHome();
-    expect(err).toHaveBeenCalledWith(expect.any(String), boom);
-    expect(statValue(dict.stats1)).toBe("0");
-  });
 });
 
 describe("HomePage - navigation", () => {
-  it("le bouton de partage pousse la route du résumé", async () => {
-    h.user = loggedIn();
-    const user = userEvent.setup();
-    await renderHome();
-    await user.click(screen.getByRole("button", { name: new RegExp(dict.btnShare) }));
-    expect(h.push).toHaveBeenCalledTimes(1);
-    expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.RESUME);
-  });
-
-  it("le bouton de partage fonctionne au clavier (Entrée et Espace)", async () => {
-    h.user = loggedIn();
-    const user = userEvent.setup();
-    await renderHome();
-    screen.getByRole("button", { name: new RegExp(dict.btnShare) }).focus();
-    await user.keyboard("{Enter}");
-    await user.keyboard(" ");
-    expect(h.push).toHaveBeenCalledTimes(2);
-    expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.RESUME);
-  });
-
-  it("le bouton principal du hero déclenche une navigation", async () => {
+  it("le bouton principal du hero mène à la connexion", async () => {
     const user = userEvent.setup();
     await renderHome();
     await user.click(screen.getByRole("button", { name: dict.btn1 }));
-    expect(h.push).toHaveBeenCalled();
+    expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.AUTH);
   });
 
   it("le bouton 'En savoir plus' déclenche une navigation", async () => {
     const user = userEvent.setup();
     await renderHome();
     await user.click(screen.getByRole("button", { name: new RegExp(dict.learnMore) }));
-    expect(h.push).toHaveBeenCalled();
+    expect(h.push).toHaveBeenCalledWith(FRONT_ROUTES.HELP);
   });
 });
 
@@ -492,10 +483,12 @@ describe("HomePage - accessibilité", () => {
     expect(screen.getByRole("button", { name: new RegExp(dict.learnMore) })).toHaveFocus();
   });
 
-  it("pour un connecté, le classement de la semaine est le premier élément focalisable", async () => {
+  it("pour un connecté, la recherche puis le classement de la semaine sont les premiers éléments focalisables", async () => {
     h.user = loggedIn();
     const user = userEvent.setup();
     await renderHome();
+    await user.tab();
+    expect(screen.getByRole("button", { name: new RegExp(dict.searchHint) })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: dict.weekly.viewTracks })).toHaveFocus();
   });

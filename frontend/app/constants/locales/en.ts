@@ -3,7 +3,17 @@ import { enExplore } from "./explore";
 export const en = {
   explore: enExplore,
   home: {
-    titre: "Daily activity",
+    today: "Today",
+    greetingMorning: "Good morning",
+    greetingDay: "Hello",
+    greetingEvening: "Good evening",
+    todayStream: "play",
+    todayStreams: "plays",
+    todayTime: "listened",
+    todayAverage: "7-day average:",
+    perDay: "a day",
+    loading: "Loading…",
+    searchHint: "Search for a track, album or artist",
     weekly: {
       title: "Your last 7 days",
       listeningTime: "Listening time",

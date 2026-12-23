@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { languages } from "../constants/locales/lang";
-import LibrarySearch from "./LibrarySearch";
+import LibrarySearch, { openLibrarySearch } from "./LibrarySearch";
 
 vi.mock("../context/languageContext", async () => {
   const { languages } = await import("../constants/locales/lang");
@@ -45,5 +45,13 @@ describe("LibrarySearch", () => {
     const dialog = open();
     fireEvent.click(screen.getByRole("button", { name: dict.close }));
     expect(dialog).not.toHaveAttribute("open");
+  });
+
+  it("s'ouvre depuis un autre endroit de la page via openLibrarySearch", () => {
+    render(<LibrarySearch/>);
+    const dialog = document.querySelector("dialog")!;
+    expect(dialog).not.toHaveAttribute("open");
+    act(() => { openLibrarySearch(); });
+    expect(dialog).toHaveAttribute("open");
   });
 });

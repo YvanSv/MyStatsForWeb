@@ -2,6 +2,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, History, ListMusic, Music2 } from "lucide-react";
 import { useLanguage } from "../context/languageContext";
+import { PILL_ACTION } from "../styles/general";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type PlaylistKind } from "../services/explore";
 import { itemDetailPath } from "../services/url";
@@ -28,8 +29,8 @@ export default function MemoriesOverview({ load }: { load: () => Promise<Memorie
               {anniversary ? dict.yearAgo : dict.forgotten}
             </h3>
             <button type="button" onClick={() => setPlaylistOpen(anniversary ? "year_ago" : "rediscover")}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border border-vert/40 px-3 py-1 text-xs font-semibold text-vert hover:bg-vert/10 focus-visible:outline-2 focus-visible:outline-vert">
-              <ListMusic size={14} aria-hidden="true" /> {dict.playlistButton}
+              className={PILL_ACTION}>
+              <ListMusic size={14} aria-hidden="true" />{dict.playlistButton}
             </button>
           </div>
           {anniversary && <Link href={journalPath(data.start, data.end)} className="mt-1 inline-block text-xs text-gray-400 hover:text-vert">

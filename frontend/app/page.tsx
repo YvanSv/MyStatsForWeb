@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BASE_UI } from "./styles/general";
 import { useApiAllDatas } from "./hooks/useApiAllDatas";
 import { PrimaryButton, SecondaryButton } from "./components/Atomic/Buttons";
@@ -9,7 +9,8 @@ import PlaylistsOverview from "./components/PlaylistsOverview";
 import { useAuth } from "./context/authContext";
 import { useApiMyDatas } from "./hooks/useApiMyDatas";
 import type { WeeklyStats } from "./hooks/apiTypes";
-import { Play, Share2, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, Search, Share2, Sparkles } from "lucide-react";
 import { useLanguage } from "./context/languageContext";
 import { FRONT_ROUTES } from "./constants/routes";
 import { TECHNOS } from "./constants/technos";
@@ -17,6 +18,9 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { errorMessage } from "./services/errors";
 import { TOAST_ERROR_OPTIONS } from "./constants/ui";
+import { openLibrarySearch } from "./components/LibrarySearch";
+import { formatDuration } from "./services/duration";
+import { PILL_ACTION } from "./styles/general";
 
 const INITIALS_STATS = {
   users: 0,
@@ -32,13 +36,13 @@ export default function HomePage() {
   const { t } = useLanguage();
   const formatter = useMemo(() => new Intl.NumberFormat(t.common.locale, {maximumFractionDigits: 0}), [t.common.locale]);
   const { refreshUserData, getTodayStats, getWeeklyStats, getMemories } = useApiMyDatas();
-  const [userStats, setUserStats] = useState<{ nb_streams: string | number, nb_minutes: string | number }>({nb_streams: '...', nb_minutes: "..."});
+  // undefined : en chargement ; null : indisponible
+  const [todayResult, setTodayResult] = useState<{ userId: number | undefined; stats: Today } | null>(null);
   const [weeklyResult, setWeeklyResult] = useState<{ userId: number | undefined; stats: WeeklyStats | null } | null>(null);
-  const [stats, setStats] = useState(INITIALS_STATS);
-  // Deux états de chargement indépendants : les stats globales ne repassent pas à « ... »
-  // pendant le chargement des stats du jour
-  const [loadingGlobal, setLoadingGlobal] = useState(true);
-  const [loadingToday, setLoadingToday] = useState(false);
+  // null : stats globales en cours de chargement (indépendant des stats du jour)
+  const [globalStats, setGlobalStats] = useState<typeof INITIALS_STATS | null>(null);
+  const stats = globalStats ?? INITIALS_STATS;
+  const loadingGlobal = globalStats === null;
   const { getHomeData } = useApiAllDatas();
   // Primitifs : l'effet ne se relance pas à chaque rafraîchissement du même utilisateur
   const isLoggedIn = !!user?.is_logged_in;
@@ -48,28 +52,29 @@ export default function HomePage() {
   const tRef = useRef(t);
   useEffect(() => { tRef.current = t }, [t]);
 
+  // Stats globales : affichées seulement aux visiteurs
   useEffect(() => {
+    if (isLoggedIn) return;
     let cancelled = false;
-    setLoadingGlobal(true);
     const loadData = async () => {
       try {
         const data = await getHomeData();
-        if (!cancelled) setStats(data ?? INITIALS_STATS);
+        if (!cancelled) setGlobalStats({ ...INITIALS_STATS, ...data });
       } catch (e) {
         console.error("Erreur lors du chargement des stats globales", e);
-        if (!cancelled) toast.error(errorMessage(e, tRef.current), TOAST_ERROR_OPTIONS);
-      } finally {
-        if (!cancelled) setLoadingGlobal(false);
+        if (!cancelled) {
+          setGlobalStats(INITIALS_STATS);
+          toast.error(errorMessage(e, tRef.current), TOAST_ERROR_OPTIONS);
+        }
       }
     };
     loadData();
     return () => { cancelled = true; };
-  }, [getHomeData]);
+  }, [getHomeData, isLoggedIn]);
 
   useEffect(() => {
     if (!isLoggedIn) return;
     let cancelled = false;
-    setLoadingToday(true);
     const sync = hasSpotifyAccount ? refreshUserData() : Promise.resolve();
 
     const loadToday = async () => {
@@ -77,12 +82,13 @@ export default function HomePage() {
         await sync;
         if (cancelled) return;
         const today = await getTodayStats();
-        if (!cancelled) setUserStats({ nb_streams: today?.nb_streams ?? 0, nb_minutes: today?.nb_minutes ?? 0 });
+        if (!cancelled) setTodayResult({ userId, stats: { streams: today?.nb_streams ?? 0, minutes: today?.nb_minutes ?? 0 } });
       } catch (e) {
         console.error("Erreur lors du chargement des stats du jour", e);
-        if (!cancelled) toast.error(errorMessage(e, tRef.current), TOAST_ERROR_OPTIONS);
-      } finally {
-        if (!cancelled) setLoadingToday(false);
+        if (!cancelled) {
+          setTodayResult({ userId, stats: null });
+          toast.error(errorMessage(e, tRef.current), TOAST_ERROR_OPTIONS);
+        }
       }
     };
     const loadWeekly = async () => {
@@ -104,132 +110,146 @@ export default function HomePage() {
     return () => { cancelled = true; };
   }, [isLoggedIn, userId, hasSpotifyAccount, refreshUserData, getTodayStats, getWeeklyStats]);
 
+  // Résultats d'un autre utilisateur ou d'un chargement précédent : considérés comme en cours
+  const weekly = weeklyResult?.userId === userId ? weeklyResult?.stats : undefined;
+  const today = todayResult?.userId === userId ? todayResult?.stats : undefined;
+
   return (
     <main className={ACCUEIL_STYLES.MAIN}>
-      {user?.is_logged_in && (
+      {user?.is_logged_in ? (
         <>
-          <section className="pt-12 flex justify-center gap-48 md:px-24">
-            <section className=" animate-in fade-in slide-in-from-top-4 duration-1000 md:max-w-xl">
-              <p className={ACCUEIL_STYLES.TECH_H2}>{t.home.titre}</p>
-              
-              <div className="grid grid-cols-2 gap-4">
-                {/* Carte Streams */}
-                <div className="relative group overflow-hidden rounded-2xl bg-white/5 border border-white/10 p-3 md:p-6 transition-all hover:bg-white/10 hover:border-purple-500/50">
-                  <div className="flex items-center gap-4">
-                    <div className="p-3 rounded-xl bg-purple-500/20 text-purple-400">
-                      <Play/>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-white leading-none">
-                        {loadingToday ? "..." : userStats.nb_streams.toLocaleString()}
-                      </p>
-                      <p className="text-gray-400 text-sm font-medium mt-1 uppercase tracking-tight">Streams</p>
-                    </div>
-                  </div>
-                  {/* Effet de brillance en arrière-plan */}
-                  <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-purple-500/10 blur-3xl rounded-full group-hover:bg-purple-500/20 transition-colors"></div>
-                </div>
-
-                {/* Carte Minutes */}
-                <div className="relative group overflow-hidden rounded-2xl bg-white/5 border border-white/10 p-3 md:p-6 transition-all hover:bg-white/10 hover:border-blue-500/50">
-                  <div className="flex items-center gap-4">
-                    <div className="p-3 rounded-xl bg-blue-500/20 text-blue-400">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                    </div>
-                    <div>
-                      <p className="text-3xl font-black text-white leading-none">
-                        {loadingToday ? "..." : userStats.nb_minutes.toLocaleString()}
-                      </p>
-                      <p className="text-gray-400 text-sm font-medium mt-1 uppercase tracking-tight">Minutes</p>
-                    </div>
-                  </div>
-                  <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-blue-500/10 blur-3xl rounded-full group-hover:bg-blue-500/20 transition-colors"></div>
-                </div>
-              </div>
-            </section>
-          </section>
-
-          <WeeklyOverview stats={weeklyResult?.userId === user.id ? weeklyResult?.stats : undefined} />
+          <TodayHeader name={user.user_name} today={today} weekly={weekly} />
+          <WeeklyOverview stats={weekly} />
           <MemoriesOverview key={user.id} load={getMemories} />
           <PlaylistsOverview />
 
-          {/* SECTION INTERMÉDIAIRE : PARTAGE DE RÉSUMÉ */}
-          <section className="mt-8 flex justify-center px-4 animate-in fade-in zoom-in duration-1000 delay-300">
-            <div className="w-full md:max-w-2xl p-6 rounded-3xl border bg-gradient-to-br from-purple-500/10 via-transparent to-blue-500/10 border-white/10 flex flex-col md:flex-row items-center justify-between gap-6 backdrop-blur-sm">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-purple-400 shadow-inner">
-                  <Share2 size={24} />
-                </div>
+          {/* Partage du résumé : simple bandeau en fin de page */}
+          <section aria-labelledby="share-title" className="mx-auto w-full max-w-6xl px-4 pt-8 pb-4 sm:px-6">
+            <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.035] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+              <div className="flex items-center gap-3">
+                <Share2 size={20} className="shrink-0 text-vert" aria-hidden="true" />
                 <div>
-                  <h3 className="text-white font-bold text-lg leading-tight">
-                    {t.home.shareTitle}
-                  </h3>
-                  <p className="text-gray-400 text-sm">
-                    {t.home.shareSub}
-                  </p>
+                  <h2 id="share-title" className="font-semibold">{t.home.shareTitle}</h2>
+                  <p className="text-sm text-gray-400">{t.home.shareSub}</p>
                 </div>
               </div>
-              
-              <SecondaryButton onClick={() => router.push(FRONT_ROUTES.RESUME)} additional="group relative px-6 py-3 rounded-xl text1 font-bold transition-all hover:scale-105 active:scale-95 whitespace-nowrap overflow-hidden">
-                <span className="relative z-10 flex items-center gap-2">
-                   {t.home.btnShare} <Sparkles size={16} />
-                </span>
+              <Link href={FRONT_ROUTES.RESUME} className={PILL_ACTION}>
+                <Sparkles size={14} aria-hidden="true" />{t.home.btnShare}
+              </Link>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <section className={ACCUEIL_STYLES.HERO_SECTION}>
+            {/* TEXTES DU HERO */}
+            <h1 className={ACCUEIL_STYLES.HERO_H1}>
+              {t.home.hero1},<br/>
+              <span className="text2">{t.home.hero2}.</span>
+            </h1>
+            <p className={ACCUEIL_STYLES.HERO_P}>
+              {t.home.herop1}<br/>{t.home.herop2}
+            </p>
+
+            {/* BOUTONS D'ACTION */}
+            <div className={ACCUEIL_STYLES.HERO_BUTTON_GROUP}>
+              <PrimaryButton additional="px-10 py-5 text-lg" onClick={() => router.push(FRONT_ROUTES.AUTH)}>{t.home.btn1}</PrimaryButton>
+              <SecondaryButton additional="group px-8 py-5 text-lg" onClick={() => router.push(FRONT_ROUTES.HELP)}>
+                {t.home.learnMore} <span className="group-hover:translate-x-1 transition-transform">→</span>
               </SecondaryButton>
+            </div>
+          </section>
+
+          {/* SECTION STATISTIQUES GÉNÉRALES */}
+          <section aria-busy={loadingGlobal} className={ACCUEIL_STYLES.STATS_SECTION}>
+            <div className={ACCUEIL_STYLES.STATS_GRID}>
+              <StatCard value={loadingGlobal ? null : formatter.format(stats.streams)} label={t.home.stats1}/>
+              <StatCard value={loadingGlobal ? null : formatter.format(stats.users)} label={t.home.stats2}/>
+            </div>
+            <div className={ACCUEIL_STYLES.STATS_GRID}>
+              <StatCard value={loadingGlobal ? null : formatter.format(stats.tracks)} label={t.home.stats3}/>
+              <StatCard value={loadingGlobal ? null : formatter.format(stats.albums)} label={t.home.stats4}/>
+              <StatCard value={loadingGlobal ? null : formatter.format(stats.artists)} label={t.home.stats5}/>
+            </div>
+          </section>
+
+          {/* SECTION TECHNIQUE */}
+          <section className={ACCUEIL_STYLES.STATS_SECTION}>
+            <h2 className={ACCUEIL_STYLES.TECH_H2}>{t.home.techtitre}</h2>
+            <div className={ACCUEIL_STYLES.TECH_GRID}>
+              {TECHNOS.map(tech => (
+                <div key={tech} className={ACCUEIL_STYLES.TECH_BADGE}>
+                  {tech}
+                </div>
+              ))}
             </div>
           </section>
         </>
       )}
-      <section className={ACCUEIL_STYLES.HERO_SECTION}>
-        {/* TEXTES DU HERO */}
-        <h1 className={ACCUEIL_STYLES.HERO_H1}>
-          {t.home.hero1},<br/>
-          <span className="text2">{t.home.hero2}.</span>
-        </h1>
-        <p className={ACCUEIL_STYLES.HERO_P}>
-          {t.home.herop1}<br/>{t.home.herop2}
-        </p>
-        
-        {/* BOUTONS D'ACTION */}
-        <div className={ACCUEIL_STYLES.HERO_BUTTON_GROUP}>
-          <PrimaryButton additional="px-10 py-5 text-lg" onClick={() => router.push(user?.is_logged_in ? FRONT_ROUTES.MY_RANKINGS : FRONT_ROUTES.AUTH)}>{t.home.btn1}</PrimaryButton>
-          <SecondaryButton additional="group px-8 py-5 text-lg" onClick={() => router.push(FRONT_ROUTES.HELP)}>
-            {t.home.learnMore} <span className="group-hover:translate-x-1 transition-transform">→</span>
-          </SecondaryButton>
-        </div>
-      </section>
-
-      {/* SECTION STATISTIQUES GÉNÉRALES */}
-      <section className={ACCUEIL_STYLES.STATS_SECTION}>
-        <div className={ACCUEIL_STYLES.STATS_GRID}>
-          <StatCard value={loadingGlobal ? "..." : formatter.format(stats.streams)} label={t.home.stats1}/>
-          <StatCard value={loadingGlobal ? "..." : formatter.format(stats.users)} label={t.home.stats2}/>
-        </div>
-        <div className={ACCUEIL_STYLES.STATS_GRID}>
-          <StatCard value={loadingGlobal ? "..." : formatter.format(stats.tracks)} label={t.home.stats3}/>
-          <StatCard value={loadingGlobal ? "..." : formatter.format(stats.albums)} label={t.home.stats4}/>
-          <StatCard value={loadingGlobal ? "..." : formatter.format(stats.artists)} label={t.home.stats5}/>
-        </div>
-      </section>
-
-      {/* SECTION TECHNIQUE */}
-      <section className={ACCUEIL_STYLES.STATS_SECTION}>
-        <h2 className={ACCUEIL_STYLES.TECH_H2}>{t.home.techtitre}</h2>
-        <div className={ACCUEIL_STYLES.TECH_GRID}>
-          {TECHNOS.map(tech => (
-            <div key={tech} className={ACCUEIL_STYLES.TECH_BADGE}>
-              {tech}
-            </div>
-          ))}
-        </div>
-      </section>
     </main>
   );
 }
 
-const StatCard = ({ value, label }: { value: string, label: string }) => (
+/** Bloc de chargement : remplace « ... » le temps que la valeur arrive */
+const Skeleton = ({ className }: { className: string }) => {
+  const { t } = useLanguage();
+  return <span className={`inline-block animate-pulse rounded-md bg-white/10 align-middle ${className}`}>
+    <span className="sr-only">{t.home.loading}</span>
+  </span>;
+};
+
+const subscribeNothing = () => () => {};
+
+type Today = { streams: number; minutes: number } | null | undefined;
+
+/** En-tête de l'accueil connecté : salutation, recherche et activité du jour comparée à la moyenne de la semaine */
+function TodayHeader({ name, today, weekly }: { name: string; today: Today; weekly: WeeklyStats | null | undefined }) {
+  const { t } = useLanguage();
+  const dict = t.home;
+  const locale = t.common.locale;
+  // Heure du navigateur ; null au rendu serveur, qui ne connaît pas le fuseau du visiteur
+  const hour = useSyncExternalStore(subscribeNothing, () => new Date().getHours(), () => null);
+  const greeting = hour === null ? null : hour < 5 || hour >= 18 ? dict.greetingEvening : hour < 12 ? dict.greetingMorning : dict.greetingDay;
+  const average = weekly ? formatDuration(weekly.minutes / 7, locale) : null;
+  const value = (text: string) => <span className="text-2xl font-bold tabular-nums text-white">{text}</span>;
+
+  return (
+    <section aria-labelledby="home-title" className="mx-auto w-full max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 id="home-title" className="min-w-0 wrap-anywhere text-3xl font-bold tracking-tight sm:text-4xl">
+          {greeting ? `${greeting}, ${name}` : name}
+        </h1>
+        <button type="button" onClick={openLibrarySearch}
+          className="flex w-full items-center gap-3 rounded-full border border-white/10 bg-white/[0.035] px-4 py-2.5 text-left text-sm text-gray-400 transition-colors hover:border-vert/50 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-vert sm:w-96">
+          <Search size={16} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">{dict.searchHint}</span>
+          <kbd className="hidden rounded border border-white/15 px-1.5 py-0.5 font-sans text-[11px] text-gray-400 sm:inline">Ctrl K</kbd>
+        </button>
+      </div>
+
+      <div role="group" aria-labelledby="today-title" aria-busy={today === undefined}
+        className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-3 sm:px-5">
+        <h2 id="today-title" className="flex items-center gap-2 text-sm font-semibold text-gray-200">
+          <CalendarDays size={17} className="text-vert" aria-hidden="true" />{dict.today}
+        </h2>
+        <p className="flex items-baseline gap-1.5">
+          {today === undefined ? <Skeleton className="h-7 w-10" /> : value(today ? today.streams.toLocaleString(locale) : "–")}
+          <span className="text-sm text-gray-400">{today?.streams === 1 ? dict.todayStream : dict.todayStreams}</span>
+        </p>
+        <p className="flex items-baseline gap-1.5">
+          {today === undefined ? <Skeleton className="h-7 w-16" /> : value(today ? formatDuration(today.minutes, locale) : "–")}
+          <span className="text-sm text-gray-400">{dict.todayTime}</span>
+        </p>
+        {average && <p className="text-sm text-gray-400 sm:ml-auto">{dict.todayAverage} {average} {dict.perDay}</p>}
+      </div>
+    </section>
+  );
+}
+
+const StatCard = ({ value, label }: { value: string | null, label: string }) => (
   <div className={ACCUEIL_STYLES.STAT_ITEM}>
     <span className={`${ACCUEIL_STYLES.STAT_NUMBER}`}>
-      {value}
+      {value ?? <Skeleton className="h-10 w-24" />}
     </span>
     <span className={ACCUEIL_STYLES.STAT_LABEL}>
       {label}

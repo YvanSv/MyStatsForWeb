@@ -3,7 +3,17 @@ import { frExplore } from "./explore";
 export const fr = {
   explore: frExplore,
   home: {
-    titre: "Votre activité du jour",
+    today: "Aujourd’hui",
+    greetingMorning: "Bonjour",
+    greetingDay: "Bonjour",
+    greetingEvening: "Bonsoir",
+    todayStream: "écoute",
+    todayStreams: "écoutes",
+    todayTime: "d’écoute",
+    todayAverage: "Moyenne sur 7 jours :",
+    perDay: "par jour",
+    loading: "Chargement…",
+    searchHint: "Rechercher un titre, un album ou un artiste",
     weekly: {
       title: "Vos 7 derniers jours",
       listeningTime: "Temps d’écoute",

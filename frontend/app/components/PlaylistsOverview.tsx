@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Gem, Infinity as InfinityIcon, ListMusic, Sparkles } from "lucide-react";
 import { useLanguage } from "../context/languageContext";
+import { PILL_ACTION } from "../styles/general";
 import type { PlaylistKind } from "../services/explore";
 import SmartPlaylistDialog from "./SmartPlaylistDialog";
 
@@ -28,8 +29,8 @@ export default function PlaylistsOverview() {
           <p className="mt-1 text-sm text-gray-400">{dict.playlists[kind].summary}</p>
         </div>
         <button type="button" onClick={() => setOpen(kind)}
-          className="flex w-fit items-center gap-1.5 rounded-full border border-vert/40 px-3 py-1 text-xs font-semibold text-vert hover:bg-vert/10 focus-visible:outline-2 focus-visible:outline-vert">
-          <ListMusic size={14} aria-hidden="true" /> {dict.playlistButton}
+          className={PILL_ACTION}>
+          <ListMusic size={14} aria-hidden="true" />{dict.playlistButton}
         </button>
       </div>)}
     </div>

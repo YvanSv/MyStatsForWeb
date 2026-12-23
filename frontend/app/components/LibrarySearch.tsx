@@ -10,6 +10,10 @@ import type { LibraryResult } from "../services/explore";
 import { periodParams, readPeriod } from "../services/period";
 import { itemDetailPath } from "../services/url";
 
+/** Événement qui ouvre la recherche depuis un autre endroit de la page (ex. : l'accueil). */
+export const OPEN_LIBRARY_SEARCH = "library-search:open";
+export const openLibrarySearch = () => window.dispatchEvent(new Event(OPEN_LIBRARY_SEARCH));
+
 export default function LibrarySearch() {
   const { t } = useLanguage();
   const dict = t.explore;
@@ -33,7 +37,11 @@ export default function LibrarySearch() {
       openDialog();
     };
     window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
+    window.addEventListener(OPEN_LIBRARY_SEARCH, openDialog);
+    return () => {
+      window.removeEventListener("keydown", shortcut);
+      window.removeEventListener(OPEN_LIBRARY_SEARCH, openDialog);
+    };
   }, []);
 
   useEffect(() => {

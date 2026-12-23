@@ -26,3 +26,9 @@ export const GENERAL_STYLES = {
   "transition-colors duration-300 hover:text-vert",
   TRANSITION_ZOOM: BASE_UI.anim.hoverZoom,
 };
+
+/** Pastille d'action des cartes de l'accueil (liens et boutons) : même style partout */
+export const PILL_ACTION = "inline-flex w-fit shrink-0 items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-gray-200 outline-none transition-colors hover:border-vert/50 hover:text-vert focus-visible:ring-2 focus-visible:ring-vert";
+
+/** Lien qui rend toute sa carte cliquable (la carte doit être `relative`) */
+export const STRETCHED_LINK = "after:absolute after:inset-0 after:rounded-2xl after:content-['']";
