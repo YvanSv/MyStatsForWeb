@@ -306,7 +306,7 @@ describe("HomePage - visiteur connecté", () => {
 
   it("affiche la section de partage avec ses textes et un lien vers le résumé", async () => {
     await renderHome();
-    expect(screen.getByRole("heading", { level: 3, name: dict.shareTitle })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: dict.shareTitle })).toBeInTheDocument();
     expect(screen.getByText(dict.shareSub)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: dict.btnShare })).toHaveAttribute("href", FRONT_ROUTES.RESUME);
   });
@@ -324,7 +324,7 @@ describe("HomePage - visiteur connecté", () => {
   it("affiche la comparaison en heures, l'artiste en hausse et les découvertes avec leurs liens", async () => {
     await renderHome();
     const overview = within(screen.getByRole("region", { name: dict.weekly.title }));
-    expect(overview.getByText("1 h 30")).toBeVisible();
+    expect(within(screen.getByRole("article", { name: new RegExp(dict.feed.weekLabel) })).getByText("1 h 30")).toBeVisible();
     expect(screen.getByRole("article", { name: new RegExp(dict.feed.weekLabel) })).toHaveTextContent(`30 min ${dict.feed.more}.`);
     expect(overview.getByRole("link", { name: dict.weekly.viewTracks })).toHaveAttribute("href", "/my/tracks?date_min=2026-12-06&date_max=2026-12-12&sort=total_minutes&direction=desc");
     expect(overview.getByRole("link", { name: dict.weekly.compareWeeks })).toHaveAttribute("href", "/my/compare?start_b=2026-12-06&end_b=2026-12-12");

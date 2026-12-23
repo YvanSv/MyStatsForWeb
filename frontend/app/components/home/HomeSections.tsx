@@ -30,10 +30,11 @@ const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl 2xl:tex
 const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl 2xl:text-4xl";
 const DETAIL = "text-base text-gray-400";
 const ICON = { size: 15, className: "shrink-0 text-vert", "aria-hidden": true } as const;
+// Chaque playlist a sa couleur, reprise par sa pochette (couleurs du thème : vert, jaune, bleu)
 const PLAYLISTS = [
-  { kind: "discoveries", Icon: Sparkles },
-  { kind: "timeless", Icon: InfinityIcon },
-  { kind: "gems", Icon: Gem },
+  { kind: "discoveries", Icon: Sparkles, cover: "bg-vert text-black", tile: "bg-vert/15 text-vert" },
+  { kind: "timeless", Icon: InfinityIcon, cover: "bg-jaune text-black", tile: "bg-jaune/15 text-jaune" },
+  { kind: "gems", Icon: Gem, cover: "bg-bleu text-white", tile: "bg-bleu/15 text-bleu" },
 ] as const;
 
 /** Chiffre ou nom mis en avant dans une phrase */
@@ -67,26 +68,8 @@ export default function HomeSections({ today, weekly, loadMemories }: {
           onPlaylist={() => setPlaylist(kind === "anniversary" ? "year_ago" : "rediscover")} />
       ))}
 
-      {/* Conclusion : playlists et résumé, en pastilles centrées */}
-      <article aria-labelledby="for-you-label" className="flex flex-col items-center py-12 text-center sm:py-16">
-        <p id="for-you-label" className={`${LABEL} justify-center`}><ListMusic {...ICON} />{t.explore.playlistsTitle}</p>
-        <p className={SENTENCE}>{t.home.feed.playlists}</p>
-        <ul className="mt-6 flex flex-wrap justify-center gap-3">
-          {PLAYLISTS.map(({ kind, Icon }) => (
-            <li key={kind}>
-              <button type="button" onClick={() => setPlaylist(kind)} title={t.explore.playlists[kind].summary}
-                className={`${PILL_ACTION} px-4 py-2 text-sm`}>
-                <Icon size={15} aria-hidden="true" />{t.explore.playlists[kind].title}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <h3 className="mt-12 text-lg font-semibold">{t.home.shareTitle}</h3>
-        <p className="mt-1 text-sm text-gray-400">{t.home.shareSub}</p>
-        <Link href={FRONT_ROUTES.RESUME} className={`${PILL_ACTION} mt-4 border-vert/50 px-4 py-2 text-sm text-vert`}>
-          <Sparkles size={15} aria-hidden="true" />{t.home.btnShare}
-        </Link>
-      </article>
+      <PlaylistsRow onOpen={setPlaylist} />
+      <ShareRow weekly={weekly} />
       {playlist && <SmartPlaylistDialog kind={playlist} onClose={() => setPlaylist(null)} />}
     </section>
   );
@@ -325,6 +308,102 @@ function MemoryRow({ kind, memories, loading, onPlaylist }: {
       </article>
       <div className={anniversary ? "" : VISUAL_FIRST}>
         {loading && !memories ? <Pulse className="aspect-[4/3] w-full" /> : <CoverStack tracks={tracks} />}
+      </div>
+    </div>
+  );
+}
+
+/** Ligne 5 — texte : les trois playlists ; visuel : leurs pochettes en éventail */
+function PlaylistsRow({ onOpen }: { onOpen: (kind: PlaylistKind) => void }) {
+  const { t } = useLanguage();
+  const placement = [
+    { left: "0%", top: "16%", rotate: "-9deg" },
+    { left: "24%", top: "0%", rotate: "2deg" },
+    { left: "48%", top: "14%", rotate: "11deg" },
+  ];
+
+  return (
+    <div className={ROW}>
+      <article aria-labelledby="for-you-label">
+        <p id="for-you-label" className={LABEL}><ListMusic {...ICON} />{t.explore.playlistsTitle}</p>
+        <p className={SENTENCE}>{t.home.feed.playlists}</p>
+        <p className={`mt-3 ${DETAIL}`}>{t.home.feed.playlistsSub}</p>
+        <ul className="mt-6 flex flex-col gap-1">
+          {PLAYLISTS.map(({ kind, Icon, tile }) => (
+            <li key={kind}>
+              <button type="button" onClick={() => onOpen(kind)}
+                className="group flex w-full items-center gap-4 rounded-xl py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-vert">
+                <span aria-hidden="true" className={`grid size-12 shrink-0 place-items-center rounded-xl ${tile}`}><Icon size={20} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold group-hover:text-vert">{t.explore.playlists[kind].title}</span>
+                  <span className="block text-sm text-gray-400">{t.explore.playlists[kind].summary}</span>
+                </span>
+                <ArrowRight size={16} className="shrink-0 text-gray-500 transition-transform group-hover:translate-x-1 group-hover:text-vert" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </article>
+      {/* Pochettes : la couleur, l'icône et le nom de chaque playlist */}
+      <div aria-hidden="true" className="relative mx-auto aspect-[4/3] w-full max-w-md 2xl:max-w-xl">
+        {PLAYLISTS.map(({ kind, Icon, cover }, index) => (
+          <span key={kind} data-testid="playlist-cover"
+            className={`absolute flex aspect-square w-[52%] flex-col justify-between rounded-2xl p-5 shadow-2xl ring-1 ring-white/10 ${cover}`}
+            style={{ left: placement[index].left, top: placement[index].top, transform: `rotate(${placement[index].rotate})`, zIndex: index }}>
+            <Icon size={36} strokeWidth={2.2} />
+            <span className="text-lg font-bold leading-tight sm:text-xl">{t.explore.playlists[kind].title}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Ligne 6 — visuel : aperçu du résumé avec les vraies données de la semaine ; texte : le partage */
+function ShareRow({ weekly }: { weekly: WeeklyStats | null | undefined }) {
+  const { t } = useLanguage();
+  const locale = t.common.locale;
+  const artist = weekly?.rising_artist;
+
+  return (
+    <div className={ROW}>
+      <article aria-labelledby="share-label">
+        <p id="share-label" className={LABEL}><Sparkles {...ICON} />{t.home.shareTitle}</p>
+        <p className={BIG}>{t.home.feed.shareSentence}</p>
+        <p className={`mt-3 ${DETAIL}`}>{t.home.shareSub}</p>
+        <Link href={FRONT_ROUTES.RESUME} className={`${PILL_ACTION} mt-6 border-vert/50 px-4 py-2 text-sm text-vert`}>
+          <Sparkles size={15} aria-hidden="true" />{t.home.btnShare}
+        </Link>
+      </article>
+      {/* Aperçu d'un résumé au format story, légèrement incliné */}
+      <div className={VISUAL_FIRST}>
+        <div aria-hidden="true" data-testid="share-preview"
+          className="relative isolate mx-auto flex aspect-[9/14] w-full max-w-[17rem] -rotate-3 flex-col justify-between overflow-hidden rounded-[2rem] p-6 shadow-2xl ring-1 ring-white/15 2xl:max-w-xs">
+          {artist?.image && (
+            <span className="absolute inset-0 -z-10 scale-125 bg-cover bg-center opacity-50 blur-2xl"
+              style={{ backgroundImage: `url(${JSON.stringify(artist.image)})` }} />
+          )}
+          <span className="absolute inset-0 -z-10 bg-bg2/70" />
+          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-vert">MyStats · {t.home.feed.weekLabel}</span>
+          <span>
+            <span className="block text-5xl font-bold tabular-nums text-vert">{weekly ? formatDuration(weekly.minutes, locale) : "–"}</span>
+            <span className="mt-1 block text-sm text-gray-300">{t.home.feed.weekAfter}</span>
+          </span>
+          {artist ? (
+            <span className="flex items-center gap-3">
+              <ArtistImage artist={artist} className="size-12 rounded-xl text-lg ring-1 ring-white/10" />
+              <span className="min-w-0">
+                <span className="block text-xs text-gray-400">{t.home.weekly.risingArtist}</span>
+                <span className="block truncate font-semibold">{artist.name}</span>
+              </span>
+            </span>
+          ) : <span />}
+          <span className="flex -space-x-2">
+            {(weekly?.discoveries ?? []).slice(0, 4).map((discovered) => (
+              <ArtistImage key={discovered.id} artist={discovered} className="size-9 rounded-full text-xs ring-2 ring-bg2" />
+            ))}
+          </span>
+        </div>
       </div>
     </div>
   );

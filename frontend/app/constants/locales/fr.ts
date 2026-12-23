@@ -28,6 +28,8 @@ export const fr = {
       yearAgo: "Il y a un an, vous écoutiez…",
       forgotten: "Ces titres vous manquent peut-être",
       playlists: "Des playlists faites pour vous",
+      playlistsSub: "Composées à partir de votre historique, créées sur Spotify en un clic.",
+      shareSentence: "Votre semaine, prête à partager",
     },
     weekly: {
       title: "Vos 7 derniers jours",

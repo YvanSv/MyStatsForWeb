@@ -42,7 +42,7 @@ describe("HomeSections", () => {
     const week = screen.getByRole("article", { name: /Cette semaine · 6 déc\. – 12 déc\./ });
     expect(week).toHaveTextContent(`${feed.weekBefore} 3 h 30 ${feed.weekAfter}`);
     expect(week).toHaveTextContent(`1 h ${feed.more}.`);
-    expect(screen.getByText("3 h 30")).toHaveClass("text-vert");
+    expect(within(week).getByText("3 h 30")).toHaveClass("text-vert");
     const chart = screen.getByRole("list", { name: t.home.weekly.listeningTime });
     const days = within(chart).getAllByRole("listitem");
     expect(days).toHaveLength(7);
@@ -99,7 +99,7 @@ describe("HomeSections", () => {
     await user.click(buttons[1]);
     expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("rediscover");
     // Les autres playlists : une pastille chacune, à leur nom
-    await user.click(screen.getByRole("button", { name: t.explore.playlists.gems.title }));
+    await user.click(screen.getByRole("button", { name: new RegExp(t.explore.playlists.gems.title) }));
     expect(screen.getByTestId("playlist-dialog")).toHaveTextContent("gems");
   });
 
@@ -121,7 +121,7 @@ describe("HomeSections", () => {
     // Sans semaine, ni artiste en hausse ni découvertes : leurs sections ne s'affichent pas
     expect(screen.queryByRole("article", { name: t.home.weekly.risingArtist })).toBeNull();
     expect(screen.queryByRole("article", { name: t.home.weekly.discoveries })).toBeNull();
-    expect(screen.getAllByText("–")).toHaveLength(2);
+    expect(within(screen.getByRole("article", { name: t.home.today })).getAllByText("–")).toHaveLength(2);
   });
 
   it("titre les souvenirs par une phrase", async () => {
@@ -148,5 +148,26 @@ describe("HomeSections", () => {
     expect(visualOf(t.home.weekly.risingArtist)).toHaveClass("lg:order-first");
     expect(screen.getByRole("article", { name: t.explore.yearAgo }).nextElementSibling).not.toHaveClass("lg:order-first");
     expect(screen.getByRole("article", { name: t.explore.forgotten }).nextElementSibling).toHaveClass("lg:order-first");
+  });
+
+  it("présente les trois playlists avec leur description et leurs pochettes colorées", async () => {
+    await renderSections();
+    const playlists = screen.getByRole("article", { name: t.explore.playlistsTitle });
+    expect(playlists).toHaveTextContent(t.home.feed.playlistsSub);
+    for (const kind of ["discoveries", "timeless", "gems"] as const) {
+      expect(within(playlists).getByRole("button", { name: new RegExp(t.explore.playlists[kind].title) }))
+        .toHaveTextContent(t.explore.playlists[kind].summary);
+    }
+    const covers = screen.getAllByTestId("playlist-cover");
+    expect(covers.map((cover) => cover.className.match(/bg-(vert|jaune|bleu)\b/)![1])).toEqual(["vert", "jaune", "bleu"]);
+  });
+
+  it("montre un aperçu du résumé avec les données de la semaine", async () => {
+    await renderSections();
+    expect(screen.getByRole("article", { name: t.home.shareTitle })).toHaveTextContent(t.home.feed.shareSentence);
+    const preview = screen.getByTestId("share-preview");
+    expect(preview).toHaveTextContent("3 h 30");
+    expect(preview).toHaveTextContent("Bekar");
+    expect(preview).toHaveAttribute("aria-hidden", "true");
   });
 });
