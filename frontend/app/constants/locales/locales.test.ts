@@ -114,6 +114,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "explore.playlists.timeless.intro",
       "explore.playlists.year_ago.intro",
       "explore.removeTrack",
+      "home.feed.discoveries",
       "home.weekly.extraStreams",
       "importData.appleProgress",
       "importData.appleSent",

@@ -8,12 +8,14 @@ import {
 import { FRONT_ROUTES } from "../../constants/routes";
 import { useLanguage } from "../../context/languageContext";
 import { useAsyncData } from "../../hooks/useAsyncData";
-import type { WeeklyArtist, WeeklyStats } from "../../hooks/apiTypes";
+import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration, formatDurationDelta } from "../../services/duration";
 import { dateAtUtc, journalPath, utcPeriodQuery, type Memories, type PlaylistKind } from "../../services/explore";
 import { itemDetailPath } from "../../services/url";
 import { PILL_ACTION, STRETCHED_LINK } from "../../styles/general";
 import SmartPlaylistDialog from "../SmartPlaylistDialog";
+import ArtistImage from "./ArtistImage";
+import DailyChart from "./DailyChart";
 
 export type TodayStats = { streams: number; minutes: number } | null | undefined;
 
@@ -90,10 +92,7 @@ function ListeningCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
   if (weekly === null) return <p role="status" className={`${CARD} ${span} text-sm text-gray-400`}>{dict.unavailable}</p>;
 
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
-  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const longDay = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const days = weekly.daily ?? [];
-  const max = Math.max(1, ...days.map((day) => day.minutes));
   const rankings = new URLSearchParams({ date_min: weekly.start_date, date_max: weekly.end_date, sort: "total_minutes", direction: "desc" });
   const comparison = new URLSearchParams({ start_b: weekly.start_date, end_b: weekly.end_date });
 
@@ -117,26 +116,7 @@ function ListeningCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
         <p className="mt-1 text-sm text-gray-400">{formatDuration(weekly.previous_minutes, locale)} · {dict.previousWeek}</p>
       </div>
 
-      {days.length > 0 && (
-        <ol aria-label={dict.listeningTime} className="mt-auto grid h-36 grid-cols-7 items-end gap-2">
-          {days.map((day, index) => {
-            const last = index === days.length - 1;
-            const height = day.minutes > 0 ? Math.max(4, (day.minutes / max) * 100) : 0;
-            return (
-              <li key={day.date} className="flex h-full flex-col items-center justify-end gap-1.5"
-                title={`${longDay.format(dateAtUtc(day.date))} : ${formatDuration(day.minutes, locale)}`}>
-                <span className="sr-only">{longDay.format(dateAtUtc(day.date))} : {formatDuration(day.minutes, locale)}</span>
-                <span aria-hidden="true" className="flex w-full flex-1 items-end rounded-md bg-white/[0.04]">
-                  <span className={`block w-full rounded-md ${last ? "bg-vert" : "bg-vert/45"}`} style={{ height: `${height}%` }} />
-                </span>
-                <span aria-hidden="true" className={`text-[11px] capitalize ${last ? "font-semibold text-gray-200" : "text-gray-400"}`}>
-                  {weekday.format(dateAtUtc(day.date)).replace(".", "")}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      {days.length > 0 && <DailyChart days={days} className="mt-auto h-36" />}
 
       <div className={`flex flex-wrap items-center gap-2 ${days.length > 0 ? "" : "mt-auto"}`}>
         <Link href={`${FRONT_ROUTES.MY_TRACKS}?${rankings}`} className={`${PILL_ACTION} ${STRETCHED_LINK}`}>
@@ -149,12 +129,6 @@ function ListeningCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
     </div>
   );
 }
-
-/** Image d'artiste ou, à défaut, son initiale */
-const ArtistImage = ({ artist, className }: { artist: WeeklyArtist; className: string }) => artist.image
-  // eslint-disable-next-line @next/next/no-img-element -- images Spotify externes, comme sur le reste du site
-  ? <img src={artist.image} alt="" className={`shrink-0 object-cover ${className}`} />
-  : <span aria-hidden="true" className={`grid shrink-0 place-items-center bg-white/10 font-bold text-gray-300 ${className}`}>{artist.name.charAt(0).toUpperCase()}</span>;
 
 /** Artiste en hausse, sur fond de sa photo floutée (même style que les bannières favoris du profil) */
 function RisingCard({ weekly }: { weekly: WeeklyStats | null | undefined }) {
