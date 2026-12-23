@@ -29,6 +29,11 @@
     50% { filter: brightness(1.35); }
   }
 
+  /* Barre de recherche du header qui se déplie depuis la loupe */
+  @keyframes search-expand {
+    from { opacity: 0; transform: scaleX(0.4); transform-origin: right; }
+  }
+
   @keyframes gradient-xy {
     0%, 100% { background-size: 200% 200%; background-position: 0% 50%; }
     50% { background-size: 200% 200%; background-position: 100% 50%; }

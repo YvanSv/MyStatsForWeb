@@ -1,57 +1,67 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
+import { apiRequest } from "../services/api";
 import LibrarySearch, { openLibrarySearch } from "./LibrarySearch";
 
 vi.mock("../context/languageContext", async () => {
   const { languages } = await import("../constants/locales/lang");
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
 });
-vi.mock("../services/api", () => ({ apiRequest: vi.fn().mockResolvedValue([]) }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, onClick, ...rest }: { href: string; children: React.ReactNode; onClick?: () => void } & Record<string, unknown>) => (
+    <a href={href} onClick={(e) => { e.preventDefault(); onClick?.(); }} {...rest}>{children}</a>
+  ),
+}));
+vi.mock("../services/api", () => ({ apiRequest: vi.fn() }));
 
 const dict = languages.fr.explore;
+const request = vi.mocked(apiRequest);
+beforeEach(() => { request.mockReset().mockResolvedValue([{ type: "album", id: 3, name: "Discovery" }]); });
 
-beforeAll(() => {
-  // jsdom n'implémente pas l'ouverture modale des <dialog>
-  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", "") };
-  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); this.dispatchEvent(new Event("close")) };
-});
+const loupe = () => screen.getByRole("button", { name: dict.search });
+const field = () => screen.getByRole("combobox", { name: dict.searchHint });
 
-const open = () => {
-  render(<LibrarySearch/>);
-  fireEvent.click(screen.getByRole("button", { name: dict.search }));
-  const dialog = document.querySelector("dialog")!;
-  // Fenêtre de 100 x 100 px en (100, 100)
-  dialog.getBoundingClientRect = () => ({ left: 100, right: 200, top: 100, bottom: 200, width: 100, height: 100, x: 100, y: 100, toJSON: () => ({}) });
-  expect(dialog).toHaveAttribute("open");
-  return dialog;
-};
-
-describe("LibrarySearch", () => {
-  it("se ferme au clic sur le fond, hors de la fenêtre", () => {
-    const dialog = open();
-    fireEvent.click(dialog, { clientX: 20, clientY: 20 });
-    expect(dialog).not.toHaveAttribute("open");
+describe("LibrarySearch (header)", () => {
+  it("la loupe se déplie en barre de recherche, avec le curseur dedans", async () => {
+    render(<LibrarySearch />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await userEvent.setup().click(loupe());
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole("button", { name: dict.search })).toBeNull();
+    expect(document.querySelector("dialog")).toBeNull();
   });
 
-  it("reste ouverte au clic dans la fenêtre, y compris dans sa marge", () => {
-    const dialog = open();
-    fireEvent.click(dialog, { clientX: 150, clientY: 105 });
-    fireEvent.click(screen.getByRole("searchbox"), { clientX: 150, clientY: 150 });
-    expect(dialog).toHaveAttribute("open");
+  it("on écrit directement dedans et les résultats s'affichent dessous ; choisir un résultat replie la barre", async () => {
+    render(<LibrarySearch />);
+    const user = userEvent.setup();
+    await user.click(loupe());
+    await user.type(field(), "disc");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+    const results = screen.getByTestId("search-results");
+    await user.click(within(results).getByRole("link", { name: "Discovery" }));
+    expect(loupe()).toBeInTheDocument();
   });
 
-  it("se ferme toujours avec la croix", () => {
-    const dialog = open();
-    fireEvent.click(screen.getByRole("button", { name: dict.close }));
-    expect(dialog).not.toHaveAttribute("open");
+  it("se replie avec Échap et au clic à côté", async () => {
+    render(<><LibrarySearch /><p>ailleurs</p></>);
+    const user = userEvent.setup();
+    await user.click(loupe());
+    await user.keyboard("{Escape}");
+    expect(loupe()).toBeInTheDocument();
+    await user.click(loupe());
+    fireEvent.pointerDown(screen.getByText("ailleurs"));
+    expect(loupe()).toBeInTheDocument();
   });
 
-  it("s'ouvre depuis un autre endroit de la page via openLibrarySearch", () => {
-    render(<LibrarySearch/>);
-    const dialog = document.querySelector("dialog")!;
-    expect(dialog).not.toHaveAttribute("open");
+  it("se déplie avec Ctrl K et depuis un autre endroit de la page via openLibrarySearch", () => {
+    const { unmount } = render(<LibrarySearch />);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(field()).toHaveFocus();
+    unmount();
+    render(<LibrarySearch />);
     act(() => { openLibrarySearch(); });
-    expect(dialog).toHaveAttribute("open");
+    expect(field()).toBeInTheDocument();
   });
 });

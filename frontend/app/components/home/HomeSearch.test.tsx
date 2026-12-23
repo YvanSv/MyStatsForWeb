@@ -37,10 +37,10 @@ const typeQuery = async (text: string) => {
 describe("HomeSearch", () => {
   it("on écrit directement dans le champ et les résultats s'affichent dessous, groupés par type", async () => {
     render(<HomeSearch />);
-    expect(screen.queryByTestId("home-search-results")).toBeNull();
+    expect(screen.queryByTestId("search-results")).toBeNull();
     await typeQuery("daft");
     expect(request).toHaveBeenCalledWith(expect.stringContaining("q=daft"), expect.anything());
-    const results = screen.getByTestId("home-search-results");
+    const results = screen.getByTestId("search-results");
     expect(field()).toHaveAttribute("aria-expanded", "true");
     expect(within(results).getByRole("link", { name: "Daft Punk" })).toHaveAttribute("href", expect.stringContaining("/my/artists/7"));
     expect(within(results).getByText(t.explore.searchGroups.track)).toBeInTheDocument();
@@ -50,23 +50,23 @@ describe("HomeSearch", () => {
     render(<HomeSearch />);
     await typeQuery("d");
     expect(request).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("home-search-results")).toBeNull();
+    expect(screen.queryByTestId("search-results")).toBeNull();
   });
 
   it("se referme avec Échap, au clic à côté et au choix d'un résultat", async () => {
     render(<><HomeSearch /><p>ailleurs</p></>);
     const user = await typeQuery("daft");
     await user.keyboard("{Escape}");
-    expect(screen.queryByTestId("home-search-results")).toBeNull();
+    expect(screen.queryByTestId("search-results")).toBeNull();
 
     await user.click(field());
-    expect(screen.getByTestId("home-search-results")).toBeInTheDocument();
+    expect(screen.getByTestId("search-results")).toBeInTheDocument();
     fireEvent.pointerDown(screen.getByText("ailleurs"));
-    expect(screen.queryByTestId("home-search-results")).toBeNull();
+    expect(screen.queryByTestId("search-results")).toBeNull();
 
     await user.click(field());
     await user.click(screen.getByRole("link", { name: "Daft Punk" }));
-    expect(screen.queryByTestId("home-search-results")).toBeNull();
+    expect(screen.queryByTestId("search-results")).toBeNull();
     expect(field()).toHaveValue("");
   });
 
@@ -82,6 +82,7 @@ describe("HomeSearch", () => {
     render(<><LibrarySearch /><HomeSearch /></>);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(field()).toHaveFocus();
-    expect(document.querySelector("dialog")).not.toHaveAttribute("open");
+    // La barre du header ne s'est pas dépliée : un seul champ de recherche
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
 });
