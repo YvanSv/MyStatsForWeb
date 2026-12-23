@@ -19,9 +19,9 @@ import DailyChart from "./DailyChart";
 
 export type TodayStats = { streams: number; minutes: number } | null | undefined;
 
-// Une section = une idée : un trait, une petite étiquette, une phrase forte, puis le détail, avec beaucoup d'air
-const SECTION = "relative border-t border-white/10 py-10 sm:py-14";
-const LABEL = "mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gray-400";
+// Une section = une idée : une étiquette, une phrase forte, puis le détail. Pas de trait : l'espace seul les sépare
+const SECTION = "relative py-8 sm:py-12";
+const LABEL = "mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-vert";
 const BIG = "text-3xl font-bold leading-tight tracking-tight sm:text-5xl";
 const SENTENCE = "text-2xl font-bold leading-tight tracking-tight sm:text-3xl";
 const DETAIL = "text-base text-gray-400";
@@ -118,7 +118,7 @@ function WeekSection({ weekly }: { weekly: WeeklyStats | null | undefined }) {
     ? <>{feed.weekLabel} · {date.format(dateAtUtc(weekly.start_date))} – {date.format(dateAtUtc(weekly.end_date))}</>
     : feed.weekLabel;
   const section = (children: ReactNode) => (
-    <Section id="week-label" icon={<Clock3 {...ICON} />} label={label} busy={weekly === undefined} className="border-t-0">{children}</Section>
+    <Section id="week-label" icon={<Clock3 {...ICON} />} label={label} busy={weekly === undefined}>{children}</Section>
   );
   if (weekly === undefined) return section(<div className="flex flex-col gap-4"><Pulse className="h-12 w-3/4" /><Pulse className="h-5 w-1/2" /></div>);
   if (weekly === null) return section(<p role="status" className={DETAIL}>{dict.unavailable}</p>);
