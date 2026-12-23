@@ -15,6 +15,7 @@ vi.mock("../SmartPlaylistDialog", () => ({
 }));
 
 const t = languages.fr;
+const feed = t.home.feed;
 const DAILY = ["06", "07", "08", "09", "10", "11", "12"].map((day, index) => ({ date: `2026-12-${day}`, minutes: index * 10 }));
 const WEEKLY: WeeklyStats = {
   start_date: "2026-12-06", end_date: "2026-12-12", minutes: 210, previous_minutes: 150,
@@ -36,10 +37,12 @@ const renderBento = async (props: Partial<Parameters<typeof HomeBento>[0]> = {})
 };
 
 describe("HomeBento", () => {
-  it("affiche le temps d'écoute de la semaine et une barre par jour", async () => {
+  it("raconte la semaine en une phrase, avec l'écart et une barre par jour", async () => {
     await renderBento();
-    expect(screen.getByText("3 h 30")).toBeVisible();
-    expect(screen.getByText("+1 h")).toBeVisible();
+    const week = screen.getByRole("article", { name: /Cette semaine · 6 déc\. – 12 déc\./ });
+    expect(week).toHaveTextContent(`${feed.weekBefore} 3 h 30 ${feed.weekAfter}`);
+    expect(week).toHaveTextContent(`1 h ${feed.more}.`);
+    expect(screen.getByText("3 h 30")).toHaveClass("text-vert");
     const chart = screen.getByRole("list", { name: t.home.weekly.listeningTime });
     const days = within(chart).getAllByRole("listitem");
     expect(days).toHaveLength(7);
@@ -60,23 +63,24 @@ describe("HomeBento", () => {
   it("affiche l'artiste en hausse avec sa photo et un fond flouté", async () => {
     const { container } = render(<HomeBento today={null} weekly={WEEKLY} loadMemories={async () => MEMORIES} />);
     await act(async () => {});
-    expect(screen.getByRole("link", { name: "Bekar" })).toHaveAttribute("href", "/my/artists/8");
+    expect(screen.getByRole("link", { name: `${feed.risingBefore} Bekar` })).toHaveAttribute("href", "/my/artists/8");
     expect(container.querySelector(".blur-2xl")).toHaveStyle({ backgroundImage: 'url("https://img/bekar.jpg")' });
-    expect(screen.getByText(t.home.weekly.extraStreams(4, "4"))).toBeVisible();
+    expect(screen.getByRole("article", { name: t.home.weekly.risingArtist })).toHaveTextContent(`${t.home.weekly.extraStreams(4, "4")} ${t.home.weekly.comparedWithPreviousWeek}`);
   });
 
-  it("affiche les découvertes avec leur photo ou leur initiale", async () => {
+  it("annonce les découvertes avec leur nombre, en pastilles avec photo ou initiale", async () => {
     await renderBento();
+    expect(screen.getByRole("article", { name: t.home.weekly.discoveries })).toHaveTextContent("2 nouveaux artistes");
     expect(screen.getByRole("link", { name: "nouveau groupe" })).toHaveTextContent(/^Nnouveau groupe$/);
     expect(screen.getByRole("link", { name: "Avec image" }).querySelector("img")).toHaveAttribute("src", "https://img/16.jpg");
   });
 
   it("affiche l'activité du jour et la moyenne quotidienne", async () => {
     await renderBento();
-    const today = screen.getByRole("group", { name: t.home.today });
-    expect(today).toHaveTextContent("3écoutes");
-    expect(today).toHaveTextContent("1 h 15d’écoute");
-    expect(today).toHaveTextContent(`${t.home.todayAverage} 30 min ${t.home.perDay}`);
+    const today = screen.getByRole("article", { name: t.home.today });
+    expect(today).toHaveTextContent(`3 ${t.home.todayStreams}`);
+    expect(today).toHaveTextContent(`1 h 15 ${t.home.todayTime}`);
+    expect(today).toHaveTextContent(`${feed.aboveAverage} 30 min ${t.home.perDay}.`);
   });
 
   it("limite les souvenirs à trois titres et affiche l'état vide", async () => {
@@ -104,7 +108,7 @@ describe("HomeBento", () => {
 
   it("affiche des squelettes pendant le chargement de la semaine et du jour", async () => {
     await renderBento({ today: undefined, weekly: undefined, loadMemories: () => new Promise(() => {}) });
-    expect(screen.getByRole("group", { name: t.home.today })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("article", { name: t.home.today })).toHaveAttribute("aria-busy", "true");
     expect(screen.getAllByText(t.home.loading)).toHaveLength(2);
     expect(screen.queryByRole("link", { name: t.home.weekly.viewTracks })).toBeNull();
   });
@@ -114,5 +118,11 @@ describe("HomeBento", () => {
     expect(screen.getByText(t.home.weekly.unavailable)).toBeVisible();
     expect(screen.getByText(t.home.weekly.noRisingArtist)).toBeVisible();
     expect(screen.getAllByText("–")).toHaveLength(2);
+  });
+
+  it("titre les souvenirs par une phrase", async () => {
+    await renderBento();
+    expect(screen.getByRole("article", { name: t.explore.yearAgo })).toHaveTextContent(feed.yearAgo);
+    expect(screen.getByRole("article", { name: t.explore.forgotten })).toHaveTextContent(feed.forgotten);
   });
 });

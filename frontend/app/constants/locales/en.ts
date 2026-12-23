@@ -10,7 +10,6 @@ export const en = {
     todayStream: "play",
     todayStreams: "plays",
     todayTime: "listened",
-    todayAverage: "7-day average:",
     perDay: "a day",
     loading: "Loading…",
     searchHint: "Search for a track, album or artist",
@@ -21,7 +20,6 @@ export const en = {
       more: "more than the previous week",
       less: "less than the previous week",
       same: "As much as the previous week.",
-      todayBefore: "Today, already",
       aboveAverage: "Above your average of",
       belowAverage: "So far below your average of",
       risingBefore: "You're listening a lot more to",
@@ -34,7 +32,6 @@ export const en = {
     weekly: {
       title: "Your last 7 days",
       listeningTime: "Listening time",
-      previousWeek: "in the previous 7 days",
       comparedWithPreviousWeek: "compared with the previous 7 days",
       viewTracks: "View your track rankings",
       compareWeeks: "Compare with the previous week",

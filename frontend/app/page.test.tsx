@@ -216,9 +216,9 @@ describe("HomePage - stats globales", () => {
 describe("HomePage - visiteur connecté", () => {
   beforeEach(() => { h.user = loggedIn(); });
 
-  // Le moment « Aujourd'hui » du fil
+  // La carte « Aujourd'hui »
   const todayBox = () => screen.getByRole("article", { name: dict.today });
-  const todayLoading = () => todayBox().querySelector('[aria-busy="true"]');
+  const todayLoading = () => todayBox().closest('[aria-busy="true"]');
 
   it("salue l'utilisateur par son nom dans l'unique titre de niveau 1", async () => {
     await renderHome();
@@ -253,7 +253,8 @@ describe("HomePage - visiteur connecté", () => {
     expect(screen.queryByText("...")).toBeNull();
     await act(async () => { d.resolve({ nb_streams: 1, nb_minutes: 2 }); });
     expect(todayLoading()).toBeNull();
-    expect(todayBox()).toHaveTextContent(`1 ${dict.todayStream} · 2 min`);
+    expect(todayBox()).toHaveTextContent(`1 ${dict.todayStream}`);
+    expect(todayBox()).toHaveTextContent(`2 min ${dict.todayTime}`);
   });
 
   it("appelle refreshUserData puis getTodayStats, dans cet ordre", async () => {
@@ -293,7 +294,8 @@ describe("HomePage - visiteur connecté", () => {
 
   it("affiche les stats du jour : écoutes et durée en heures", async () => {
     await renderHome();
-    expect(todayBox()).toHaveTextContent(`12 ${dict.todayStreams} · 57 h 36`);
+    expect(todayBox()).toHaveTextContent(`12 ${dict.todayStreams}`);
+    expect(todayBox()).toHaveTextContent(`57 h 36 ${dict.todayTime}`);
   });
 
   it("compare la journée à la moyenne quotidienne des 7 derniers jours", async () => {
@@ -304,7 +306,7 @@ describe("HomePage - visiteur connecté", () => {
 
   it("affiche la section de partage avec ses textes et un lien vers le résumé", async () => {
     await renderHome();
-    expect(screen.getByRole("article", { name: dict.shareTitle })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: dict.shareTitle })).toBeInTheDocument();
     expect(screen.getByText(dict.shareSub)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: dict.btnShare })).toHaveAttribute("href", FRONT_ROUTES.RESUME);
   });
@@ -314,7 +316,8 @@ describe("HomePage - visiteur connecté", () => {
     h.refreshUserData.mockRejectedValue(new Error("refresh"));
     await renderHome();
     expect(h.getTodayStats).not.toHaveBeenCalled();
-    expect(todayBox()).toHaveTextContent(`${dict.feed.todayBefore} –`);
+    expect(todayBox()).toHaveTextContent(`– ${dict.todayStreams}`);
+    expect(todayBox()).toHaveTextContent(`– ${dict.todayTime}`);
     expect(screen.getByRole("link", { name: new RegExp(WEEKLY.rising_artist.name) })).toBeVisible();
   });
 
@@ -329,19 +332,24 @@ describe("HomePage - visiteur connecté", () => {
     expect(overview.getByRole("link", { name: "Nouveau groupe" })).toHaveAttribute("href", "/my/artists/15");
   });
 
-  it("fait de toute la bannière de l'artiste en hausse un lien vers sa page", async () => {
+  it("rend les cartes de la semaine et de l'artiste en hausse cliquables en entier", async () => {
     await renderHome();
-    const banner = screen.getByRole("link", { name: /Bekar/ });
-    expect(banner).toHaveTextContent(`${dict.feed.risingBefore} Bekar`);
-    expect(banner).toHaveAttribute("href", "/my/artists/8");
+    const tracks = screen.getByRole("link", { name: dict.weekly.viewTracks });
+    const artist = screen.getByRole("link", { name: /Bekar/ });
+    expect(artist).toHaveTextContent(`${dict.feed.risingBefore} Bekar`);
+    for (const link of [tracks, artist]) {
+      expect(link.className).toContain("after:inset-0");
+      expect(link.closest("article")).toHaveClass("relative");
+    }
+    // Le second lien de la carte passe au-dessus de la zone cliquable
+    expect(screen.getByRole("link", { name: dict.weekly.compareWeeks }).className).toContain("z-10");
   });
 
   it("affiche les états vides si aucun artiste ne se démarque", async () => {
     h.getWeeklyStats.mockResolvedValue({ ...WEEKLY, minutes: 0, previous_minutes: 0, rising_artist: null, discoveries: [] });
     await renderHome();
-    // Le fil n'affiche que les moments qui ont du contenu
-    expect(screen.queryByRole("article", { name: dict.weekly.risingArtist })).toBeNull();
-    expect(screen.queryByRole("article", { name: dict.weekly.discoveries })).toBeNull();
+    expect(screen.getByText(dict.weekly.noRisingArtist)).toBeVisible();
+    expect(screen.getByText(dict.weekly.noDiscoveries)).toBeVisible();
     expect(screen.getByRole("article", { name: new RegExp(dict.feed.weekLabel) })).toHaveTextContent(dict.feed.same);
   });
 
@@ -349,7 +357,7 @@ describe("HomePage - visiteur connecté", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.getTodayStats.mockRejectedValue(new Error("today"));
     await renderHome();
-    expect(todayBox()).toHaveTextContent(`${dict.feed.todayBefore} –`);
+    expect(todayBox()).toHaveTextContent(`– ${dict.todayStreams}`);
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
