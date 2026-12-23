@@ -9,7 +9,13 @@
 - gems : titres des 20 artistes les mieux notés, hors top 5 de chaque artiste, écoutés 2 à 8 fois et
   presque toujours jusqu'au bout (au moins 90 % de leur durée en moyenne), 3 titres au plus par artiste,
   classés par taux d'écoute complète puis par rating.
+
+Pour toutes : un même morceau n'apparaît qu'une fois, même s'il existe en plusieurs versions (réédition, autre
+ISRC, donc autre titre en base) — on le reconnaît à son nom et à celui de son artiste. Pour rediscover, une écoute
+récente de n'importe quelle version suffit à l'écarter. Les titres que Spotify ne peut plus lire (retirés,
+indisponibles dans le pays du compte) sont retirés quand le compte Spotify est lié.
 """
+import logging
 from datetime import date, datetime, time, timezone
 from enum import Enum
 from typing import Annotated
@@ -52,6 +58,10 @@ GEMS_MAX_PLAYS = 8
 # Part moyenne du titre écoutée : un titre souvent zappé n'est pas une pépite
 GEMS_MIN_COMPLETION = 0.9
 GEMS_PER_ARTIST = 3
+# Lot maximal de l'endpoint Spotify « plusieurs titres »
+SPOTIFY_TRACKS_CHUNK = 50
+
+logger = logging.getLogger(__name__)
 
 
 class PlaylistKind(str, Enum):
@@ -103,8 +113,48 @@ def _gems(user_id, f_track, f_artist, rating, plays, months):
                    candidates.c.completion).where(candidates.c.pick <= GEMS_PER_ARTIST))
 
 
+def song_key(title, artist):
+    """Identité d'un morceau, toutes versions confondues : nom et artiste en minuscules, espaces et apostrophes unifiés."""
+    def norm(value):
+        return " ".join((value or "").replace("\u2019", "'").casefold().split())
+    return norm(title), norm(artist)
+
+
+def _songs_played_since(db, user_id, start):
+    """Morceaux (au sens de song_key) écoutés par l'utilisateur depuis `start`, quelle que soit leur version."""
+    rows = db.exec(select(Track.title, Artist.name).distinct()
+                   .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
+                   .outerjoin(Artist, Artist.id == Track.artist_id)
+                   .where(TrackHistory.user_id == user_id, TrackHistory.played_at >= start)).all()
+    return {song_key(title, artist) for title, artist in rows}
+
+
+async def _unplayable(user_id, db, spotify_ids):
+    """
+    Identifiants Spotify que le compte de l'utilisateur ne peut plus lire (titre retiré ou indisponible dans son pays).
+    Sans compte lié, ou si Spotify ne répond pas, rien n'est écarté : l'aperçu reste disponible.
+    """
+    user = db.get(User, user_id)
+    if not user or not spotify_ids:
+        return set()
+    try:
+        sp = get_spotify_users_client(await get_valid_access_token(user, db))
+        unplayable = set()
+        for start in range(0, len(spotify_ids), SPOTIFY_TRACKS_CHUNK):
+            chunk = spotify_ids[start:start + SPOTIFY_TRACKS_CHUNK]
+            # market=from_token : Spotify renvoie is_playable pour le pays du compte
+            found = (await run_spotify_task(sp.tracks, chunk, market="from_token")).get("tracks") or []
+            for spotify_id, track in zip(chunk, found):
+                if track is None or track.get("is_playable") is False:
+                    unplayable.add(spotify_id)
+        return unplayable
+    except Exception as e:  # compte non lié, jeton expiré, quota… : on garde tous les titres
+        logger.info("Disponibilité Spotify non vérifiée pour les playlists : %s", e)
+        return set()
+
+
 @router.get("/playlists/{kind}")
-def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
+async def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     """
     Aperçu d'une playlist : CANDIDATES titres dans l'ordre, dont les PLAYLIST_SIZE premiers forment la playlist.
     Seuls les titres connus de Spotify sont proposés, puisque la playlist est créée sur Spotify.
@@ -149,18 +199,32 @@ def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     elif kind is PlaylistKind.gems:
         order.insert(0, stats.c.completion.desc())
     spotify = _spotify_ids().subquery()
-    query = (select(stats.c.id, stats.c.rating, stats.c.plays, stats.c.months, Track.title, Artist.name, Album.image_url)
+    # Marge : les doublons de versions et les titres illisibles sont retirés après la requête
+    query = (select(stats.c.id, stats.c.rating, stats.c.plays, stats.c.months, Track.title, Artist.name, Album.image_url,
+                    spotify.c.spotify_id)
              .select_from(stats).join(Track, Track.id == stats.c.id)
              .join(spotify, spotify.c.track_id == stats.c.id)
              .outerjoin(Artist, Artist.id == Track.artist_id).outerjoin(Album, Album.id == Track.album_id)
-             .order_by(*order, stats.c.id).limit(CANDIDATES))
+             .order_by(*order, stats.c.id).limit(CANDIDATES * 3))
+
+    # Déjà réécouté depuis la date limite, sous une autre version : rien à redécouvrir
+    seen = _songs_played_since(db, user_id, datetime.combine(cutoff, time.min)) if kind is PlaylistKind.rediscover else set()
+    rows = []
+    for row in db.exec(query).all():
+        key = song_key(row[4], row[5])
+        if key not in seen:
+            seen.add(key)  # une seule version par morceau : la mieux classée
+            rows.append(row)
+    rows = rows[:CANDIDATES * 2]
+    unplayable = await _unplayable(user_id, db, [row[7] for row in rows])
+    rows = [row for row in rows if row[7] not in unplayable][:CANDIDATES]
     return {
         "kind": kind,
         "size": PLAYLIST_SIZE,
         "cutoff": cutoff,
         "tracks": [{"id": track_id, "name": title, "artist": artist, "cover": cover, "plays": count,
                     "months": month_count, "rating": round(float(score or 0), 2)}
-                   for track_id, score, count, month_count, title, artist, cover in db.exec(query).all()],
+                   for track_id, score, count, month_count, title, artist, cover, _ in rows],
     }
 
 

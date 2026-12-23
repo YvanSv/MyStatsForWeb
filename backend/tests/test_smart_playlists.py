@@ -216,3 +216,81 @@ def test_pepites_titres_reecoutes_jusqu_au_bout_des_artistes_preferes(client, db
     assert response.status_code == 200, response.text
     assert response.json()["cutoff"] is None
     assert [names[row["id"]] for row in response.json()["tracks"]] == ["a_p3", "a_p1", "a_p4", "b_p"]
+
+
+def _add_version(db, library, title, played_at, spotify_id, count=1):
+    """Autre version d'un morceau (réédition, autre ISRC) : un autre titre en base, même nom et même artiste."""
+    base = library["favori"]
+    track = Track(title=title, artist_id=base.artist_id, album_id=base.album_id, duration_ms=180000)
+    db.add(track)
+    db.flush()
+    db.add(TrackMapping(provider=MusicProvider.SPOTIFY, provider_id=spotify_id, track_id=track.id))
+    owner = db.exec(TrackHistory.__table__.select().where(TrackHistory.track_id == base.id)).first().user_id
+    for _ in range(count):
+        db.add(TrackHistory(user_id=owner, track_id=track.id, artist_id=base.artist_id, album_id=base.album_id,
+                            played_at=datetime.fromisoformat(played_at), provider=MusicProvider.SPOTIFY, ms_played=180000))
+    db.commit()
+    return track
+
+
+def test_a_redecouvrir_ecarte_un_morceau_reecoute_recemment_sous_une_autre_version(client, db, library):
+    # « Favori » réédité (autre ISRC) : la nouvelle version a été écoutée le mois dernier
+    _add_version(db, library, "  FAVORI ", "2026-11-20T10:00:00", "sp_favori_reedition")
+    names = {row["name"] for row in client.get("/data/my/playlists/rediscover").json()["tracks"]}
+    assert "favori" not in names
+    assert "moyen" in names
+
+
+def test_un_seul_exemplaire_d_un_morceau_present_en_plusieurs_versions(client, db, library):
+    # Les deux versions de « Favori » sont anciennes : une seule est proposée, la mieux classée
+    _add_version(db, library, "Favori", "2025-10-01T10:00:00", "sp_favori_v2")
+    response = client.get("/data/my/playlists/rediscover")
+    tracks = response.json()["tracks"]
+    assert [row["name"].lower() for row in tracks].count("favori") == 1
+    assert next(row for row in tracks if row["name"].lower() == "favori")["id"] == library["favori"].id
+
+
+class FakeCatalog:
+    """Réponses de Spotify pour « plusieurs titres » : None = titre retiré, is_playable=False = illisible."""
+    def __init__(self, removed=(), blocked=()):
+        self.removed, self.blocked, self.calls = set(removed), set(blocked), []
+
+    def tracks(self, ids, market=None):
+        self.calls.append((list(ids), market))
+        return {"tracks": [None if i in self.removed else {"id": i, "is_playable": i not in self.blocked} for i in ids]}
+
+
+@pytest.fixture
+def catalog(monkeypatch):
+    fake = FakeCatalog(removed={"sp_favori"}, blocked={"sp_moyen"})
+
+    async def fake_token(user, db):
+        return "token"
+
+    async def fake_task(func, *args, **kwargs):
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr(smart_playlists, "get_valid_access_token", fake_token)
+    monkeypatch.setattr(smart_playlists, "get_spotify_users_client", lambda token: fake)
+    monkeypatch.setattr(smart_playlists, "run_spotify_task", fake_task)
+    return fake
+
+
+def test_les_titres_que_spotify_ne_peut_plus_lire_sont_retires(client, library, catalog):
+    response = client.get("/data/my/playlists/rediscover")
+    assert response.status_code == 200, response.text
+    names = set(ids(response, library))
+    assert "favori" not in names and "moyen" not in names
+    assert {"ancien_classique", "decembre"} <= names
+    # Une vérification pour le pays du compte, par lots
+    assert all(market == "from_token" and len(chunk) <= 50 for chunk, market in catalog.calls)
+
+
+def test_sans_reponse_de_spotify_l_apercu_reste_disponible(client, library, monkeypatch):
+    async def broken_token(user, db):
+        raise RuntimeError("Spotify indisponible")
+
+    monkeypatch.setattr(smart_playlists, "get_valid_access_token", broken_token)
+    response = client.get("/data/my/playlists/rediscover")
+    assert response.status_code == 200
+    assert "favori" in ids(response, library)
