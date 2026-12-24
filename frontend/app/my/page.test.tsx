@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { languages } from "../constants/locales/lang";
 import { FRONT_ROUTES } from "../constants/routes";
 import MyPage from "./page";
+import { scatterLayout } from "./CoverScatter";
+import { apiRequest } from "../services/api";
 
 const dict = languages.fr.rankingcategories;
 
@@ -19,7 +21,13 @@ vi.mock("../components/auth/ProtectedRoute", () => ({
     h.user ? <>{children}</> : <div data-testid="skeleton">{skeleton}</div>,
 }));
 
+vi.mock("../services/api", () => ({ apiRequest: vi.fn() }));
+vi.mock("../context/authContext", () => ({ useCurrentUserId: () => 1 }));
+const request = vi.mocked(apiRequest);
+
 beforeEach(() => {
+  localStorage.clear();
+  request.mockReset().mockResolvedValue({ tracks: [], albums: [], artists: [] });
   h.push.mockReset();
   h.user = { id: 1 };
 });
@@ -69,3 +77,57 @@ describe("MyPage", () => {
     }
   });
 });
+
+describe("fond des catégories", () => {
+  it("éparpille les images du top de chaque catégorie, rondes pour les artistes", async () => {
+    const images = (prefix: string) => Array.from({ length: 12 }, (_, i) => `${prefix}${i}.jpg`);
+    request.mockResolvedValue({ tracks: images("t"), albums: images("a"), artists: images("p").slice(0, 3) });
+    render(<MyPage />);
+    const scatters = await screen.findAllByTestId("cover-scatter");
+    expect(scatters).toHaveLength(3);
+    const covers = scatters.map(scatter => [...scatter.querySelectorAll("img")]);
+    expect(covers.map(list => list.length)).toEqual([12, 12, 3]);
+    expect(covers[0][0]).toHaveAttribute("src", "t0.jpg");
+    expect(covers[2][0]).toHaveClass("rounded-full");
+    expect(covers[0][0]).not.toHaveClass("rounded-full");
+    // Décoratif : masqué aux lecteurs d'écran
+    expect(scatters[0]).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("tire une nouvelle disposition à chaque survol", async () => {
+    request.mockResolvedValue({ tracks: Array.from({ length: 12 }, (_, i) => `t${i}.jpg`), albums: [], artists: [] });
+    render(<MyPage />);
+    const [scatter] = await screen.findAllByTestId("cover-scatter");
+    const positions = () => [...scatter.querySelectorAll("img")].map(img => `${img.style.left}|${img.style.top}`).join(",");
+    const button = screen.getByText(dict.tracks).closest("button")!;
+    const user = userEvent.setup();
+    await user.hover(button);
+    const first = positions();
+    await user.unhover(button);
+    await user.hover(button);
+    expect(positions()).not.toBe(first);
+  });
+
+  it("garde le fond coloré seul quand il n'y a pas d'image", async () => {
+    render(<MyPage />);
+    await vi.waitFor(() => expect(request).toHaveBeenCalled());
+    expect(screen.queryByTestId("cover-scatter")).toBeNull();
+  });
+
+  it("dispose les images au hasard, mais pareil pour une même graine, sans sortir du cadre", () => {
+    const first = scatterLayout(12, "tracks:2026-12-24");
+    expect(scatterLayout(12, "tracks:2026-12-24")).toEqual(first);
+    expect(scatterLayout(12, "albums:2026-12-24")).not.toEqual(first);
+    for (const place of first) {
+      expect(place.left).toBeGreaterThan(0); expect(place.left).toBeLessThan(100);
+      expect(place.top).toBeGreaterThan(0); expect(place.top).toBeLessThan(100);
+      expect(Math.abs(place.rotate)).toBeLessThanOrEqual(25);
+    }
+    // Une case différente par image : elles couvrent toute la surface au lieu de s'empiler au même endroit
+    const cells = first.map(place => `${Math.floor(place.left / (100 / 3))}:${Math.floor(place.top / 25)}`);
+    expect(new Set(cells).size).toBe(12);
+    // Les plus écoutées passent au-dessus
+    expect(first[0].zIndex).toBeGreaterThan(first[11].zIndex);
+  });
+});
+
