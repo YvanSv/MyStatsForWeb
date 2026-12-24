@@ -17,3 +17,4 @@
     -> Affecter toutes les anciennes écoutes au nouvel album
     -> Supprimer les deux anciens albums
 - mettre à jour les images d'albums et d'artistes de temps en temps
+- récupérer automatiquement les dernières écoutes des utilisateurs dont le compte Spotify est lié, toutes les 20 minutes (tâche qui tourne en boucle)
