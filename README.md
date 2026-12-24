@@ -1,10 +1,7 @@
 ### TO DO LIST :
 - réparer la responsive dashboard
 - réparer la responsive profile
-- embellir l'accueil
-- **trouver un moyen de se rendre sur les pages /all/ quand on est connecté**
 - afficher des badges de filtres
-- système de cache pour les requêtes API
 - **trouver un moyen de limiter un utilisateur déconnecté**
 - roles ?
 - confirmation email lors de la création du compte / modification
