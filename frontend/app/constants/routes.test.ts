@@ -162,6 +162,31 @@ describe("API_ENDPOINTS – URL de base", () => {
   });
 });
 
+describe("API_ENDPOINTS – relais /api (NEXT_PUBLIC_API_PROXY=on)", () => {
+  const loadProxied = async (flag = "on") => {
+    vi.stubEnv("NEXT_PUBLIC_API_PROXY", flag);
+    return loadRoutes("https://api.mystats.app/");
+  };
+
+  it("passe par /api sur le domaine du site, sauf l'envoi Spotify et le WebSocket (directs)", async () => {
+    const { API_ENDPOINTS, DIRECT_API_URL, API_PROXY_ENABLED } = await loadProxied();
+    expect(API_PROXY_ENABLED).toBe(true);
+    expect(API_ENDPOINTS.ME).toBe("/api/auth/me");
+    expect(API_ENDPOINTS.SPOTIFY_LOGIN).toBe("/api/auth/spotify-login");
+    expect(API_ENDPOINTS.IMPORT_TICKET).toBe("/api/auth/import-ticket");
+    expect(API_ENDPOINTS.APPLE_IMPORT).toBe("/api/import/apple");
+    expect(DIRECT_API_URL).toBe("https://api.mystats.app");
+    expect(API_ENDPOINTS.SPOTIFY_IMPORT).toBe("https://api.mystats.app/import/spotify");
+    expect(API_ENDPOINTS.WEBSOCKET_PROGRESS).toBe("https://api.mystats.app/ws/progress");
+  });
+
+  it("reste désactivé pour toute autre valeur", async () => {
+    const { API_ENDPOINTS, API_PROXY_ENABLED } = await loadProxied("1");
+    expect(API_PROXY_ENABLED).toBe(false);
+    expect(API_ENDPOINTS.ME).toBe("https://api.mystats.app/auth/me");
+  });
+});
+
 describe("API_ENDPOINTS – contrat avec le backend", () => {
   // Chemins exposés par le backend FastAPI (vérifiés contre son OpenAPI)
   const CONTRACT: Record<string, string> = {
@@ -172,6 +197,7 @@ describe("API_ENDPOINTS – contrat avec le backend", () => {
     EDIT_INFOS: "/auth/update",
     DELETE_ACCOUNT: "/auth/delete",
     SPOTIFY_LOGIN: "/auth/spotify-login",
+    IMPORT_TICKET: "/auth/import-ticket",
     SPOTIFY_IMPORT: "/import/spotify",
     SPOTIFY_ENRICHMENT: "/import/spotify/enrichment",
     IMPORT_BATCHES: "/import/batches",

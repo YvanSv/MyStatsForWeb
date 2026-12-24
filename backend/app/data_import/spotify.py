@@ -15,6 +15,7 @@ from .batches import record_batch, start_batch
 from .history import existing_plays, mapped_tracks, parse_played_at
 from app.response_message import UploadSuccessResponse
 from app.auth.utils.auth_utils import get_current_user_id
+from app.auth.import_ticket import get_import_user_id
 from app.utils.progress_manager import set_progress
 from app.utils.durations import cap_small_overshoots
 
@@ -61,7 +62,8 @@ def _parse_spotify_entries(content: bytes):
 @router.post("", response_model=UploadSuccessResponse)
 async def upload_spotify_json(
     files: List[UploadFile] = File(...),
-    user_id: int = Depends(get_current_user_id),
+    # Appel direct au backend (hors relais /api du site) : cookie de session ou ticket d'import
+    user_id: int = Depends(get_import_user_id),
     db: Session = Depends(get_session),
     transfer_id: UUID | None = None,
 ):

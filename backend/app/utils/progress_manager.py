@@ -37,8 +37,10 @@ def get_progress(user_id: int, transfer_id: UUID | None = None) -> int:
 router = APIRouter()
 
 @router.websocket("/ws/progress/{user_id}")
-async def websocket_progress(websocket: WebSocket, user_id: int, transfer_id: UUID | None = None):
-    # Le navigateur envoie le cookie de session au WebSocket : seul le propriétaire suit sa progression
+async def websocket_progress(websocket: WebSocket, user_id: int, transfer_id: UUID | None = None, ticket: str | None = None):
+    # Seul le propriétaire suit sa progression : cookie de session envoyé par le navigateur, ou ticket d'import quand
+    # le site passe par son relais /api (le WebSocket va directement au backend, qui ne voit alors pas le cookie)
+    from app.auth.import_ticket import read_ticket
     origin = websocket.headers.get("origin")
     if origin is not None and origin not in ALLOWED_ORIGINS:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
@@ -49,6 +51,8 @@ async def websocket_progress(websocket: WebSocket, user_id: int, transfer_id: UU
         # Session courte : la connexion à la base n'est pas gardée pendant toute la durée du WebSocket
         with Session(engine) as db:
             owner_id = db.exec(select(User.id).where(User.session_id == session_id)).first()
+    if owner_id is None:
+        owner_id = read_ticket(ticket)
     if owner_id is None or owner_id != user_id:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return

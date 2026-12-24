@@ -39,7 +39,8 @@ def test_spotify_login_pose_state_cookie_et_parametre(client, monkeypatch):
         f = flags(set_cookie_header(r, "spotify_auth_state"))
         assert len(f["value"]) >= 32 and qs["state"] == [f["value"]]
         assert f["httponly"] is True and f["samesite"].lower() == "lax" and ("secure" in f) is prod
-        assert f["max-age"] == "600" and f["path"] == "/auth"
+        # Racine : le retour de Spotify peut arriver par le relais du site (/api/auth/callback)
+        assert f["max-age"] == "600" and f["path"] == "/"
 
 
 def test_spotify_login_state_different_a_chaque_appel(client):

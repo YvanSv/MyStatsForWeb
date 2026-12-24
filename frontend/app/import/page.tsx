@@ -82,7 +82,7 @@ export function ImportContent() {
   const [extracting, setExtracting] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [processingMsg, setProcessingMsg] = useState<string | null>("");
-  const { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, loading } = useApiUploadData();
+  const { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, getImportTicket, loading } = useApiUploadData();
   const busy = submitting || processing || loading || extracting;
   const number = new Intl.NumberFormat(t.common.locale);
 
@@ -137,9 +137,19 @@ export function ImportContent() {
     setProgress(0);
     setSubmitting(true);
 
+    // Ticket d'import : le WebSocket et l'envoi Spotify vont directement au backend, qui n'y voit pas le cookie de session
+    let ticket: string;
+    try {
+      ticket = await getImportTicket();
+    } catch {
+      setSubmitting(false);
+      return setError(dict.errorSession);
+    }
     const transferId = crypto.randomUUID?.();
-    const query = transferId ? `?transfer_id=${transferId}` : "";
-    const ws = new WebSocket(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/${user.id}${query}`);
+    const params = new URLSearchParams();
+    if (transferId) params.set("transfer_id", transferId);
+    params.set("ticket", ticket);
+    const ws = new WebSocket(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/${user.id}?${params}`);
 
     const startUpload = () => {
       return new Promise<UploadResult>((resolve, reject) => {
@@ -186,7 +196,7 @@ export function ImportContent() {
               setProcessing(false);
               setProcessingMsg(null);
               resolve({ message: dict.appleSent(totalAdded), added: totalAdded, ...(hasCounters || skipped ? { duplicates, skipped } : {}) });
-            } else resolve(await uploadSpotifyJson(files, transferId));
+            } else resolve(await uploadSpotifyJson(files, transferId, ticket));
           } catch (err) {
             setProcessing(false);
             setProcessingMsg(null);

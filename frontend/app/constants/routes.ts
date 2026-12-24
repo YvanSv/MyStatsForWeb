@@ -3,7 +3,14 @@ const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
 if (!configuredApiUrl && process.env.NODE_ENV === "production")
   throw new Error("NEXT_PUBLIC_API_URL doit être définie en production (URL du backend, ex. https://api.exemple.fr).");
 // Sans slash final, pour ne pas produire « http://hote//auth » quand la variable en contient un
-const API_BASE_URL = (configuredApiUrl || "http://127.0.0.1:8000").replace(/\/+$/, "");
+/** Adresse du backend lui-même : appels côté serveur (métadonnées), envoi des fichiers Spotify et WebSocket */
+export const DIRECT_API_URL = (configuredApiUrl || "http://127.0.0.1:8000").replace(/\/+$/, "");
+/** Chemin du relais vers le backend sur le domaine du site (règle de redirection dans next.config.ts) */
+export const API_PROXY_PATH = "/api";
+// NEXT_PUBLIC_API_PROXY=on : le navigateur passe par le relais. Le cookie de session est alors posé sur le domaine du site,
+// et non sur celui du backend où il serait un cookie tiers, bloqué par Safari sur iPhone (connexion impossible).
+export const API_PROXY_ENABLED = process.env.NEXT_PUBLIC_API_PROXY?.trim() === "on";
+const API_BASE_URL = API_PROXY_ENABLED ? API_PROXY_PATH : DIRECT_API_URL;
 const API_AUTH = API_BASE_URL+"/auth";
 const API_IMPORT = API_BASE_URL+"/import";
 const API_MY_DATA = API_BASE_URL+"/data/my";
@@ -18,8 +25,10 @@ export const API_ENDPOINTS = {
   EDIT_INFOS: `${API_AUTH}/update`,
   DELETE_ACCOUNT: `${API_AUTH}/delete`,
   SPOTIFY_LOGIN: `${API_AUTH}/spotify-login`,
+  IMPORT_TICKET: `${API_AUTH}/import-ticket`,
 
-  SPOTIFY_IMPORT: `${API_IMPORT}/spotify`,
+  // Gros fichiers longs à traiter : envoyés directement au backend (sans relais), avec un ticket d'import
+  SPOTIFY_IMPORT: `${DIRECT_API_URL}/import/spotify`,
   SPOTIFY_ENRICHMENT: `${API_IMPORT}/spotify/enrichment`,
   APPLE_IMPORT:`${API_IMPORT}/apple`,
   IMPORT_BATCHES: `${API_IMPORT}/batches`,
@@ -32,7 +41,8 @@ export const API_ENDPOINTS = {
   SIMPLE_PROFILE_DATA: `${API_BASE_URL}/profile/simple`,
   EDITABLE_PROFILE_DATA: `${API_BASE_URL}/edit-profile`,
   DASHBOARD_DATA: `${API_BASE_URL}/profile/dashboard`,
-  WEBSOCKET_PROGRESS: `${API_BASE_URL}/ws/progress`,
+  // Direct aussi (un relais ne transmet pas forcément les WebSockets), avec le ticket d'import
+  WEBSOCKET_PROGRESS: `${DIRECT_API_URL}/ws/progress`,
   
   ALL_TRACKS:`${API_ALL_DATA}/tracks`,
   ALL_TRACKS_METADATA:`${API_ALL_DATA}/tracks/metadata`,

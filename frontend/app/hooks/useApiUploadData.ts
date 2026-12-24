@@ -11,17 +11,20 @@ const getSpotifyEnrichment = (signal: AbortSignal) => apiRequest<SpotifyEnrichme
   signal, cache: "no-store",
 });
 const getImportBatches = (before?: number) => apiRequest<ImportBatches>(`${API_ENDPOINTS.IMPORT_BATCHES}${before ? `?before=${before}` : ""}`, { cache: "no-store" });
+// Ticket d'import (5 min) : autorise l'envoi Spotify et le WebSocket, faits directement au backend, sans son cookie
+const getImportTicket = async () => (await apiRequest<{ ticket: string }>(API_ENDPOINTS.IMPORT_TICKET, { cache: "no-store" })).ticket;
 const undoImportBatch = (id: number) => apiRequest<{ removed: number }>(`${API_ENDPOINTS.IMPORT_BATCHES}/${id}`, { method: "DELETE" });
 
 export const useApiUploadData = () => {
   const { request, loading } = useApi();
-  const uploadSpotifyJson = useCallback(async (files: File[], transferId?: string) => {
+  const uploadSpotifyJson = useCallback(async (files: File[], transferId?: string, ticket?: string) => {
     const formData = new FormData();
     files.forEach(file => {formData.append("files", file)});
     const query = transferId ? `?transfer_id=${encodeURIComponent(transferId)}` : "";
     return await request<UploadResult>(API_ENDPOINTS.SPOTIFY_IMPORT + query, {
       method: "POST",
       body: formData,
+      ...(ticket ? { headers: { "X-Import-Ticket": ticket } } : {}),
     });
   }, [request]);
 
@@ -35,5 +38,5 @@ export const useApiUploadData = () => {
     });
   }, [request]);
 
-  return { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, loading };
+  return { uploadSpotifyJson, uploadAppleJson, getSpotifyEnrichment, getImportBatches, undoImportBatch, getImportTicket, loading };
 };
