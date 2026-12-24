@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Disc, Mic2, Music2 } from "lucide-react";
+import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Disc, Mic2, Music2 } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
@@ -37,6 +37,9 @@ const PERIOD_STYLE = {
   b: { panel: "border-vert/25 bg-vert/[0.05]", accent: "text-vert", icon: "bg-vert/10", stroke: "#1dd05d" },
 };
 
+// Hausse en vert, baisse en orange (comme les hausses et baisses en bas de page), stable en gris
+const deltaStyle = (change: number) => change > 0 ? "bg-vert/10 text-vert" : change < 0 ? "bg-orange-300/10 text-orange-300" : "bg-white/5 text-gray-400";
+
 const shiftDate = (date: string, days: number) => new Date(dateAtUtc(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 const isDate = (value: string | null): value is string => {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -57,7 +60,7 @@ function previousYear(value: string) {
 }
 
 export default function ComparePage() {
-  const skeleton = <div className="mx-auto my-8 h-64 w-full max-w-6xl rounded-2xl bg-white/5 motion-safe:animate-pulse" />;
+  const skeleton = <div className="mx-auto my-8 h-64 w-full max-w-7xl rounded-2xl bg-white/5 motion-safe:animate-pulse" />;
   return <ProtectedRoute skeleton={skeleton}><Suspense fallback={skeleton}><CompareContent /></Suspense></ProtectedRoute>;
 }
 
@@ -79,18 +82,24 @@ function CompareContent() {
   const typeParam = params.get("type");
   const initialType = ITEM_TYPES.find((type) => type === typeParam) ?? "track";
 
-  return <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-    <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{dict.comparison}</h1>
+  return <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <header>
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{dict.comparison}</h1>
+      <p className="mt-1 text-sm text-gray-400">{dict.compareIntro}</p>
+    </header>
     <PeriodForm key={`form:${query}`} selection={selection} />
     <ComparisonResults key={`results:${query}`} selection={selection} query={query} initialType={initialType} />
   </main>;
 }
+
+const PRESET_DAYS = [7, 30, 90, 365];
 
 function PeriodForm({ selection }: { selection: Selection }) {
   const { t: { explore: dict, common: { locale } } } = useLanguage();
   const [draft, setDraft] = useState(selection);
   const [formError, setFormError] = useState(false);
   const formatDays = new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "long" });
+  const dirty = KEYS.some((key) => draft[key] !== selection[key]);
 
   function apply(next: Selection) {
     if (PERIODS.some(period => !validPeriod(next[`start_${period}`], next[`end_${period}`]))) {
@@ -106,64 +115,92 @@ function PeriodForm({ selection }: { selection: Selection }) {
   }
 
   const validB = validPeriod(draft.start_b, draft.end_b);
-  const shortcutStyle = "min-h-10 rounded-lg border border-white/10 px-3 text-xs font-medium text-gray-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-vert disabled:opacity-50";
+  const previousPeriod = (start: string, end: string) => ({ start_a: shiftDate(start, -periodDays(start, end)), end_a: shiftDate(start, -1) });
+  const sameLastYear = (start: string, end: string) => ({ start_a: previousYear(start), end_a: previousYear(end) });
+  // B = les n derniers jours jusqu'à aujourd'hui, A = les n jours d'avant
+  const lastDays = (n: number) => {
+    const end = todayLocal();
+    const start = shiftDate(end, -(n - 1));
+    return { ...previousPeriod(start, end), start_b: start, end_b: end };
+  };
+  const matches = (target: Partial<Selection>) => Object.entries(target).every(([key, value]) => draft[key as keyof Selection] === value);
+  const chip = (active: boolean) => `min-h-9 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-vert disabled:opacity-40 ${
+    active ? "border-vert/60 bg-vert/15 text-vert" : "border-white/10 text-gray-300 hover:border-white/25 hover:bg-white/[0.06] hover:text-white"}`;
+
+  const fields = (period: typeof PERIODS[number]) => {
+    const label = period === "a" ? dict.periodA : dict.periodB;
+    const style = PERIOD_STYLE[period];
+    const days = periodDays(draft[`start_${period}`], draft[`end_${period}`]);
+    return (
+      <fieldset className={`min-w-0 rounded-xl border p-3 sm:p-4 ${style.panel}`}>
+        <legend className="sr-only">{label}</legend>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className={`flex items-center gap-2.5 font-semibold ${style.accent}`} aria-hidden="true">
+            <span className={`grid size-8 place-items-center rounded-lg ${style.icon}`}><CalendarDays size={16} /></span>
+            {label}
+          </div>
+          {days > 0 && <span className="rounded-full bg-black/25 px-2.5 py-1 text-xs tabular-nums text-gray-300">{formatDays.format(days)}</span>}
+        </div>
+        <div className="grid gap-2 min-[380px]:grid-cols-2 sm:gap-3">
+          {(["start", "end"] as const).map((boundary) => {
+            const key = `${boundary}_${period}` as const;
+            return (
+              <label key={key} className="grid min-w-0 gap-1.5 text-xs font-medium text-gray-300">
+                {dict[boundary]}
+                <input name={key} type="date" required value={draft[key]}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setDraft((current) => ({ ...current, [key]: value }));
+                  }}
+                  className="block h-11 w-full min-w-0 appearance-none rounded-lg border border-white/15 bg-bg1 px-2 text-sm tabular-nums text-white transition-colors [color-scheme:dark] hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:px-3" />
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+    );
+  };
 
   return (
     <form className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.025] p-3 sm:p-4" onSubmit={(event) => {
       event.preventDefault();
       apply(draft);
     }}>
-      <div className="grid gap-3 md:grid-cols-2">
-        {PERIODS.map((period) => {
-          const label = period === "a" ? dict.periodA : dict.periodB;
-          const style = PERIOD_STYLE[period];
-          const days = periodDays(draft[`start_${period}`], draft[`end_${period}`]);
-          return (
-            <fieldset key={period} className={`min-w-0 rounded-xl border p-3 sm:p-4 ${style.panel}`}>
-              <legend className="sr-only">{label}</legend>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className={`flex items-center gap-2.5 font-semibold ${style.accent}`} aria-hidden="true">
-                  <span className={`grid size-8 place-items-center rounded-lg ${style.icon}`}><CalendarDays size={16} /></span>
-                  {label}
-                </div>
-                {days > 0 && <span className="rounded-full bg-black/25 px-2.5 py-1 text-xs tabular-nums text-gray-300">{formatDays.format(days)}</span>}
-              </div>
-              <div className="grid gap-2 min-[380px]:grid-cols-2 sm:gap-3">
-                {(["start", "end"] as const).map((boundary) => {
-                  const key = `${boundary}_${period}` as const;
-                  return (
-                    <label key={key} className="grid min-w-0 gap-1.5 text-xs font-medium text-gray-300">
-                      {dict[boundary]}
-                      <input name={key} type="date" required value={draft[key]}
-                        onChange={(event) => {
-                          const value = event.currentTarget.value;
-                          setDraft((current) => ({ ...current, [key]: value }));
-                        }}
-                        className="block h-11 w-full min-w-0 appearance-none rounded-lg border border-white/15 bg-bg1 px-2 text-sm tabular-nums text-white transition-colors [color-scheme:dark] hover:border-white/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:px-3" />
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          );
-        })}
-      </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={shortcutStyle} disabled={!validB} onClick={() => apply({
-            ...draft,
-            start_a: shiftDate(draft.start_b, -periodDays(draft.start_b, draft.end_b)),
-            end_a: shiftDate(draft.start_b, -1),
-          })}>{dict.previousComparisonPeriod}</button>
-          <button type="button" className={shortcutStyle} disabled={!validB} onClick={() => apply({
-            ...draft, start_a: previousYear(draft.start_b), end_a: previousYear(draft.end_b),
-          })}>{dict.samePeriodLastYear}</button>
-          <button type="button" className={shortcutStyle}
-            disabled={!validB || !validPeriod(draft.start_a, draft.end_a)} onClick={() => apply({
-              start_a: draft.start_b, end_a: draft.end_b, start_b: draft.start_a, end_b: draft.end_a,
-            })}>{dict.swapPeriods}</button>
+      {/* A ⇄ B : sur grand écran, les deux périodes côte à côte avec l'inversion au milieu */}
+      <div className="grid items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-3">
+        {fields("a")}
+        <div className="flex justify-center">
+          <button type="button" aria-label={dict.swapPeriods} title={dict.swapPeriods}
+            disabled={!validB || !validPeriod(draft.start_a, draft.end_a)}
+            onClick={() => apply({ start_a: draft.start_b, end_a: draft.end_b, start_b: draft.start_a, end_b: draft.end_a })}
+            className="grid size-10 place-items-center rounded-full border border-white/15 bg-bg1 text-gray-300 transition-colors hover:border-vert/60 hover:text-vert focus-visible:outline-2 focus-visible:outline-vert disabled:opacity-40">
+            <ArrowLeftRight size={17} aria-hidden="true" className="rotate-90 lg:rotate-0" />
+          </button>
         </div>
-        <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-vert px-4 text-sm font-semibold text-bg1 transition-colors hover:bg-vert/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert sm:ml-auto">
+        {fields("b")}
+      </div>
+
+      <div className="flex flex-col gap-3 border-t border-white/10 pt-3 lg:flex-row lg:items-center">
+        <div role="group" aria-label={dict.recentPresets} className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-medium text-gray-400">{dict.recentPresets}</span>
+          {PRESET_DAYS.map((n) => {
+            const target = lastDays(n);
+            return <button key={n} type="button" aria-pressed={matches(target)} className={chip(matches(target))} onClick={() => apply(target)}>
+              {dict.lastDays(n)}
+            </button>;
+          })}
+        </div>
+        <div role="group" aria-label={dict.compareWith} className="flex flex-wrap items-center gap-1.5 lg:border-l lg:border-white/10 lg:pl-3">
+          <span className="mr-1 text-xs font-medium text-gray-400">{dict.compareWith}</span>
+          {([[dict.previousComparisonPeriod, previousPeriod], [dict.samePeriodLastYear, sameLastYear]] as const).map(([label, shortcut]) => {
+            const target = validB ? shortcut(draft.start_b, draft.end_b) : {};
+            const active = validB && matches(target);
+            return <button key={label} type="button" disabled={!validB} aria-pressed={active} className={chip(active)}
+              onClick={() => apply({ ...draft, ...target })}>{label}</button>;
+          })}
+        </div>
+        <button type="submit" disabled={!dirty}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-vert px-5 text-sm font-semibold text-bg1 transition-colors hover:bg-vert/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vert disabled:cursor-default disabled:bg-white/10 disabled:text-gray-400 lg:ml-auto">
           <ChartNoAxesCombined size={17} aria-hidden="true" />{dict.apply}
         </button>
       </div>
@@ -188,6 +225,7 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
   const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `compare:${query}`, () => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`));
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
   const [itemType, setItemType] = useState<(typeof ITEM_TYPES)[number]>(initialType);
   const [chartMetric, setChartMetric] = useState<"minutes" | "streams">("minutes");
 
@@ -241,7 +279,8 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
 
   return (
     <>
-      <section aria-labelledby="comparison-chart-title" className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5">
+      <div className="grid gap-6 lg:grid-cols-12">
+      <section aria-labelledby="comparison-chart-title" className="min-w-0 space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5 lg:col-span-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="comparison-chart-title" className="text-lg font-semibold">
             {chartMetric === "minutes" ? dict.minutesPerDay : dict.playsPerDay}
@@ -256,19 +295,26 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
             const style = PERIOD_STYLE[period];
             return (
               <Link key={period} title={dict.journal} href={journalPath(start, end)}
-                className={`group relative min-w-0 rounded-xl border p-3 pr-9 transition-colors hover:border-current focus-visible:outline-2 focus-visible:outline-offset-2 ${style.panel} ${style.accent}`}>
+                className={`group relative min-w-0 rounded-xl border p-3 pr-9 transition-colors hover:border-current focus-visible:outline-2 focus-visible:outline-offset-2 sm:p-4 sm:pr-10 ${style.panel} ${style.accent}`}>
                 <span className="text-sm font-semibold">{period === "a" ? dict.periodA : dict.periodB}</span>
-                <ArrowRight size={16} aria-hidden="true" className="absolute right-3 top-3 transition-transform motion-safe:group-hover:translate-x-0.5" />
+                <ArrowRight size={16} aria-hidden="true" className="absolute right-3 top-3 transition-transform motion-safe:group-hover:translate-x-0.5 sm:right-4 sm:top-4" />
                 <p className="text-xs text-gray-300">{date.formatRange(dateAtUtc(start), dateAtUtc(end))}</p>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p className="text-xl font-semibold tabular-nums text-white">{formatDuration(totals[period].minutes, locale)}</p>
+                  <p className="text-2xl font-bold tabular-nums text-white">{formatDuration(totals[period].minutes, locale)}</p>
                   <p className="text-xs tabular-nums text-gray-400">{number.format(totals[period].plays)} {dict.plays.toLowerCase()}</p>
+                  {/* B par rapport à A, en part du temps d'écoute total */}
+                  {period === "b" && totals.a.minutes > 0 && (() => {
+                    const change = (totals.b.minutes - totals.a.minutes) / totals.a.minutes;
+                    return <span title={dict.vsA} className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${deltaStyle(change)}`}>
+                      {percent.format(change)} <span className="sr-only">{dict.vsA}</span>
+                    </span>;
+                  })()}
                 </div>
               </Link>
             );
           })}
         </div>
-        <div className="h-64 min-w-0 sm:h-72">
+        <div className="h-64 min-w-0 sm:h-72 lg:h-80">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={series} margin={{ left: 0, right: 12, top: 8 }}>
               <CartesianGrid stroke="#ffffff14" vertical={false} />
@@ -291,29 +337,42 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
           </ResponsiveContainer>
         </div>
       </section>
-      <section aria-labelledby="comparison-summary-title" className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5">
-        <h2 id="comparison-summary-title" className="text-xl font-semibold">{dict.comparisonSummary}</h2>
+      <section aria-labelledby="comparison-summary-title" className="min-w-0 space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-5 lg:col-span-4">
+        <h2 id="comparison-summary-title" className="text-lg font-semibold">{dict.comparisonSummary}</h2>
         <table aria-labelledby="comparison-summary-title" className="w-full text-left text-xs sm:text-sm">
-          <thead className="text-gray-300">
+          <thead className="text-[11px] uppercase tracking-wider text-gray-400">
             <tr>
               <td />
-              <th scope="col" className="px-1 py-2 text-right text-blue-300 sm:px-3"><abbr title={dict.periodA} className="no-underline">A</abbr></th>
-              <th scope="col" className="px-1 py-2 text-right text-vert sm:px-3"><abbr title={dict.periodB} className="no-underline">B</abbr></th>
-              <th scope="col" className="py-2 pl-1 text-right text-[#a78bfa] sm:pl-3">{dict.difference}</th>
+              <th scope="col" className="px-1.5 pb-2 text-right font-semibold text-blue-300"><abbr title={dict.periodA} className="no-underline">A</abbr></th>
+              <th scope="col" className="px-1.5 pb-2 text-right font-semibold text-vert"><abbr title={dict.periodB} className="no-underline">B</abbr></th>
+              <th scope="col" className="pb-2 pl-1.5 text-right font-semibold"><abbr title={dict.difference} className="no-underline">Δ</abbr></th>
             </tr>
           </thead>
           <tbody>
-            {metrics.map(({ label, a, b, duration }) => (
-              <tr key={label} className="border-t border-white/10">
-                <th scope="row" className="py-2.5 pr-2 font-medium">{label}</th>
-                <td className="px-1 text-right tabular-nums text-blue-300 sm:px-3">{duration ? formatDuration(a, locale) : number.format(a)}</td>
-                <td className="px-1 text-right tabular-nums text-vert sm:px-3">{duration ? formatDuration(b, locale) : number.format(b)}</td>
-                <td className="py-2.5 pl-1 text-right tabular-nums text-[#a78bfa] sm:pl-3">{duration ? formatDurationDelta(b - a, locale) : signedNumber.format(b - a)}</td>
-              </tr>
-            ))}
+            {metrics.map(({ label, a, b, duration }) => {
+              const max = Math.max(a, b) || 1;
+              return (
+                <tr key={label} className="border-t border-white/[0.07]">
+                  <th scope="row" className="py-2.5 pr-2 font-normal text-gray-300">
+                    {label}
+                    {/* Barres A et B à la même échelle : l'écart se voit d'un coup d'œil */}
+                    <span aria-hidden="true" className="mt-1.5 grid max-w-40 gap-0.5">
+                      <span className="h-1 rounded-full bg-blue-300/80" style={{ width: `${(a / max) * 100}%` }} />
+                      <span className="h-1 rounded-full bg-vert/80" style={{ width: `${(b / max) * 100}%` }} />
+                    </span>
+                  </th>
+                  <td className="px-1.5 text-right tabular-nums text-blue-300">{duration ? formatDuration(a, locale) : number.format(a)}</td>
+                  <td className="px-1.5 text-right tabular-nums text-vert">{duration ? formatDuration(b, locale) : number.format(b)}</td>
+                  <td className="pl-1.5 text-right" title={a ? percent.format((b - a) / a) : undefined}>
+                    <span className={`inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${deltaStyle(b - a)}`}>{duration ? formatDurationDelta(b - a, locale) : signedNumber.format(b - a)}</span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
+      </div>
       <section className="space-y-3" aria-labelledby="comparison-changes-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="comparison-changes-title" className="text-xl font-semibold">{dict.changesByType}</h2>

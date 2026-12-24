@@ -112,6 +112,7 @@ describe.each(dictionaries)("dictionnaire %s – qualité des textes", (_lang, d
       "admin.mergeDetail.via",
       "admin.mergeList.pending",
       "admin.mergeList.priority",
+      "explore.lastDays",
       "explore.playlistCreated",
       "explore.playlists.discoveries.intro",
       "explore.playlists.rediscover.intro",

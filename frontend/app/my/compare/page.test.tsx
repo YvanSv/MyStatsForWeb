@@ -5,7 +5,7 @@ import { languages } from "@/app/constants/locales/lang";
 import { API_ENDPOINTS } from "@/app/constants/routes";
 import { apiRequest } from "@/app/services/api";
 import ComparePage from "./page";
-import { cacheKey, writeCache } from "@/app/services/cache";
+import { cacheKey, localDateKey, writeCache } from "@/app/services/cache";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -198,4 +198,36 @@ it("s'ouvre sur les artistes avec ?type=artist", async () => {
   await screen.findByRole("heading", { name: dict.minutesPerDay });
   expect(screen.getByRole("button", { name: dict.searchGroups.artist })).toHaveAttribute("aria-pressed", "true");
   expect(request).toHaveBeenCalledWith(`${API_ENDPOINTS.COMPARISON}?${initialQuery}`);
+});
+
+it("« Comparer » ne s'active qu'après une modification des dates", async () => {
+  render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  const apply = screen.getByRole("button", { name: dict.apply });
+  expect(apply).toBeDisabled();
+  fireEvent.change(within(screen.getByRole("group", { name: dict.periodA })).getByLabelText(dict.end), { target: { value: "2026-06-04" } });
+  expect(apply).toBeEnabled();
+});
+
+it("les raccourcis « n derniers jours » comparent aux n jours précédents", async () => {
+  const { rerender } = render(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  fireEvent.click(screen.getByRole("button", { name: dict.lastDays(7) }));
+  rerender(<ComparePage />);
+  await screen.findByRole("heading", { name: dict.minutesPerDay });
+  const params = new URLSearchParams(window.location.search);
+  const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return localDateKey(d); };
+  expect(Object.fromEntries(params)).toEqual({ start_a: day(-13), end_a: day(-7), start_b: day(-6), end_b: day(0) });
+  expect(screen.getByRole("button", { name: dict.lastDays(7) })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: dict.previousComparisonPeriod })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("montre l'évolution du temps d'écoute de B par rapport à A", async () => {
+  request.mockResolvedValue({
+    a: [{ date: "2026-06-01", ms: 3600000, plays: 10 }],
+    b: [{ date: "2026-06-10", ms: 5400000, plays: 12 }],
+    up: [], down: [],
+  });
+  render(<ComparePage />);
+  expect(await screen.findByText("+50 %", { exact: false })).toBeInTheDocument();
 });
