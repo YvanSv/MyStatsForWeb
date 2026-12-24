@@ -83,20 +83,44 @@ def journal(user_id: UserId, db: Database, month: date, start: date | None = Non
             "next_cursor": rows[PAGE_SIZE - 1].id if len(rows) > PAGE_SIZE else None}
 
 
+SEARCH_LIMIT = 5
+
+
 @router.get("/search")
 def search_library(user_id: UserId, db: Database, q: Annotated[str, Query(min_length=2, max_length=100)]):
+    """
+    Titres, artistes et albums écoutés par l'utilisateur dont le nom contient `q`, les plus écoutés d'abord,
+    avec image (pochette ou photo), artiste principal (titres et albums) et nombre d'écoutes.
+    """
+    term = q.strip()
+    if len(term) < 2:
+        return []
+    plays = func.count(TrackHistory.id).label("plays")
+    owner = aliased(Artist)
+    cover = aliased(Album)
+    queries = {
+        "track": select(Track.id, Track.title, cover.image_url, owner.name, plays)
+        .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
+        .outerjoin(cover, cover.id == Track.album_id).outerjoin(owner, owner.id == Track.artist_id)
+        .where(Track.title.icontains(term, autoescape=True))
+        .group_by(Track.id, Track.title, cover.image_url, owner.name),
+        "artist": select(Artist.id, Artist.name, Artist.image_url, literal(None).label("artist"), plays)
+        .select_from(TrackHistory).join(Artist, Artist.id == TrackHistory.artist_id)
+        .where(Artist.name.icontains(term, autoescape=True))
+        .group_by(Artist.id, Artist.name, Artist.image_url),
+        "album": select(Album.id, Album.name, Album.image_url, owner.name, plays)
+        .select_from(TrackHistory).join(Album, Album.id == TrackHistory.album_id)
+        .outerjoin(owner, owner.id == Album.artist_id)
+        .where(Album.name.icontains(term, autoescape=True))
+        .group_by(Album.id, Album.name, Album.image_url, owner.name),
+    }
     results = []
-    if len(q.strip()) < 2:
-        return results
-    for model, name, history_id, kind in (
-        (Track, Track.title, TrackHistory.track_id, "track"),
-        (Artist, Artist.name, TrackHistory.artist_id, "artist"),
-        (Album, Album.name, TrackHistory.album_id, "album"),
-    ):
-        owned = select(TrackHistory.id).where(TrackHistory.user_id == user_id, history_id == model.id).exists()
-        rows = db.exec(select(model.id, name).where(name.icontains(q.strip(), autoescape=True), owned)
-                       .order_by(func.lower(name), model.id).limit(6)).all()
-        results.extend({"id": item_id, "name": title, "type": kind} for item_id, title in rows)
+    for kind, query in queries.items():
+        rows = db.exec(query.where(TrackHistory.user_id == user_id)
+                       .order_by(plays.desc(), func.lower(query.selected_columns[1]), query.selected_columns[0])
+                       .limit(SEARCH_LIMIT)).all()
+        results.extend({"id": item_id, "name": name, "type": kind, "image": image, "artist": artist, "plays": count}
+                       for item_id, name, image, artist, count in rows)
     return results
 
 

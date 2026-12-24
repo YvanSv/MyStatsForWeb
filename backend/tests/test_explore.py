@@ -48,6 +48,12 @@ def test_search_est_prive_et_regroupe_les_types(client, library):
     result = client.get("/data/my/search", params={"q": "test"})
     assert result.status_code == 200, result.text
     assert {row["type"] for row in result.json()} == {"track", "album"}
+    track = next(row for row in result.json() if row["type"] == "track")
+    assert track["name"] == "Titre de test" and track["artist"] == "Bekar" and track["plays"] == 5
+    album = next(row for row in result.json() if row["type"] == "album")
+    assert album["artist"] == "Bekar" and album["plays"] == 5 and "image" in album
+    artists = client.get("/data/my/search", params={"q": "beka"}).json()
+    assert artists == [{"id": artists[0]["id"], "name": "Bekar", "type": "artist", "image": None, "artist": None, "plays": 5}]
     assert client.get("/data/my/search", params={"q": "autre compte"}).json() == []
     client.cookies.clear()
     assert client.get("/data/my/search", params={"q": "test"}).status_code == 401

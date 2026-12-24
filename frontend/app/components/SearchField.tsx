@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Disc3, Loader2, Mic2, Music2, Search, SearchX, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { API_ENDPOINTS } from "../constants/routes";
 import { useLanguage } from "../context/languageContext";
@@ -34,30 +34,60 @@ export function useLibrarySearch(query: string, enabled = true) {
   return { term, items: term.length >= 2 && result?.term === term ? result.items : undefined };
 }
 
+const GROUP_ICONS: Record<LibraryResult["type"], LucideIcon> = { track: Music2, artist: Mic2, album: Disc3 };
+
+/** Nom avec la partie recherchée en évidence (insensible à la casse, comme le backend). */
+function Highlight({ text, term }: { text: string; term: string }) {
+  const index = term ? text.toLowerCase().indexOf(term.toLowerCase()) : -1;
+  if (index < 0) return <>{text}</>;
+  return <>{text.slice(0, index)}<mark className="bg-transparent text-vert">{text.slice(index, index + term.length)}</mark>{text.slice(index + term.length)}</>;
+}
+
+/** Image du résultat (ronde pour un artiste), ou l'icône du type quand il n'y en a pas */
+function ResultImage({ item }: { item: LibraryResult }) {
+  const Icon = GROUP_ICONS[item.type];
+  const shape = item.type === "artist" ? "rounded-full" : "rounded-md";
+  return item.image
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={item.image} alt="" loading="lazy" className={`size-10 shrink-0 object-cover ${shape} bg-white/5`} />
+    : <span className={`flex size-10 shrink-0 items-center justify-center bg-white/[0.06] text-gray-400 ${shape}`}><Icon size={18} aria-hidden="true" /></span>;
+}
+
 /** États (chargement, erreur, aucun résultat) et résultats groupés par type, chacun vers sa fiche */
 export function LibraryResults({ term, items, onPick }: { term: string; items: LibraryResult[] | null | undefined; onPick: (type: LibraryResult["type"]) => void }) {
   const { t } = useLanguage();
   const dict = t.explore;
   // La fiche s'ouvre sur la période affichée dans l'URL, s'il y en a une
   const periodQuery = typeof window === "undefined" ? "" : periodParams(readPeriod(new URLSearchParams(window.location.search))).toString();
+  const status = "flex items-center gap-2 px-2 py-3 text-sm text-gray-400";
   return (
     <>
-      {term.length >= 2 && items === undefined && <p role="status" className="mt-3 text-sm text-gray-400">{dict.loading}</p>}
-      {items === null && <p role="status" className="mt-3 text-sm text-gray-400">{dict.failed}</p>}
-      {items?.length === 0 && <p role="status" className="mt-3 text-sm text-gray-400">{dict.noSearch}</p>}
+      {term.length >= 2 && items === undefined && <p role="status" className={status}><Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />{dict.loading}</p>}
+      {items === null && <p role="status" className={status}>{dict.failed}</p>}
+      {items?.length === 0 && <p role="status" className={status}><SearchX size={16} aria-hidden="true" />{dict.noSearch}</p>}
       {items && (Object.keys(dict.searchGroups) as LibraryResult["type"][]).map((type) => {
         const matches = items.filter((item) => item.type === type);
-        return matches.length > 0 && <div key={type} className="mt-4 first:mt-1">
-          <h3 className="text-xs font-semibold text-gray-400">{dict.searchGroups[type]}</h3>
-          <ul className="mt-1 divide-y divide-white/10">
+        const Icon = GROUP_ICONS[type];
+        return matches.length > 0 && <section key={type} aria-label={dict.searchGroups[type]} className="mt-3 first:mt-0">
+          <h3 className="flex items-center gap-2 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            <Icon size={13} aria-hidden="true" />{dict.searchGroups[type]}
+          </h3>
+          <ul className="space-y-0.5">
             {matches.map((item) => <li key={item.id}>
               <Link href={itemDetailPath(item.type, item.id, periodQuery)} onClick={() => onPick(item.type)}
-                className="block wrap-anywhere rounded-md px-2 py-2 text-sm hover:bg-white/10 hover:text-vert focus-visible:outline-2 focus-visible:outline-vert">
-                {item.name || t.rankingcell.unknown}
+                className="group flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-vert">
+                <ResultImage item={item} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-white"><Highlight text={item.name || t.rankingcell.unknown} term={term} /></span>
+                  {(item.artist || item.plays != null) && <span className="block truncate text-xs text-gray-400">
+                    {[item.artist, item.plays != null ? dict.searchPlays(item.plays) : null].filter(Boolean).join(" · ")}
+                  </span>}
+                </span>
+                <ChevronRight size={16} className="shrink-0 text-gray-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
               </Link>
             </li>)}
           </ul>
-        </div>;
+        </section>;
       })}
     </>
   );
@@ -135,7 +165,7 @@ export default function SearchField({ id, placeholder, autoFocus = false, showSh
       </label>
       {showResults && (
         <div id={resultsId} data-testid="search-results"
-          className="absolute inset-x-0 top-full z-50 mt-2 max-h-[60dvh] overflow-y-auto rounded-2xl border border-white/15 bg-bg2 p-3 text-white shadow-2xl">
+          className="absolute inset-x-0 top-full z-50 mt-2 max-h-[min(70dvh,560px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#141414]/95 p-2 text-white shadow-2xl shadow-black/60 backdrop-blur-xl">
           <LibraryResults term={term} items={items} onPick={(type) => { track("search_result_open", { type }); setQuery(""); close(); }} />
         </div>
       )}

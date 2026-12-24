@@ -15,7 +15,8 @@ export interface JournalPlay {
   album: ItemRef | null;
 }
 export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
-export type LibraryResult = ItemRef & { type: ItemType };
+/** Résultat de recherche : image (pochette ou photo), artiste principal (titres, albums) et écoutes de l'utilisateur */
+export type LibraryResult = ItemRef & { type: ItemType; image?: string | null; artist?: string | null; plays?: number };
 export interface ComparisonDay { date: string; ms: number; plays: number }
 // artist : artiste principal, renvoyé pour les titres et les albums ; album : renvoyé pour les titres
 export type ListeningChange = ItemRef & {

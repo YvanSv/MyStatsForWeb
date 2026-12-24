@@ -46,6 +46,25 @@ describe("HomeSearch", () => {
     expect(within(results).getByText(t.explore.searchGroups.track)).toBeInTheDocument();
   });
 
+  it("chaque résultat montre son image (ou l'icône du type), l'artiste, les écoutes et le texte recherché en évidence", async () => {
+    request.mockResolvedValue([
+      { type: "track", id: 1, name: "Daft Punk Is Playing", artist: "LCD Soundsystem", plays: 12, image: "https://img/cover.jpg" },
+      { type: "artist", id: 7, name: "Daft Punk", artist: null, plays: 1, image: null },
+      { type: "album", id: 3, name: "Punk Album", artist: "Daft Punk", plays: 4, image: null },
+    ]);
+    render(<HomeSearch />);
+    await typeQuery("punk");
+    const results = screen.getByTestId("search-results");
+    const track = within(results).getByRole("link", { name: /Daft Punk Is Playing/ });
+    expect(track.querySelector("img")).toHaveAttribute("src", "https://img/cover.jpg");
+    expect(within(track).getByText("LCD Soundsystem · 12 écoutes")).toBeInTheDocument();
+    expect(within(track).getByText("Punk", { selector: "mark" })).toBeInTheDocument();
+    const artist = within(results).getByRole("link", { name: /^Daft Punk\s*1 écoute/ });
+    expect(artist.querySelector("img")).toBeNull();
+    expect(within(results).getAllByRole("region").map((group) => group.getAttribute("aria-label")))
+      .toEqual([t.explore.searchGroups.track, t.explore.searchGroups.album, t.explore.searchGroups.artist]);  // titres, albums, artistes
+  });
+
   it("n'interroge pas l'API avant 2 caractères", async () => {
     render(<HomeSearch />);
     await typeQuery("d");
