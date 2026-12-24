@@ -33,7 +33,8 @@ interface RankingViewProps {
 
 const RANKING_VIEW_STYLES = {
   // Layout Principal
-  MAIN_CONTAINER: "py-8 px-4 sm:px-8 md:py-8 md:px-10 max-w-[1440px] mx-auto",
+  // Large sur les grands écrans (plus d'espace vide sur les côtés), plafonné pour les écrans très larges
+  MAIN_CONTAINER: "py-8 px-4 sm:px-8 md:py-8 md:px-10 2xl:px-14 max-w-[2400px] mx-auto",
   CONTENT_SECTION: "space-y-4",
   
   // Sélecteur de Tri (Select)
@@ -47,8 +48,9 @@ const RANKING_VIEW_STYLES = {
   
   // Grilles de contenu (ViewModes)
   LIST_CONTAINER: "space-y-2.5",
-  SMALL_GRID_CONTAINER: "grid grid-cols-5 md:grid-cols-7 xl:grid-cols-8 gap-1 md:gap-4",
-  GRID_CONTAINER: "grid grid-cols-3 md:grid-cols-5 xl:grid-cols-6 gap-2 md:gap-6",
+  // Colonnes supplémentaires sur les grands écrans, pour que les cellules gardent une taille raisonnable
+  SMALL_GRID_CONTAINER: "grid grid-cols-5 md:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10 min-[1920px]:grid-cols-12 gap-1 md:gap-4",
+  GRID_CONTAINER: "grid grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 min-[1920px]:grid-cols-8 gap-2 md:gap-6",
 };
 
 export default function RankingView({ title, type, items, sortConfig, onSort, loading, hasMore, loadMore, filterConfig, linkTo = false, owner }: RankingViewProps) {

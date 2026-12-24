@@ -8,42 +8,26 @@ export default function SkeletonRanking({ viewMode: viewModeProp }: { viewMode?:
   const viewMode = viewModeProp ?? currentViewMode;
 
   return (
-    <div className="flex min-h-screen bg-bg1">
-      {/* 1. SIDEBAR FILTERS SKELETON */}
-      <div className="hidden lg:block w-72 border-r border-white/5 p-6 space-y-8">
-        <div className="h-8 w-32 bg-white/10 rounded-lg animate-pulse" />
-        <div className="space-y-4">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="space-y-2">
-              <div className={`w-16 ${SKELETON_STYLES.TEXT_SM}`} />
-              <div className="h-10 w-full bg-white/5 rounded-xl animate-pulse" />
-            </div>
-          ))}
-        </div>
-      </div>
+    // Même largeur et même disposition que RankingView : titre, barre de filtres, puis les éléments
+    <div className="min-h-screen bg-bg1">
+      <section className="mx-auto max-w-[2400px] space-y-4 px-4 py-8 sm:px-8 md:px-10 2xl:px-14">
+        {/* 1. TITRE */}
+        <div className="h-12 w-64 rounded-2xl bg-white/10 animate-pulse" />
 
-      {/* 2. MAIN CONTENT SECTION */}
-      <section className="flex-1 p-6 md:p-10 space-y-10">
-        
-        {/* HEADER CONTROLS SKELETON */}
-        <div className="flex flex-col-reverse md:flex-row md:items-end justify-between gap-6">
-          <div className="flex items-center gap-3">
-            {/* Bouton Filtres */}
-            <div className="h-12 w-28 bg-white/10 rounded-2xl animate-pulse" />
-            {/* Sélecteur Tri */}
-            <div className="h-12 w-48 bg-white/5 rounded-2xl animate-pulse" />
-            {/* Bouton Direction */}
-            <div className="h-12 w-12 bg-white/5 rounded-2xl animate-pulse" />
-          </div>
-          {/* Titre de la page */}
-          <div className="h-12 w-64 bg-white/10 rounded-2xl animate-pulse self-start md:self-auto" />
+        {/* 2. BARRE DE FILTRES (recherches, tri, vue, bouton) */}
+        <div data-testid="filter-bar-skeleton" className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 p-3">
+          {[1, 2, 3].map((i) => <div key={i} className="h-10 min-w-36 flex-1 rounded-lg bg-white/5 animate-pulse" />)}
+          <div className="h-10 w-44 rounded-full bg-white/5 animate-pulse" />
+          <div className="size-10 rounded-full bg-white/5 animate-pulse" />
+          <div className="size-10 rounded-full bg-white/5 animate-pulse" />
+          <div className="h-10 w-28 rounded-lg bg-white/10 animate-pulse" />
         </div>
 
         {/* 3. ITEMS CONTAINER SKELETON */}
         <div className={`
           ${viewMode === 'list' ? 'space-y-3' : 
-            viewMode === 'grid_sm' ? 'grid grid-cols-3 md:grid-cols-6 lg:grid-cols-8 gap-4' : 
-            'grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6'}
+            viewMode === 'grid_sm' ? 'grid grid-cols-5 md:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10 min-[1920px]:grid-cols-12 gap-1 md:gap-4' :
+            'grid grid-cols-3 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 min-[1920px]:grid-cols-8 gap-2 md:gap-6'}
         `}>
           {[...Array(20)].map((_, i) => (
             <div key={i} className={`

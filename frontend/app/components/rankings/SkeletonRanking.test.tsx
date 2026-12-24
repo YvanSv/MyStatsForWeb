@@ -26,17 +26,17 @@ describe("SkeletonRanking", () => {
 
   it("utilise la grille standard par défaut", () => {
     const { container } = render(<SkeletonRanking />);
-    expect(itemsContainer(container)).toHaveClass("grid", "grid-cols-2", "lg:grid-cols-5");
+    expect(itemsContainer(container)).toHaveClass("grid", "grid-cols-3", "xl:grid-cols-6", "2xl:grid-cols-7");
   });
 
   it("utilise la grille standard en mode grid", () => {
     const { container } = render(<SkeletonRanking viewMode="grid" />);
-    expect(itemsContainer(container)).toHaveClass("grid-cols-2", "gap-6");
+    expect(itemsContainer(container)).toHaveClass("grid-cols-3", "md:gap-6");
   });
 
   it("utilise la petite grille en mode grid_sm", () => {
     const { container } = render(<SkeletonRanking viewMode="grid_sm" />);
-    expect(itemsContainer(container)).toHaveClass("grid", "grid-cols-3", "lg:grid-cols-8");
+    expect(itemsContainer(container)).toHaveClass("grid", "grid-cols-5", "xl:grid-cols-8", "2xl:grid-cols-10");
   });
 
   it("utilise une pile verticale en mode list, avec des badges à droite", () => {
@@ -54,10 +54,11 @@ describe("SkeletonRanking", () => {
     expect(itemsContainer(container).children[0].children).toHaveLength(2);
   });
 
-  it("contient la barre latérale, les contrôles et le bouton « charger plus » factices, sans texte", () => {
+  it("contient la barre de filtres, les contrôles et le bouton « charger plus » factices, sans texte", () => {
     const { container } = render(<SkeletonRanking />);
     expect(container.querySelector("section")).toBeInTheDocument();
-    expect(container.querySelector(".lg\\:block.w-72")).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="filter-bar-skeleton"]')).toBeInTheDocument();
+    expect(container.querySelector(".lg\\:block.w-72")).toBeNull();
     expect(container.querySelector(".h-14.w-40")).toBeInTheDocument();
     expect(container).toHaveTextContent("");
   });
@@ -68,8 +69,8 @@ describe("SkeletonRanking", () => {
   });
 
   it.each([
-    ["grid_sm", ["grid", "grid-cols-3", "lg:grid-cols-8"]],
-    ["grid", ["grid", "grid-cols-2", "lg:grid-cols-5"]],
+    ["grid_sm", ["grid", "grid-cols-5", "xl:grid-cols-8"]],
+    ["grid", ["grid", "grid-cols-3", "xl:grid-cols-6"]],
     ["list", ["space-y-3"]],
   ])("sans prop, reprend le mode de vue courant du contexte (%s)", (mode, classes) => {
     h.viewMode = mode;
@@ -80,13 +81,13 @@ describe("SkeletonRanking", () => {
   it("la prop viewMode est prioritaire sur le contexte", () => {
     h.viewMode = "list";
     const { container } = render(<SkeletonRanking viewMode="grid_sm" />);
-    expect(itemsContainer(container)).toHaveClass("lg:grid-cols-8");
+    expect(itemsContainer(container)).toHaveClass("xl:grid-cols-8");
     expect(itemsContainer(container)).not.toHaveClass("space-y-3");
   });
 
   it("suit le changement de mode du contexte au rendu suivant", () => {
     const { container, rerender } = render(<SkeletonRanking />);
-    expect(itemsContainer(container)).toHaveClass("grid-cols-2");
+    expect(itemsContainer(container)).toHaveClass("xl:grid-cols-6");
     h.viewMode = "list";
     rerender(<SkeletonRanking />);
     expect(itemsContainer(container)).toHaveClass("space-y-3");
