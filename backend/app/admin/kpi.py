@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from app.database import get_session
 from app.analytics import api_calls
+from app.utils.user_time import day_start_utc, local_date, local_today
 from app.models import ApiCallStat, ImportBatch, MusicProvider, SpotifyQueueStat, UsageEvent, User, UserAccount
 
 router = APIRouter(prefix="/kpi")
@@ -44,7 +45,8 @@ def _users_with(db: Session, name: str, since: datetime | None = None) -> set[in
 @router.get("")
 def kpi(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_session)):
     now = _now()
-    since = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    first_day = local_today() - timedelta(days=days - 1)
+    since = day_start_utc(first_day)  # jours locaux de l'admin
     in_period = UsageEvent.created_at >= since
 
     all_users = set(db.exec(select(User.id)).all())
@@ -74,8 +76,8 @@ def kpi(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_session))
     }
 
     # Série quotidienne : jours sans événement compris, pour un axe continu
-    day = func.date(UsageEvent.created_at)
-    series = {(since.date() + timedelta(days=i)).isoformat(): {"active_users": 0, "visitors": 0, "page_views": 0,
+    day = local_date(UsageEvent.created_at)
+    series = {(first_day + timedelta(days=i)).isoformat(): {"active_users": 0, "visitors": 0, "page_views": 0,
                                                               "signups": 0}
               for i in range(days)}
     rows = db.exec(select(day, func.count(distinct(UsageEvent.user_id)),

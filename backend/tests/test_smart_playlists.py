@@ -8,19 +8,13 @@ from app.data.my.explore import months_before
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory, TrackMapping
 
 
-class FrozenDatetime(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return cls(2026, 12, 12, tzinfo=tz)
-
-
 @pytest.fixture
 def library(db, make_user, client, monkeypatch):
     """
     Aujourd'hui : 12/12/2026. Bornes : rediscover < 12/06/2026, discoveries >= 12/09/2026,
     timeless avec une écoute >= 12/12/2025.
     """
-    monkeypatch.setattr(smart_playlists, "datetime", FrozenDatetime)
+    monkeypatch.setattr(smart_playlists, "local_today", lambda: date(2026, 12, 12))
     user = make_user(session_id="owner")
     other = make_user(session_id="other")
     artist = Artist(name="Bekar")

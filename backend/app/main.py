@@ -7,6 +7,7 @@ import asyncio
 from sqlmodel import Session
 from .database import create_db_and_tables, engine
 from .analytics import api_calls
+from .utils.user_time import request_timezone, valid_timezone
 from .auth import router as auth_router
 from .data import router as overview_router
 from .data.my import router as my_data_router
@@ -36,11 +37,14 @@ app = FastAPI(title="MyStats Spotify API",lifespan=lifespan)
 
 @app.middleware("http")
 async def remember_session(request: Request, call_next):
-    """Les appels aux API externes faits pendant cette requête sont attribués à son utilisateur."""
+    """Contexte de la requête : utilisateur (pour les appels aux API externes) et fuseau horaire du navigateur."""
     token = api_calls.current_session.set(request.cookies.get("session_id"))
+    # Fuseau du navigateur : les journées, semaines et heures se découpent dans ce fuseau (UTC par défaut)
+    zone = request_timezone.set(valid_timezone(request.headers.get("x-timezone")))
     try:
         return await call_next(request)
     finally:
+        request_timezone.reset(zone)
         api_calls.current_session.reset(token)
 
 

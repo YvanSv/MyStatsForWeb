@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory
+from app.utils.user_time import day_bounds_utc, day_start_utc, local_date
 
 
 router = APIRouter()
@@ -19,9 +20,10 @@ PAGE_SIZE = 40
 
 
 def day_bounds(start: date, end: date):
+    """Jours locaux de l'utilisateur [start, end], en bornes UTC [début, fin[."""
     if start > end or end == date.max:
         raise HTTPException(422, "Période invalide")
-    return datetime.combine(start, time.min), datetime.combine(end + timedelta(days=1), time.min)
+    return day_bounds_utc(start, end)
 
 
 def _play_rows():
@@ -58,14 +60,14 @@ def journal(user_id: UserId, db: Database, month: date, start: date | None = Non
     if provider:
         filters.append(TrackHistory.provider == provider)
 
-    day = func.date(TrackHistory.played_at)
+    day = local_date(TrackHistory.played_at)
     calendar = db.exec(_play_rows().with_only_columns(day, func.count(), maintain_column_froms=True)
                        .where(*filters, TrackHistory.played_at >= month_start, TrackHistory.played_at < month_end)
                        .group_by(day)).all()
     if start and end and start > end:
         raise HTTPException(422, "Période invalide")
     if start:
-        filters.append(TrackHistory.played_at >= datetime.combine(start, time.min))
+        filters.append(TrackHistory.played_at >= day_start_utc(start))
     if end:
         filters.append(TrackHistory.played_at < day_bounds(end, end)[1])
     if before:
@@ -107,7 +109,7 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
     in_a = and_(TrackHistory.played_at >= a_start, TrackHistory.played_at < a_end)
     in_b = and_(TrackHistory.played_at >= b_start, TrackHistory.played_at < b_end)
     filters = [TrackHistory.user_id == user_id, or_(in_a, in_b)]
-    day = func.date(TrackHistory.played_at)
+    day = local_date(TrackHistory.played_at)
     rows = db.exec(select(day, func.sum(TrackHistory.ms_played), func.count()).where(*filters).group_by(day)).all()
     days = {str(day): (ms, count) for day, ms, count in rows}
 

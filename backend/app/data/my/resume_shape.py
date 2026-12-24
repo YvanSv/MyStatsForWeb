@@ -1,8 +1,8 @@
 """Données du résumé pour les widgets graphiques, visuels et souvenirs.
 
-Toutes les heures et dates sont en UTC (played_at est stocké en UTC), comme le dashboard.
+played_at est stocké en UTC ; heures, jours et dates sont découpés dans le fuseau de l'utilisateur.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import Float, cast, extract, func
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Album, Artist, Track, TrackHistory
 from app.utils.rating import get_formulas
+from app.utils.user_time import local_date, local_ts
 
 GALLERY_ALBUMS = 16
 GALLERY_ARTISTS = 9
@@ -35,8 +36,8 @@ def shift_year(moment: Optional[datetime]) -> Optional[datetime]:
 
 
 def hourly_streams(db: Session, user_id: int, lifetime: bool, start, end) -> list[int]:
-    """Écoutes par heure de la journée (0 à 23, UTC)."""
-    hour = extract("hour", TrackHistory.played_at)
+    """Écoutes par heure locale de la journée (0 à 23)."""
+    hour = extract("hour", local_ts(TrackHistory.played_at))
     rows = _in_period(db.query(hour, func.count(TrackHistory.id)).filter(TrackHistory.user_id == user_id), lifetime, start, end).group_by(hour).all()
     result = [0] * 24
     for h, count in rows: result[int(h) % 24] = count
@@ -44,8 +45,8 @@ def hourly_streams(db: Session, user_id: int, lifetime: bool, start, end) -> lis
 
 
 def weekday_streams(db: Session, user_id: int, lifetime: bool, start, end) -> list[int]:
-    """Écoutes par jour de la semaine, lundi en premier (UTC)."""
-    dow = extract("dow", TrackHistory.played_at)  # 0 = dimanche sous PostgreSQL comme SQLite
+    """Écoutes par jour de la semaine (local), lundi en premier."""
+    dow = extract("dow", local_ts(TrackHistory.played_at))  # 0 = dimanche sous PostgreSQL comme SQLite
     rows = _in_period(db.query(dow, func.count(TrackHistory.id)).filter(TrackHistory.user_id == user_id), lifetime, start, end).group_by(dow).all()
     result = [0] * 7
     for d, count in rows: result[(int(d) + 6) % 7] = count
@@ -54,7 +55,7 @@ def weekday_streams(db: Session, user_id: int, lifetime: bool, start, end) -> li
 
 def daily_activity(db: Session, user_id: int, lifetime: bool, start, end) -> list[dict]:
     """Écoutes et minutes de chaque jour écouté, par date croissante."""
-    day = func.date(TrackHistory.played_at)
+    day = local_date(TrackHistory.played_at)
     rows = _in_period(
         db.query(day, func.count(TrackHistory.id), func.sum(TrackHistory.ms_played)).filter(TrackHistory.user_id == user_id),
         lifetime, start, end,
@@ -83,7 +84,9 @@ def first_play(db: Session, user_id: int, lifetime: bool, start, end) -> Optiona
         lifetime, start, end,
     ).order_by(TrackHistory.played_at, TrackHistory.id).first()
     if not row: return None
-    return {"name": row[0], "artist": row[1], "image": row[2], "played_at": row[3]}
+    # Instant UTC explicite : le navigateur l'affiche dans son fuseau
+    return {"name": row[0], "artist": row[1], "image": row[2],
+            "played_at": row[3].replace(tzinfo=timezone.utc) if row[3] else None}
 
 
 def longest_repeat(db: Session, user_id: int, lifetime: bool, start, end) -> Optional[dict]:

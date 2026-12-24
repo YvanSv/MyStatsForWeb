@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
 from app.models import Artist, Track, TrackHistory
+from app.utils.user_time import day_start_utc, local_date, local_today
 
 router = APIRouter()
 
@@ -40,15 +41,15 @@ class WeeklyStatsResponse(BaseModel):
 
 @router.get("", response_model=WeeklyStatsResponse)
 def get_weekly(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_session)):
-    return get_weekly_stats(db, user_id, datetime.now(timezone.utc).date())
+    return get_weekly_stats(db, user_id, local_today())
 
 
 def get_weekly_stats(db: Session, user_id: int, today: date) -> WeeklyStatsResponse:
-    # L'historique est stocké en UTC naïf. Les deux périodes ont des bornes exclusives en fin.
+    # Jours locaux de l'utilisateur, convertis en bornes UTC (l'historique est en UTC naïf), fin exclusive
     start_date = today - timedelta(days=6)
-    start = datetime.combine(start_date, time.min)
-    previous_start = start - timedelta(days=7)
-    end = datetime.combine(today + timedelta(days=1), time.min)
+    start = day_start_utc(start_date)
+    previous_start = day_start_utc(start_date - timedelta(days=7))
+    end = day_start_utc(today + timedelta(days=1))
     in_current_week = TrackHistory.played_at >= start
 
     total_ms = func.sum(case((in_current_week, TrackHistory.ms_played), else_=0))
@@ -96,7 +97,7 @@ def get_weekly_stats(db: Session, user_id: int, today: date) -> WeeklyStatsRespo
     ).all()
 
     # func.date renvoie une date sous PostgreSQL et une chaîne sous SQLite : comparaison par texte ISO
-    day = func.date(TrackHistory.played_at)
+    day = local_date(TrackHistory.played_at)
     per_day = dict(
         (str(played_on)[:10], ms or 0)
         for played_on, ms in db.exec(

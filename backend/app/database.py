@@ -5,6 +5,7 @@ import os
 
 # On importe les modèles pour que SQLModel sache qu'ils existent
 from app.models import User, Track, TrackHistory 
+import app.utils.user_time  # noqa: F401  (fonction to_local des connexions SQLite)
 
 load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")

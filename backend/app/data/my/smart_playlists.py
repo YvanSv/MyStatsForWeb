@@ -15,7 +15,7 @@ ISRC, donc autre titre en base) — on le reconnaît à son nom et à celui de s
 récente de n'importe quelle version suffit à l'écarter. Les titres que Spotify ne peut plus lire (retirés,
 indisponibles dans le pays du compte) sont retirés quand le compte Spotify est lié.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date
 from enum import Enum
 from typing import Annotated
 
@@ -30,6 +30,7 @@ from app.data_import.workers.spotify.utils.api_call import run_spotify_task
 from app.data_import.workers.spotify.utils.spotify_api import get_spotify_users_client
 from app.data_import.workers.spotify.utils.spotify_token import SpotifyAccountNotLinkedError, get_valid_access_token
 from app.database import get_session
+from app.utils.user_time import day_start_utc, local_today, local_ts, utc_to_local
 from app.analytics import record_event
 from app.models import Album, Artist, MusicProvider, Track, TrackHistory, TrackMapping, User
 from app.utils.rating import get_formulas
@@ -109,33 +110,34 @@ async def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
     `cutoff` est la date qui borne le filtre (à afficher dans l'introduction) ; pour year_ago, le 1er du mois visé ;
     null pour gems, qui ne dépend pas d'une date.
     """
-    today = datetime.now(timezone.utc).date()
+    today = local_today()
     f_track, _, f_artist = get_formulas()
     rating = f_track.label("rating")
     plays = func.count(TrackHistory.id).label("plays")
     first = func.min(TrackHistory.played_at)
     latest = func.max(TrackHistory.played_at)
-    months = func.count(distinct(extract("year", TrackHistory.played_at) * 12
-                                 + extract("month", TrackHistory.played_at))).label("months")
+    local_played = local_ts(TrackHistory.played_at)  # mois locaux de l'utilisateur
+    months = func.count(distinct(extract("year", local_played) * 12
+                                 + extract("month", local_played))).label("months")
     stats = (select(Track.id.label("id"), rating, plays, months)
              .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
              .where(TrackHistory.user_id == user_id).group_by(Track.id))
 
     if kind is PlaylistKind.rediscover:
         cutoff = months_before(today, REDISCOVER_MONTHS)
-        stats = stats.having(latest < datetime.combine(cutoff, time.min))
+        stats = stats.having(latest < day_start_utc(cutoff))
     elif kind is PlaylistKind.discoveries:
         cutoff = months_before(today, DISCOVERY_MONTHS)
-        stats = stats.having(first >= datetime.combine(cutoff, time.min), plays >= DISCOVERY_MIN_PLAYS)
+        stats = stats.having(first >= day_start_utc(cutoff), plays >= DISCOVERY_MIN_PLAYS)
     elif kind is PlaylistKind.timeless:
         cutoff = months_before(today, TIMELESS_RECENT_MONTHS)
-        stats = stats.having(latest >= datetime.combine(cutoff, time.min), months >= TIMELESS_MIN_MONTHS)
+        stats = stats.having(latest >= day_start_utc(cutoff), months >= TIMELESS_MIN_MONTHS)
     elif kind is PlaylistKind.year_ago:
         # Filtre dans le WHERE : rating et nombre d'écoutes ne portent que sur le mois visé
         cutoff = date(today.year - 1, today.month, 1)
         month_end = date(cutoff.year + cutoff.month // 12, cutoff.month % 12 + 1, 1)
-        stats = stats.where(TrackHistory.played_at >= datetime.combine(cutoff, time.min),
-                            TrackHistory.played_at < datetime.combine(month_end, time.min)).having(plays >= YEAR_AGO_MIN_PLAYS)
+        stats = stats.where(TrackHistory.played_at >= day_start_utc(cutoff),
+                            TrackHistory.played_at < day_start_utc(month_end)).having(plays >= YEAR_AGO_MIN_PLAYS)
     else:
         cutoff = None
         stats = _gems(user_id, f_track, f_artist, rating, plays, months)
@@ -156,7 +158,7 @@ async def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
              .order_by(*order, stats.c.id).limit(CANDIDATES * 3))
 
     # Déjà réécouté depuis la date limite, sous une autre version : rien à redécouvrir
-    seen = songs_played_since(db, user_id, datetime.combine(cutoff, time.min)) if kind is PlaylistKind.rediscover else set()
+    seen = songs_played_since(db, user_id, day_start_utc(cutoff)) if kind is PlaylistKind.rediscover else set()
     rows = []
     for row in db.exec(query).all():
         key = song_key(row[4], row[5])
@@ -176,7 +178,7 @@ async def smart_playlist(kind: PlaylistKind, user_id: UserId, db: Database):
         "cutoff": cutoff,
         "tracks": [{"id": track_id, "name": title, "artist": artist, "cover": cover, "plays": count,
                     "months": month_count, "rating": round(float(score or 0), 2),
-                    "last_date": last_played[track_id].date() if track_id in last_played else None}
+                    "last_date": utc_to_local(last_played[track_id]).date() if track_id in last_played else None}
                    for track_id, score, count, month_count, title, artist, cover, _ in rows],
     }
 

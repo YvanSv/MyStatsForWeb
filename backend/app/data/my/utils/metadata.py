@@ -5,6 +5,7 @@ from sqlalchemy import Float, Numeric, asc, case, cast, desc, func, select
 from sqlmodel import Session
 from app.database import get_session
 from app.models import Album, Artist, Track, TrackHistory
+from app.utils.user_time import day_start_utc, local_today, utc_to_local
 
 def get_generic_metadata(db: Session, user_id: Optional[int], group_col, rating_expression):
     # user_id=None : statistiques globales (tous les utilisateurs)
@@ -50,7 +51,8 @@ def get_generic_metadata(db: Session, user_id: Optional[int], group_col, rating_
     ).first()
 
     res_c, res_m, res_r = max_stats if max_stats else (0, 0, 0)
-    d_min, d_max = dates if dates else (None, None)
+    # Jours locaux de l'utilisateur (bornes des filtres de date)
+    d_min, d_max = (utc_to_local(d) if d else None for d in dates) if dates else (None, None)
 
     return {
         "max_streams": res_c or 0,
@@ -92,10 +94,10 @@ def get_entity_stats(db, user_id: Optional[int], base_model, group_col, rating_f
     if date_min is not None and date_max is not None and date_min > date_max:
         raise HTTPException(422, "La date de début doit précéder la date de fin.")
     if date_min is not None:
-        query = query.where(TrackHistory.played_at >= datetime.datetime.combine(date_min, datetime.time.min))
+        query = query.where(TrackHistory.played_at >= day_start_utc(date_min))  # jours locaux
     if date_max is not None and date_max < datetime.date.max:
         next_day = date_max + datetime.timedelta(days=1)
-        query = query.where(TrackHistory.played_at < datetime.datetime.combine(next_day, datetime.time.min))
+        query = query.where(TrackHistory.played_at < day_start_utc(next_day))
     for f in search_filters: query = query.where(f)
 
     query = query.group_by(group_col, base_model.id) # Groupement par ID interne
@@ -129,9 +131,10 @@ def get_date_metadata(db: Session = Depends(get_session), current_user_id: str =
         .where(TrackHistory.user_id == current_user_id)
     ).first()
 
-    if not history_dates: return {"date_min": "1890-01-01", "date-max": datetime.datetime.now().strftime("%Y-%m-%d")}
+    today = local_today().isoformat()
+    if not history_dates: return {"date_min": "1890-01-01", "date-max": today}
 
-    # Formatage des dates pour l'input HTML (YYYY-MM-DD)
-    d_min = history_dates[0].strftime("%Y-%m-%d") if history_dates and history_dates[0] else "2020-01-01"
-    d_max = history_dates[1].strftime("%Y-%m-%d") if history_dates and history_dates[1] else datetime.datetime.now().strftime("%Y-%m-%d")
+    # Formatage des dates (jours locaux) pour l'input HTML (YYYY-MM-DD)
+    d_min = utc_to_local(history_dates[0]).strftime("%Y-%m-%d") if history_dates and history_dates[0] else "2020-01-01"
+    d_max = utc_to_local(history_dates[1]).strftime("%Y-%m-%d") if history_dates and history_dates[1] else today
     return {"date_min": d_min, "date_max": d_max}

@@ -15,6 +15,7 @@ from app.database import get_session
 from app.models import Album, Artist, Track, TrackHistory
 from app.profile.dashboard.dashboard_data import build_cumulative, process_temporal_data
 from app.utils.rating import get_formulas
+from app.utils.user_time import local_date
 
 router = APIRouter()
 
@@ -206,7 +207,7 @@ async def get_item_detail(
         select(func.count(TrackHistory.id).label("streams"),
                func.coalesce(func.sum(TrackHistory.ms_played), 0).label("ms"),
                func.min(TrackHistory.played_at).label("first"), func.max(TrackHistory.played_at).label("last"),
-               func.count(func.distinct(func.date(TrackHistory.played_at))).label("days"),
+               func.count(func.distinct(local_date(TrackHistory.played_at))).label("days"),
                formula.label("rating"))
         .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id).where(*filters)
     ).first()

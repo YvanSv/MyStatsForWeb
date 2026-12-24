@@ -1,4 +1,4 @@
-from datetime import datetime, time
+from datetime import timedelta
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from app.database import get_session
@@ -6,6 +6,7 @@ from app.models import TrackHistory, User
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session
 from app.auth.utils.auth_utils import get_current_user_id
+from app.utils.user_time import day_start_utc, local_today
 
 class TodayStatsResponse(BaseModel):
     nb_streams: int
@@ -20,9 +21,10 @@ async def get_today(user_id: int = Depends(get_current_user_id), db: Session = D
     if not user: 
         raise HTTPException(status_code=401, detail="Session invalide")
     
-    # On définit le début et la fin de la journée en objets datetime
-    today_start = datetime.combine(datetime.today(), time.min)
-    today_end = datetime.combine(datetime.today(), time.max)
+    # Journée locale de l'utilisateur, en bornes UTC [début, lendemain[
+    today = local_today()
+    today_start = day_start_utc(today)
+    today_end = day_start_utc(today + timedelta(days=1))
     
     # Sélection avec intervalle (optimisé pour les index)
     results = db.exec(
@@ -32,7 +34,7 @@ async def get_today(user_id: int = Depends(get_current_user_id), db: Session = D
         )
         .where(TrackHistory.user_id == user_id)
         .where(TrackHistory.played_at >= today_start)
-        .where(TrackHistory.played_at <= today_end)
+        .where(TrackHistory.played_at < today_end)
     ).first()
 
     # Utilisation de l'accès par nom (si tu utilises .first()) ou par index

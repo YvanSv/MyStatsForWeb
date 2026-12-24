@@ -7,6 +7,7 @@ from app.database import get_session
 from app.models import TrackHistory, Track, Album, Artist, User
 from app.utils.profile_defaults import profile_permissions
 from app.utils.user_lookup import get_user_by_slug_or_404
+from app.utils.user_time import local_date, local_ts
 
 router = APIRouter()
 
@@ -139,7 +140,7 @@ def fetch_global_stats(session, filters):
             func.count(distinct(TrackHistory.artist_id)).label("unique_artists"),
             
             # Nombre de jours d'activité
-            func.count(distinct(func.date(TrackHistory.played_at))).label("days_count"),
+            func.count(distinct(local_date(TrackHistory.played_at))).label("days_count"),
             
             # Taux de complétion moyen (nécessite la jointure avec Track pour la durée théorique)
             # On multiplie par 1.0 pour forcer le passage en Float (important pour SQLite)
@@ -158,8 +159,9 @@ def process_temporal_data(session, filters):
     # Note : 'hour' extrait directement l'heure 0-23
     raw_time_data = session.exec(
         select(
-            func.date(TrackHistory.played_at).label("date"),
-            extract('hour', TrackHistory.played_at).label("hour"),
+            # Jour et heure locaux de l'utilisateur
+            local_date(TrackHistory.played_at).label("date"),
+            extract('hour', local_ts(TrackHistory.played_at)).label("hour"),
             func.sum(TrackHistory.ms_played).label("ms"),
             func.count(TrackHistory.id).label("streams")
         )
@@ -236,7 +238,7 @@ def fetch_discovery_evolution(
         # 2. Requête principale : Compte combien d'IDs uniques apparaissent pour la première fois par jour
         return session.exec(
             select(
-                func.date(subq.c.fs).label("d"), 
+                local_date(subq.c.fs).label("d"), 
                 func.count(subq.c.id).label("c")
             )
             .group_by("d")
@@ -356,7 +358,7 @@ def get_streams_evolution(
     if start_date: filters.append(TrackHistory.played_at >= start_date)
     if end_date: filters.append(TrackHistory.played_at <= end_date)
     
-    day_col = func.date(TrackHistory.played_at).label("day")
+    day_col = local_date(TrackHistory.played_at).label("day")
     streams_count = func.count(TrackHistory.id).label("streams")
     total_ms = func.sum(TrackHistory.ms_played).label("ms")
 

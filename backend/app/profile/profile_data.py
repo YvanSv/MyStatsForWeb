@@ -14,6 +14,7 @@ from app.data_import.workers.spotify.utils.spotify_token import (
 )
 from app.utils.rating import get_formula
 from app.utils.user_lookup import get_user_by_slug_or_404
+from app.utils.user_time import local_ts
 from app.utils.profile_defaults import DEFAULT_BANNER, DEFAULT_PROFILE_BANNER, default_artist_image, default_avatar, profile_permissions
 
 def get_optional_user(session_id: Optional[str], db: Session):
@@ -200,7 +201,7 @@ def get_stats(user_id: int, session: Session):
     }
 
 def get_peak_hour(user_id: int, session: Session):
-    hour_expr = func.extract('hour', TrackHistory.played_at)
+    hour_expr = func.extract('hour', local_ts(TrackHistory.played_at))
     peak_hour_res = session.exec(
         select(
             hour_expr.label("hour"),

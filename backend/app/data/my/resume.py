@@ -9,6 +9,7 @@ from app.database import get_session
 from app.models import Album, Artist, Track, TrackHistory
 from app.response_message import ResumeDataResponse
 from app.utils.rating import get_formulas
+from app.utils.user_time import local_date, local_now, local_to_utc, local_today
 from app.profile.profile_data import get_user_simple_profile
 from .resume_shape import get_shape_stats
 
@@ -52,15 +53,19 @@ def get_resume_data(
     }
 
 def get_range_dates(range, offset, now=None):
-    """Les dates hors du calendrier Python n'ont pas de bornes valides."""
+    """Bornes UTC de la période, découpée en jours locaux de l'utilisateur (`now` : heure locale).
+    Les dates hors du calendrier Python n'ont pas de bornes valides."""
     try:
-        return _calculate_range_dates(range, offset, now)
+        start, end = _calculate_range_dates(range, offset, now)
+        if start is None or end is None:
+            return start, end
+        return local_to_utc(start), local_to_utc(end)
     except (ValueError, OverflowError):
         return None, None
 
 
 def _calculate_range_dates(range, offset, now):
-    now = now or datetime.utcnow()
+    now = now or local_now()
     start_date, end_date = None, None
 
     if range == "day":
@@ -220,7 +225,7 @@ def _to_date(value):
 
 def get_extra_stats(db, user_id, range, offset, start_date, end_date, today=None):
     """Champs additionnels du résumé : période précédente, séries, nouveaux artistes."""
-    today = today or datetime.utcnow().date()
+    today = today or local_today()
     lifetime = range == "lifetime" or not (start_date and end_date)
     base = TrackHistory.user_id == user_id
 
@@ -234,9 +239,8 @@ def get_extra_stats(db, user_id, range, offset, start_date, end_date, today=None
                 previous_minutes = int((prev.total_ms or 0) / 60000)
                 previous_streams = prev.total_streams
 
-    # Séries : calculées sur des dates UTC (played_at est stocké en UTC), donc une écoute
-    # tardive peut compter pour la veille ou le lendemain selon le fuseau de l'utilisateur.
-    day = func.date(TrackHistory.played_at)
+    # Séries : jours locaux de l'utilisateur
+    day = local_date(TrackHistory.played_at)
     q = db.query(day).filter(base)
     if not lifetime:
         q = q.filter(TrackHistory.played_at >= start_date, TrackHistory.played_at < end_date)
