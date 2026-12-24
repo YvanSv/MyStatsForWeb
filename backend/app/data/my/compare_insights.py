@@ -46,6 +46,12 @@ def _moments(db, filters, in_a, in_b):
     return out
 
 
+def _links(row):
+    """Artiste (colonnes 3 et 6) et album (colonnes 7 et 8) d'un titre ou d'un album, pour les liens vers leurs fiches."""
+    extra = list(row[6:9]) + [None] * (3 - len(row[6:9]))
+    return {"artist": row[3], "artist_id": extra[0], "album_id": extra[1], "album": extra[2]}
+
+
 def _tops(db, filters, in_a, in_b):
     """Top 5 de chaque période par écoutes, avec le rang de chaque élément dans l'autre période (None : absent)."""
     plays_a = func.sum(case((in_a, 1), else_=0)).label("a")
@@ -57,11 +63,11 @@ def _tops(db, filters, in_a, in_b):
     base = select().select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id).where(*filters)
     queries = {
         "tracks": base.outerjoin(cover, cover.id == Track.album_id).outerjoin(owner, owner.id == Track.artist_id)
-        .with_only_columns(Track.id, Track.title, cover.image_url, owner.name, plays_a, plays_b)
-        .group_by(Track.id, Track.title, cover.image_url, owner.name),
+        .with_only_columns(Track.id, Track.title, cover.image_url, owner.name, plays_a, plays_b, owner.id, cover.id, cover.name)
+        .group_by(Track.id, Track.title, cover.image_url, owner.name, owner.id, cover.id, cover.name),
         "albums": base.join(Album, Album.id == album_id).outerjoin(owner, owner.id == Album.artist_id)
-        .with_only_columns(Album.id, Album.name, Album.image_url, owner.name, plays_a, plays_b)
-        .group_by(Album.id, Album.name, Album.image_url, owner.name),
+        .with_only_columns(Album.id, Album.name, Album.image_url, owner.name, plays_a, plays_b, owner.id)
+        .group_by(Album.id, Album.name, Album.image_url, owner.name, owner.id),
         "artists": base.join(Artist, Artist.id == artist_id)
         .with_only_columns(Artist.id, Artist.name, Artist.image_url, Artist.name.label("artist"), plays_a, plays_b)
         .group_by(Artist.id, Artist.name, Artist.image_url),
@@ -78,7 +84,7 @@ def _tops(db, filters, in_a, in_b):
         out[kind] = {}
         for period, other, column in (("a", "b", 4), ("b", "a", 5)):
             out[kind][period] = [{
-                "id": r[0], "name": r[1], "image": r[2], "artist": r[3] if kind != "artists" else None,
+                "id": r[0], "name": r[1], "image": r[2], **(_links(r) if kind != "artists" else {"artist": None}),
                 "plays": int(r[column]), "share": _share(r[column], totals[period]),
                 "rank": ranks[period][r[0]], "other_rank": ranks[other].get(r[0]),
             } for r in ranks[f"{period}_rows"]]
@@ -137,16 +143,17 @@ def _continuity(db, filters, in_a, in_b):
     plays_b = func.sum(case((in_b, 1), else_=0))
     owner = aliased(Artist)
     cover = aliased(Album)
-    rows = db.exec(select(Track.id, Track.title, owner.name, cover.image_url, plays_a, plays_b)
+    rows = db.exec(select(Track.id, Track.title, owner.name, cover.image_url, plays_a, plays_b, owner.id, cover.id, cover.name)
                    .select_from(TrackHistory).join(Track, Track.id == TrackHistory.track_id)
                    .outerjoin(owner, owner.id == Track.artist_id).outerjoin(cover, cover.id == Track.album_id)
-                   .where(*filters).group_by(Track.id, Track.title, owner.name, cover.image_url)).all()
+                   .where(*filters).group_by(Track.id, Track.title, owner.name, cover.image_url, owner.id, cover.id, cover.name)).all()
     total_b = sum(int(r[5] or 0) for r in rows)
     kept_b = sum(int(r[5] or 0) for r in rows if r[4] and r[5])
 
     def items(only, column):
         chosen = sorted((r for r in rows if r[column] and not r[only]), key=lambda r: (-r[column], (r[1] or "").lower(), r[0]))
-        return [{"id": r[0], "name": r[1], "artist": r[2], "image": r[3], "plays": int(r[column])} for r in chosen[:CONTINUITY_SIZE]]
+        return [{"id": r[0], "name": r[1], "artist": r[2], "artist_id": r[6], "album_id": r[7], "album": r[8], "image": r[3],
+                 "plays": int(r[column])} for r in chosen[:CONTINUITY_SIZE]]
 
     return {"kept_share": _share(kept_b, total_b),
             "common_tracks": sum(1 for r in rows if r[4] and r[5]),

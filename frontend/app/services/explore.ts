@@ -38,6 +38,7 @@ export type PeriodPair<T> = Record<"a" | "b", T>;
 // share : part des écoutes de la période ; rank et other_rank : rang dans la période et dans l'autre (null : absent)
 export type InsightItem = ItemRef & {
   image: string | null; artist: string | null; plays: number;
+  artist_id?: number | null; album?: string | null; album_id?: number | null;
   share?: number | null; rank?: number; other_rank?: number | null;
 };
 export interface ComparisonHabits {

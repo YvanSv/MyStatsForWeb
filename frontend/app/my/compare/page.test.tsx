@@ -238,7 +238,7 @@ it("montre l'évolution du temps d'écoute de B par rapport à A", async () => {
   expect(await screen.findByText("+50 %", { exact: false })).toBeInTheDocument();
 });
 
-const item = (id: number, name: string, extra: object = {}) => ({ id, name, image: null, artist: "Bekar", plays: 4, ...extra });
+const item = (id: number, name: string, extra: object = {}) => ({ id, name, image: null, artist: "Bekar", artist_id: 50, album: `Album de ${name}`, album_id: 60 + id, plays: 4, ...extra });
 const insights = {
   moments: {
     hourly: { a: Array.from({ length: 24 }, (_, hour) => hour === 10 ? 3 : hour === 21 ? 1 : 0), b: Array.from({ length: 24 }, (_, hour) => hour === 21 ? 3 : hour === 10 ? 1 : 0) },
@@ -272,6 +272,9 @@ it("ajoute les tops face à face, la continuité, les moments d'écoute et les h
   expect(within(rowsB[1]).getByLabelText(dict.rankDown(1))).toHaveTextContent("↓1");
   expect(within(rowsB[2]).getByLabelText(dict.rankUp(2))).toHaveTextContent("↑2");
   expect(tops.getByRole("link", { name: "Titre neuf" })).toHaveAttribute("href", expect.stringMatching(/^\/my\/tracks\/3\?.*from=2026-06-10&to=2026-06-14/));
+  // Artiste et album cliquables sous le titre, vers leurs fiches sur la même période
+  expect(within(rowsB[0]).getByRole("link", { name: "Bekar" })).toHaveAttribute("href", expect.stringMatching(/^\/my\/artists\/50\?.*from=2026-06-10/));
+  expect(within(rowsB[0]).getByRole("link", { name: "Album de Titre neuf" })).toHaveAttribute("href", expect.stringMatching(/^\/my\/albums\/63\?/));
   fireEvent.click(tops.getByRole("button", { name: dict.searchGroups.artist }));
   expect(within(tops.getByRole("list", { name: dict.periodA })).getByText("Bekar")).toBeInTheDocument();
   expect(tops.getByText(dict.noPlays)).toBeInTheDocument();
@@ -281,6 +284,7 @@ it("ajoute les tops face à face, la continuité, les moments d'écoute et les h
   expect(continuity.getByText(dict.commonTracks(3))).toBeInTheDocument();
   expect(within(continuity.getByRole("list", { name: dict.dropped })).getByText(dict.searchPlays(7))).toBeInTheDocument();
   expect(within(continuity.getByRole("list", { name: dict.newFavorites })).getByRole("link", { name: "Titre neuf" })).toBeInTheDocument();
+  expect(within(continuity.getByRole("list", { name: dict.dropped })).getByRole("link", { name: "Album de Titre délaissé" })).toHaveAttribute("href", expect.stringContaining("from=2026-06-01"));
 
   const moments = within(screen.getByRole("region", { name: dict.momentsTitle }));
   expect(moments.getByText(dict.slots.evening)).toBeInTheDocument();

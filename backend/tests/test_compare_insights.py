@@ -58,6 +58,9 @@ def test_insights_moments_tops_habits_continuity(client, plays):
     assert [row["name"] for row in tracks["a"]] == ["Abandonné", "Gardé"]
     assert tracks["a"][0]["share"] == pytest.approx(2 / 3, abs=1e-3) and tracks["a"][0]["other_rank"] is None
     assert tracks["a"][0]["image"] == "cover.jpg" and tracks["a"][0]["artist"] == "Bekar"
+    assert tracks["a"][0]["artist_id"] == kept.artist_id and tracks["a"][0]["album_id"] == kept.album_id
+    assert tracks["a"][0]["album"] == "Album" and tracks["b"][0]["album"] is None
+    assert body["tops"]["albums"]["a"][0]["artist_id"] == kept.artist_id and "artist_id" not in body["tops"]["artists"]["a"][0]
     assert [(row["name"], row["rank"], row["other_rank"]) for row in tracks["b"]] == [("Nouveau", 1, None), ("Gardé", 2, 2)]
     assert [row["name"] for row in body["tops"]["artists"]["b"]] == ["Nouvelle", "Bekar"]
     assert body["tops"]["albums"]["a"][0]["plays"] == 3
@@ -73,6 +76,7 @@ def test_insights_moments_tops_habits_continuity(client, plays):
     continuity = body["continuity"]
     assert continuity["kept_share"] == pytest.approx(1 / 3, abs=1e-3) and continuity["common_tracks"] == 1
     assert [(row["name"], row["plays"]) for row in continuity["dropped"]] == [("Abandonné", 2)]
+    assert continuity["dropped"][0]["album"] == "Album" and continuity["dropped"][0]["artist_id"] == dropped.artist_id
     assert [(row["name"], row["plays"]) for row in continuity["new_favorites"]] == [("Nouveau", 2)]
 
 

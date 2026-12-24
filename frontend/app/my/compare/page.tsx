@@ -17,7 +17,7 @@ import { dateAtUtc, journalPath, todayLocal, dayPeriodQuery, type Comparison, ty
 import { itemDetailPath } from "@/app/services/url";
 import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
 import { IconSwitch } from "@/app/components/small_elements/IconSwitch";
-import { ContinuitySection, HabitsSection, ITEM_ICONS, ITEM_TYPES, isInsights, MomentsSection, TopsSection } from "./insights";
+import { ContinuitySection, HabitsSection, ITEM_ICONS, ITEM_TYPES, isInsights, MomentsSection, SubLink, TopsSection } from "./insights";
 
 const DAY_MS = 86400000;
 const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
@@ -204,17 +204,6 @@ function PeriodForm({ selection }: { selection: Selection }) {
       </div>
       {formError && <p role="alert" className="text-sm text-amber-300">{dict.periodLimit}</p>}
     </form>
-  );
-}
-
-// Artiste ou album sous un élément : lien vers sa fiche sur la même période (style du profil), texte seul sans identifiant
-function SubLink({ type, id, period, title, children }: { type: "artist" | "album"; id?: number | null; period: string; title: string; children: ReactNode }) {
-  if (id == null) return <>{children}</>;
-  return (
-    <Link href={itemDetailPath(type, id, period)} title={title}
-      className="transition-colors underline-offset-2 decoration-1 hover:text-white hover:underline focus-visible:text-white focus-visible:underline focus-visible:outline-none">
-      {children}
-    </Link>
   );
 }
 

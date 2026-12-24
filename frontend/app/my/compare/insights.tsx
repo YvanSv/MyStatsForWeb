@@ -37,11 +37,33 @@ function Thumb({ item, type }: { item: InsightItem; type: ItemType }) {
     : <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center bg-white/5 text-gray-400 ${shape}`}>{ITEM_ICONS[type]}</span>;
 }
 
+// Artiste ou album sous un élément : lien vers sa fiche sur la même période (style du profil), texte seul sans identifiant
+export function SubLink({ type, id, period, title, children }: { type: "artist" | "album"; id?: number | null; period: string; title: string; children: ReactNode }) {
+  if (id == null) return <>{children}</>;
+  return (
+    <Link href={itemDetailPath(type, id, period)} title={title}
+      className="transition-colors underline-offset-2 decoration-1 hover:text-white hover:underline focus-visible:text-white focus-visible:underline focus-visible:outline-none">
+      {children}
+    </Link>
+  );
+}
+
+/** Nom (lien vers la fiche) et, dessous, « artiste · album » cliquables comme sur le profil */
 function ItemName({ item, type, period }: { item: InsightItem; type: ItemType; period: string }) {
+  const { t: { ranking } } = useLanguage();
+  const album = type === "track" ? item.album : null;
   return (
     <span className="flex min-w-0 flex-col">
       <Link href={itemDetailPath(type, item.id, period)} className="truncate text-sm hover:text-vert focus-visible:text-vert focus-visible:outline-none">{item.name}</Link>
-      {type !== "artist" && item.artist && <span className="truncate text-xs text-gray-400">{item.artist}</span>}
+      {type !== "artist" && (item.artist || album) && (
+        <span className="truncate text-xs text-gray-400">
+          {item.artist && <SubLink type="artist" id={item.artist_id} period={period} title={ranking.seeArtist}>{item.artist}</SubLink>}
+          {album && <span className="italic text-white/50">
+            {item.artist ? " · " : ""}
+            <SubLink type="album" id={item.album_id} period={period} title={ranking.seeAlbum}>{album}</SubLink>
+          </span>}
+        </span>
+      )}
     </span>
   );
 }
