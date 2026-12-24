@@ -97,7 +97,7 @@ export function TopsSection({ tops, selection, type, onTypeChange }:
                       <span className="min-w-0 flex-1"><ItemName item={item} type={type} period={query} /></span>
                       {period === "b" && badge(item)}
                       <span className="w-24 shrink-0 text-right sm:w-28">
-                        <span className="block text-sm tabular-nums">{percent.format(item.share ?? 0)} <span className="sr-only">{dict.ofPlays}</span></span>
+                        <span className="relative block text-sm tabular-nums">{percent.format(item.share ?? 0)} <span className="sr-only">{dict.ofPlays}</span></span>
                         <span aria-hidden="true" className="mt-1 ml-auto block h-1 rounded-full bg-white/[0.06]">
                           <span className="block h-1 rounded-full" style={{ width: `${((item.share ?? 0) / maxShare) * 100}%`, background: COLORS[period] }} />
                         </span>

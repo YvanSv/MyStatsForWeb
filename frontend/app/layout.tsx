@@ -52,7 +52,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <div className={`${jost.variable} app-shell flex flex-col overflow-hidden text1`}>
                     <Header/>
 
-                    <div className="flex-1 overflow-y-auto">
+                    {/* relative : les éléments en position absolue (dont les textes sr-only) restent dans la zone qui défile,
+                        sinon ils rallongent la page entière et une seconde barre de défilement apparaît */}
+                    <div className="relative flex-1 overflow-y-auto">
                       <div className="flex flex-col min-h-full">
                         {/* Chaque page fournit son propre <main> : pas de landmark imbriqué */}
                         <div className="flex-1 flex flex-col">
