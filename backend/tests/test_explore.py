@@ -14,7 +14,7 @@ def library(db, make_user, client):
     private = Artist(name="Artiste d’un autre compte")
     db.add_all([artist, private])
     db.flush()
-    album = Album(name="Album de test", artist_id=artist.id)
+    album = Album(name="Album de test", artist_id=artist.id, image_url="cover.jpg")
     db.add(album)
     db.flush()
     song = Track(title="Titre de test", artist_id=artist.id, album_id=album.id)
@@ -66,7 +66,7 @@ def test_compare_periodes_et_variation_artiste(client, library):
     body = response.json()
     assert [day["plays"] for day in body["a"]] == [1]
     assert [day["plays"] for day in body["b"]] == [2, 0]
-    assert body["up"] == [{"id": library[2].id, "name": "Bekar", "a": 1, "b": 2, "delta": 1}]
+    assert body["up"] == [{"id": library[2].id, "name": "Bekar", "a": 1, "b": 2, "delta": 1, "image": None}]
     assert body["down"] == []
 
     assert body["distinct"] == {
@@ -75,11 +75,11 @@ def test_compare_periodes_et_variation_artiste(client, library):
     }
     assert body["track_changes"] == {
         "up": [{"id": library[1].id, "name": "Titre de test", "artist": "Bekar", "artist_id": library[1].artist_id,
-                "album": "Album de test", "album_id": library[1].album_id, "a": 1, "b": 2, "delta": 1}],
+                "album": "Album de test", "album_id": library[1].album_id, "a": 1, "b": 2, "delta": 1, "image": "cover.jpg"}],
         "down": [],
     }
     assert body["album_changes"] == {
-        "up": [{"id": library[1].album_id, "name": "Album de test", "artist": "Bekar", "artist_id": library[1].artist_id, "a": 1, "b": 2, "delta": 1}],
+        "up": [{"id": library[1].album_id, "name": "Album de test", "artist": "Bekar", "artist_id": library[1].artist_id, "a": 1, "b": 2, "delta": 1, "image": "cover.jpg"}],
         "down": [],
     }
 

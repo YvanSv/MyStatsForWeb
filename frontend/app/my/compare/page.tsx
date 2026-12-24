@@ -17,7 +17,7 @@ import { dateAtUtc, journalPath, todayLocal, dayPeriodQuery, type Comparison, ty
 import { itemDetailPath } from "@/app/services/url";
 import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
 import { IconSwitch } from "@/app/components/small_elements/IconSwitch";
-import { ContinuitySection, HabitsSection, ITEM_ICONS, ITEM_TYPES, isInsights, MomentsSection, SubLink, TopsSection } from "./insights";
+import { ContinuitySection, HabitsSection, ITEM_ICONS, ITEM_TYPES, isInsights, MomentsSection, SubLink, Thumb, TopsSection } from "./insights";
 
 const DAY_MS = 86400000;
 const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
@@ -388,7 +388,8 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
                   ? dayPeriodQuery(selection.start_b, selection.end_b)
                   : dayPeriodQuery(selection.start_a, selection.end_a);
                 return <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <div className="flex min-w-0 flex-col">
+                <Thumb item={item} type={activeType} />
+                <div className="flex min-w-0 flex-1 flex-col">
                   <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(activeType, item.id, period)}>{item.name}</Link>
                   {/* Comme sur le profil : « artiste · album » (album en italique, plus discret), chacun cliquable */}
                   {activeType !== "artist" && (item.artist || (activeType === "track" && item.album)) && (

@@ -20,7 +20,7 @@ export type LibraryResult = ItemRef & { type: ItemType; image?: string | null; a
 export interface ComparisonDay { date: string; ms: number; plays: number }
 // artist : artiste principal, renvoyé pour les titres et les albums ; album : renvoyé pour les titres
 export type ListeningChange = ItemRef & {
-  a: number; b: number; delta: number;
+  a: number; b: number; delta: number; image?: string | null;
   artist?: string | null; artist_id?: number | null; album?: string | null; album_id?: number | null;
 };
 export interface ListeningChanges { up: ListeningChange[]; down: ListeningChange[] }

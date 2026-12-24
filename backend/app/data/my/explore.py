@@ -177,6 +177,10 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         ranking = (history.join(model, model.id == entity_id) if model is not Track else history)
         columns = [model.id.label("id"), name.label("name"), plays_a.label("a"), plays_b.label("b"), delta.label("delta")]
         groups = [model.id, name]
+        if model is not Track:
+            # Photo de l'artiste ou pochette de l'album (celle d'un titre vient de son album, plus bas)
+            columns.append(model.image_url.label("image"))
+            groups.append(model.image_url)
         if with_artist:
             # Artiste principal du titre ou de l'album, pour distinguer deux éléments homonymes
             owner = aliased(Artist)
@@ -187,8 +191,8 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
             # Album du titre, affiché à côté de l'artiste
             record = aliased(Album)
             ranking = ranking.outerjoin(record, record.id == model.album_id)
-            columns += [record.id.label("album_id"), record.name.label("album")]
-            groups += [record.id, record.name]
+            columns += [record.id.label("album_id"), record.name.label("album"), record.image_url.label("image")]
+            groups += [record.id, record.name, record.image_url]
         counts = (ranking.with_only_columns(*columns).group_by(*groups).having(delta != 0).subquery())
         position = func.row_number().over(
             partition_by=counts.c.delta > 0,
@@ -198,7 +202,7 @@ def compare(user_id: UserId, db: Database, start_a: date, end_a: date, start_b: 
         query = select(*ranked.c).where(ranked.c.position <= 5).order_by(ranked.c.position)
         results = {"up": [], "down": []}
         for row in db.exec(query):
-            item = {"id": row.id, "name": row.name, "a": row.a, "b": row.b, "delta": row.delta}
+            item = {"id": row.id, "name": row.name, "a": row.a, "b": row.b, "delta": row.delta, "image": row.image}
             if with_artist: item.update(artist=row.artist, artist_id=row.artist_id)
             if with_album: item.update(album=row.album, album_id=row.album_id)
             results["up" if row.delta > 0 else "down"].append(item)

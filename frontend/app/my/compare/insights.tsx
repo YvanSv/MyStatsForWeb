@@ -29,7 +29,8 @@ export const isInsights = (value: unknown): value is ComparisonInsights => {
 
 const periodQuery = (selection: Selection, period: "a" | "b") => dayPeriodQuery(selection[`start_${period}`], selection[`end_${period}`]);
 
-function Thumb({ item, type }: { item: InsightItem; type: ItemType }) {
+/** Image (ronde pour un artiste), ou l'icône du type quand il n'y en a pas */
+export function Thumb({ item, type }: { item: { image?: string | null }; type: ItemType }) {
   const shape = type === "artist" ? "rounded-full" : "rounded-md";
   return item.image
     // eslint-disable-next-line @next/next/no-img-element
