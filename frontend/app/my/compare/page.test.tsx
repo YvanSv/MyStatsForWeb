@@ -19,7 +19,7 @@ vi.mock("@/app/components/auth/ProtectedRoute", () => ({
 }));
 vi.mock("@/app/services/api", () => ({ apiRequest: vi.fn() }));
 vi.mock("@/app/context/authContext", () => ({ useCurrentUserId: () => 1 }));
-const chart = vi.hoisted(() => ({ line: vi.fn(), tooltip: vi.fn() }));
+const chart = vi.hoisted(() => ({ line: vi.fn(), bar: vi.fn(), tooltip: vi.fn() }));
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => children,
   LineChart: ({ data, children }: { data: unknown; children: React.ReactNode }) => {
@@ -27,12 +27,18 @@ vi.mock("recharts", () => ({
     return children;
   },
   Tooltip: ({ formatter }: { formatter: unknown }) => { chart.tooltip(formatter); return null; },
-  CartesianGrid: () => null, Line: () => null, XAxis: () => null, YAxis: () => null,
+  BarChart: ({ data, children }: { data: unknown; children: React.ReactNode }) => {
+    chart.bar(data);
+    return children;
+  },
+  CartesianGrid: () => null, Line: () => null, Bar: () => null, XAxis: () => null, YAxis: () => null,
 }));
 
 const initialQuery = "start_a=2026-06-01&end_a=2026-06-03&start_b=2026-06-10&end_b=2026-06-14";
 const request = vi.mocked(apiRequest);
 const originalUrl = window.location.href;
+// Appels à /compare (les aspects complémentaires sont chargés à part sur /compare/insights)
+const compareCalls = () => request.mock.calls.filter(([url]) => String(url).startsWith(`${API_ENDPOINTS.COMPARISON}?`));
 
 beforeEach(() => {
   window.history.replaceState(null, "", `/my/compare?${initialQuery}`);
@@ -54,13 +60,13 @@ it("actualise le compteur de jours avant de comparer les nouvelles dates", async
   fireEvent.change(periodA.getByLabelText(dict.end), { target: { value: "2026-06-04" } });
   expect(periodA.getByText("4 jours")).toBeInTheDocument();
   expect(window.location.search).toBe(`?${initialQuery}`);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(compareCalls()).toHaveLength(1);
 
   fireEvent.click(screen.getByRole("button", { name: dict.apply }));
   rerender(<ComparePage />);
   await screen.findByRole("heading", { name: dict.minutesPerDay });
   const updatedQuery = initialQuery.replace("end_a=2026-06-03", "end_a=2026-06-04");
-  expect(request).toHaveBeenLastCalledWith(`${API_ENDPOINTS.COMPARISON}?${updatedQuery}`);
+  expect(compareCalls().at(-1)).toEqual([`${API_ENDPOINTS.COMPARISON}?${updatedQuery}`]);
   expect(consoleError.mock.calls.map(([message]) => message)).not.toContainEqual(
     expect.stringContaining("Encountered two children with the same key"),
   );
@@ -75,7 +81,7 @@ it("signale une période inversée sans modifier la comparaison", async () => {
 
   expect(screen.getByRole("alert")).toHaveTextContent(dict.periodLimit);
   expect(window.location.search).toBe(`?${initialQuery}`);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(compareCalls()).toHaveLength(1);
 });
 
 it.each([
@@ -89,7 +95,7 @@ it.each([
   rerender(<ComparePage />);
   await screen.findByRole("heading", { name: dict.minutesPerDay });
   expect(window.location.search).toBe(`?${query}`);
-  expect(request).toHaveBeenLastCalledWith(`${API_ENDPOINTS.COMPARISON}?${query}`);
+  expect(compareCalls().at(-1)).toEqual([`${API_ENDPOINTS.COMPARISON}?${query}`]);
 });
 
 it("ramène le 29 février au 28 février pour la comparaison avec l’année précédente", async () => {
@@ -173,7 +179,7 @@ it("affiche tout de suite la dernière comparaison gardée, et la garde si l'app
   request.mockRejectedValue(new Error("réseau"));
   render(<ComparePage />);
   expect(screen.getByRole("heading", { name: dict.minutesPerDay })).toBeInTheDocument();
-  await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(compareCalls()).toHaveLength(1));
   expect(screen.queryByText(dict.failed, { exact: false })).not.toBeInTheDocument();
 });
 
@@ -230,4 +236,72 @@ it("montre l'évolution du temps d'écoute de B par rapport à A", async () => {
   });
   render(<ComparePage />);
   expect(await screen.findByText("+50 %", { exact: false })).toBeInTheDocument();
+});
+
+const item = (id: number, name: string, extra: object = {}) => ({ id, name, image: null, artist: "Bekar", plays: 4, ...extra });
+const insights = {
+  moments: {
+    hourly: { a: Array.from({ length: 24 }, (_, hour) => hour === 10 ? 3 : hour === 21 ? 1 : 0), b: Array.from({ length: 24 }, (_, hour) => hour === 21 ? 3 : hour === 10 ? 1 : 0) },
+    weekdays: { a: [4, 0, 0, 0, 0, 0, 0], b: [0, 0, 0, 0, 0, 4, 0] },
+  },
+  tops: {
+    tracks: {
+      a: [item(1, "Titre stable", { share: 0.5, rank: 1, other_rank: 2 }), item(2, "Titre délaissé", { share: 0.25, rank: 2, other_rank: null })],
+      b: [item(3, "Titre neuf", { share: 0.6, rank: 1, other_rank: null }), item(1, "Titre stable", { share: 0.2, rank: 2, other_rank: 1 }), item(4, "Titre qui monte", { share: 0.1, rank: 3, other_rank: 5 })],
+    },
+    albums: { a: [], b: [] },
+    artists: { a: [item(5, "Bekar", { artist: null, share: 1, rank: 1, other_rank: 1 })], b: [] },
+  },
+  habits: {
+    a: { discovery_share: 0.2, top10_share: 0.9, completion: 0.5, sessions: 4, avg_session_ms: 1800000 },
+    b: { discovery_share: 0.35, top10_share: 0.8, completion: null, sessions: 6, avg_session_ms: 3600000 },
+  },
+  continuity: { kept_share: 0.25, common_tracks: 3, dropped: [item(2, "Titre délaissé", { plays: 7 })], new_favorites: [item(3, "Titre neuf", { plays: 9 })] },
+};
+
+it("ajoute les tops face à face, la continuité, les moments d'écoute et les habitudes", async () => {
+  request.mockImplementation(async (url: string) => url.startsWith(API_ENDPOINTS.COMPARISON_INSIGHTS) ? insights : { a: [], b: [], up: [], down: [] });
+  render(<ComparePage />);
+
+  const tops = within(await screen.findByRole("region", { name: dict.topsTitle }));
+  const listB = within(tops.getByRole("list", { name: dict.periodB }));
+  const rowsB = listB.getAllByRole("listitem");
+  expect(within(rowsB[0]).getByText(dict.newInTop)).toBeInTheDocument();
+  expect(within(rowsB[0]).getByText("60 %")).toBeInTheDocument();
+  expect(within(rowsB[1]).getByLabelText(dict.rankDown(1))).toHaveTextContent("↓1");
+  expect(within(rowsB[2]).getByLabelText(dict.rankUp(2))).toHaveTextContent("↑2");
+  expect(tops.getByRole("link", { name: "Titre neuf" })).toHaveAttribute("href", expect.stringMatching(/^\/my\/tracks\/3\?.*from=2026-06-10&to=2026-06-14/));
+  fireEvent.click(tops.getByRole("button", { name: dict.searchGroups.artist }));
+  expect(within(tops.getByRole("list", { name: dict.periodA })).getByText("Bekar")).toBeInTheDocument();
+  expect(tops.getByText(dict.noPlays)).toBeInTheDocument();
+
+  const continuity = within(screen.getByRole("region", { name: dict.continuityTitle }));
+  expect(continuity.getByText("25 %")).toBeInTheDocument();
+  expect(continuity.getByText(dict.commonTracks(3))).toBeInTheDocument();
+  expect(within(continuity.getByRole("list", { name: dict.dropped })).getByText(dict.searchPlays(7))).toBeInTheDocument();
+  expect(within(continuity.getByRole("list", { name: dict.newFavorites })).getByRole("link", { name: "Titre neuf" })).toBeInTheDocument();
+
+  const moments = within(screen.getByRole("region", { name: dict.momentsTitle }));
+  expect(moments.getByText(dict.slots.evening)).toBeInTheDocument();
+  expect(chart.bar.mock.lastCall?.[0]).toHaveLength(24);
+  fireEvent.click(moments.getByRole("button", { name: dict.byWeekday }));
+  expect(moments.getByText(dict.weekdayWhen.sat)).toBeInTheDocument();
+  expect(chart.bar.mock.lastCall?.[0]).toHaveLength(7);
+  expect(chart.bar.mock.lastCall?.[0][5]).toMatchObject({ a: 0, b: 1, countB: 4 });
+
+  const habits = within(screen.getByRole("table", { name: dict.habitsTitle }));
+  // Espaces insécables des nombres formatés ramenés à des espaces simples
+  const cells = (label: string) => within(habits.getByRole("rowheader", { name: label }).closest("tr")!)
+    .getAllByRole("cell").map(cell => cell.textContent?.replace(/\s/g, " "));
+  expect(cells(dict.discoveryShare)).toEqual(["20 %", "35 %", `+15 ${dict.points}`]);
+  expect(cells(dict.sessions)).toEqual(["4", "6", "+2"]);
+  expect(cells(dict.avgSession)).toEqual(["30 min", "1 h", "+30 min"]);
+  expect(cells(dict.completion)).toEqual(["50 %", "—", ""]);
+});
+
+it("dit quand la répartition des écoutes ne change pas", async () => {
+  const same = { ...insights, moments: { hourly: { a: insights.moments.hourly.a, b: insights.moments.hourly.a }, weekdays: insights.moments.weekdays } };
+  request.mockImplementation(async (url: string) => url.startsWith(API_ENDPOINTS.COMPARISON_INSIGHTS) ? same : { a: [], b: [], up: [], down: [] });
+  render(<ComparePage />);
+  expect(await screen.findByText(dict.momentsSame)).toBeInTheDocument();
 });

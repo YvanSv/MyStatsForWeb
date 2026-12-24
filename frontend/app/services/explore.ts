@@ -33,6 +33,23 @@ export interface Comparison extends ListeningChanges {
   track_changes?: ListeningChanges;
   album_changes?: ListeningChanges;
 }
+/** /compare/insights : moments d'écoute, tops face à face, habitudes, titres gardés, abandonnés et nouveaux */
+export type PeriodPair<T> = Record<"a" | "b", T>;
+// share : part des écoutes de la période ; rank et other_rank : rang dans la période et dans l'autre (null : absent)
+export type InsightItem = ItemRef & {
+  image: string | null; artist: string | null; plays: number;
+  share?: number | null; rank?: number; other_rank?: number | null;
+};
+export interface ComparisonHabits {
+  discovery_share: number | null; top10_share: number | null; completion: number | null;
+  sessions: number; avg_session_ms: number | null;
+}
+export interface ComparisonInsights {
+  moments: { hourly: PeriodPair<number[]>; weekdays: PeriodPair<number[]> };
+  tops: Record<"tracks" | "albums" | "artists", PeriodPair<InsightItem[]>>;
+  habits: PeriodPair<ComparisonHabits>;
+  continuity: { kept_share: number | null; common_tracks: number; dropped: InsightItem[]; new_favorites: InsightItem[] };
+}
 // artist et image (pochette de l'album) : affichés sur l'accueil
 export type Memory = ItemRef & { plays: number; last_date: string; artist?: string | null; image?: string | null };
 export const PLAYLIST_KINDS = ["rediscover", "discoveries", "timeless", "year_ago", "gems"] as const;

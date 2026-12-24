@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, Disc, Mic2, Music2 } from "lucide-react";
+import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import ProtectedRoute from "@/app/components/auth/ProtectedRoute";
 import { API_ENDPOINTS } from "@/app/constants/routes";
@@ -13,19 +13,17 @@ import { formatDuration, formatDurationDelta } from "@/app/services/duration";
 import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
 import { track } from "@/app/services/analytics";
-import { dateAtUtc, journalPath, todayLocal, dayPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
+import { dateAtUtc, journalPath, todayLocal, dayPeriodQuery, type Comparison, type ComparisonDay, type ComparisonInsights } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
 import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
 import { IconSwitch } from "@/app/components/small_elements/IconSwitch";
+import { ContinuitySection, HabitsSection, ITEM_ICONS, ITEM_TYPES, isInsights, MomentsSection, TopsSection } from "./insights";
 
 const DAY_MS = 86400000;
 const KEYS = ["start_a", "end_a", "start_b", "end_b"] as const;
 type Selection = Record<typeof KEYS[number], string>;
 
 const PERIODS = ["a", "b"] as const;
-const ITEM_TYPES = ["track", "album", "artist"] as const;
-// Mêmes icônes que le menu du header
-const ITEM_ICONS = { track: <Music2 size={16}/>, album: <Disc size={16}/>, artist: <Mic2 size={16}/> };
 
 function listeningTotals(days: ComparisonDay[]) {
   const ms = days.reduce((sum, day) => sum + day.ms, 0);
@@ -222,7 +220,11 @@ function SubLink({ type, id, period, title, children }: { type: "artist" | "albu
 
 function ComparisonResults({ selection, query, initialType = "track" }: { selection: Selection; query: string; initialType?: (typeof ITEM_TYPES)[number] }) {
   const { t: { explore: dict, common: { locale }, ranking } } = useLanguage();
-  const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `compare:${query}`, () => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`));
+  const userId = useCurrentUserId();
+  const { data, loading, error, retry } = useCachedData(userId, `compare:${query}`, () => apiRequest<Comparison>(`${API_ENDPOINTS.COMPARISON}?${query}`));
+  // Aspects complémentaires (moments, tops, habitudes, continuité) : chargés à part pour ne pas retarder le graphe
+  const extra = useCachedData(userId, `compare-insights:${query}`, () => apiRequest<ComparisonInsights>(`${API_ENDPOINTS.COMPARISON_INSIGHTS}?${query}`));
+  const insights = isInsights(extra.data) ? extra.data : null;
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const signedNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
@@ -276,6 +278,10 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
   // Type affiché : celui choisi s'il est disponible, sinon les artistes (toujours présents)
   const activeType = changes[itemType] ? itemType : "artist";
   const currentChanges = changes[activeType] ?? data;
+  // Emplacement d'une section complémentaire : squelette au chargement, rien en cas d'échec (le reste de la page suffit)
+  const extraSlot = (node: (value: ComparisonInsights) => ReactNode, height = "h-72") => insights ? node(insights)
+    : extra.loading ? <div aria-hidden="true" className={`${height} rounded-2xl border border-white/10 bg-white/[0.035] motion-safe:animate-pulse`} />
+    : null;
 
   return (
     <>
@@ -373,6 +379,7 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
         </table>
       </section>
       </div>
+      {extraSlot((value) => <TopsSection tops={value.tops} selection={selection} type={itemType} onTypeChange={setItemType} />)}
       <section className="space-y-3" aria-labelledby="comparison-changes-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="comparison-changes-title" className="text-xl font-semibold">{dict.changesByType}</h2>
@@ -419,6 +426,11 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
           </div>)}
         </div>
       </section>
+      {extraSlot((value) => <ContinuitySection continuity={value.continuity} selection={selection} />, "h-56")}
+      {extraSlot((value) => <div className="grid gap-6 lg:grid-cols-12">
+        <MomentsSection moments={value.moments} />
+        <HabitsSection habits={value.habits} />
+      </div>, "h-80")}
     </>
   );
 }
