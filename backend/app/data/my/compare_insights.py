@@ -27,7 +27,7 @@ CONTINUITY_SIZE = 5
 
 
 def _share(part, total):
-    return round(part / total, 4) if total else None
+    return round(part / total, 6) if total else None
 
 
 def _moments(db, filters, in_a, in_b):

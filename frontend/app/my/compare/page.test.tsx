@@ -247,7 +247,7 @@ const insights = {
   tops: {
     tracks: {
       a: [item(1, "Titre stable", { share: 0.5, rank: 1, other_rank: 2 }), item(2, "Titre délaissé", { share: 0.25, rank: 2, other_rank: null })],
-      b: [item(3, "Titre neuf", { share: 0.6, rank: 1, other_rank: null }), item(1, "Titre stable", { share: 0.2, rank: 2, other_rank: 1 }), item(4, "Titre qui monte", { share: 0.1, rank: 3, other_rank: 5 })],
+      b: [item(3, "Titre neuf", { share: 0.6, rank: 1, other_rank: null }), item(1, "Titre stable", { share: 0.2, rank: 2, other_rank: 1 }), item(4, "Titre qui monte", { share: 0.0042, rank: 3, other_rank: 5 })],
     },
     albums: { a: [], b: [] },
     artists: { a: [item(5, "Bekar", { artist: null, share: 1, rank: 1, other_rank: 1 })], b: [] },
@@ -268,6 +268,7 @@ it("ajoute les tops face à face, la continuité, les moments d'écoute et les h
   const rowsB = listB.getAllByRole("listitem");
   expect(within(rowsB[0]).getByText(dict.newInTop)).toBeInTheDocument();
   expect(within(rowsB[0]).getByText("60 %")).toBeInTheDocument();
+  expect(within(rowsB[2]).getByText("0,42 %")).toBeInTheDocument();
   expect(within(rowsB[1]).getByLabelText(dict.rankDown(1))).toHaveTextContent("↓1");
   expect(within(rowsB[2]).getByLabelText(dict.rankUp(2))).toHaveTextContent("↑2");
   expect(tops.getByRole("link", { name: "Titre neuf" })).toHaveAttribute("href", expect.stringMatching(/^\/my\/tracks\/3\?.*from=2026-06-10&to=2026-06-14/));

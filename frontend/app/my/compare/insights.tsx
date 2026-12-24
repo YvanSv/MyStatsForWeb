@@ -62,7 +62,8 @@ function SectionTitle({ id, title, intro, children }: { id: string; title: strin
 export function TopsSection({ tops, selection, type, onTypeChange }:
   { tops: ComparisonInsights["tops"]; selection: Selection; type: ItemType; onTypeChange: (type: ItemType) => void }) {
   const { t: { explore: dict, common: { locale } } } = useLanguage();
-  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  // 2 chiffres significatifs : sur une longue période, même le n° 1 ne pèse souvent que 0,4 % des écoutes
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumSignificantDigits: 2 });
   const lists = tops[TOP_KEYS[type]];
   const maxShare = Math.max(0, ...PERIODS.flatMap(period => lists[period].map(item => item.share ?? 0))) || 1;
 
