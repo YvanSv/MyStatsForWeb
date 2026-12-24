@@ -1,5 +1,6 @@
 import type { ItemRef, ItemType } from "../hooks/apiTypes";
 import { FRONT_ROUTES } from "../constants/routes";
+import { localDateKey } from "./cache";
 import { periodParams } from "./period";
 
 export const SOURCE_NAMES: Record<string, string> = { SPOTIFY: "Spotify", APPLE_MUSIC: "Apple Music", MUSICBRAINZ: "MusicBrainz", ISRC: "ISRC" };
@@ -45,7 +46,8 @@ export interface ImportBatches { batches: ImportBatch[]; next_cursor: number | n
 /** Clé de cache de l'aperçu d'une playlist : partagée par l'accueil (pochettes) et la fenêtre, renouvelée chaque jour */
 export const playlistCacheKey = (kind: PlaylistKind, day: string) => `playlist:${kind}:${day}`;
 
-export const todayUtc = () => new Date().toISOString().slice(0, 10);
+/** Aujourd'hui (AAAA-MM-JJ) dans le fuseau du navigateur */
+export const todayLocal = () => localDateKey();
 export const dateAtUtc = (value: string) => new Date(`${value}T00:00:00Z`);
 
 export function journalPath(start: string, end = start) {
@@ -55,8 +57,8 @@ export function journalPath(start: string, end = start) {
   return params.size ? `${FRONT_ROUTES.MY_JOURNAL}?${params}` : FRONT_ROUTES.MY_JOURNAL;
 }
 
-export function utcPeriodQuery(start: string, end = start) {
+/** Paramètres de période couvrant les jours locaux [start, end] (de minuit à 23:59:59 dans le fuseau du navigateur). */
+export function dayPeriodQuery(start: string, end = start) {
   if (!start || !end) return "";
-  return periodParams({ range: "custom", offset: 0, customStart: start, customEnd: end,
-    anchor: start, exactStart: `${start}T00:00:00.000Z`, exactEnd: `${end}T23:59:59.999Z` }).toString();
+  return periodParams({ range: "custom", offset: 0, customStart: start, customEnd: end, anchor: start }).toString();
 }

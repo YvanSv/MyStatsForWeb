@@ -39,7 +39,7 @@ export function FirstPlayWidget({ w, h, data, settings }: MemoryProps<FirstPlayW
   const label = settings?.label || t.resume.labelFirstPlay;
   if (!data?.name) return <Empty label={label}/>;
   const when = data.played_at && !Number.isNaN(Date.parse(data.played_at))
-    ? new Intl.DateTimeFormat(t.common.locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(data.played_at))
+    ? new Intl.DateTimeFormat(t.common.locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(data.played_at))
     : null;
   return <MemoryCard w={w} h={h} label={label} color={accentOf(settings)} name={data.name} artist={data.artist} image={data.image} detail={when}/>;
 }

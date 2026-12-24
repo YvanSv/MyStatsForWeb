@@ -11,7 +11,7 @@ import { useCachedData } from "../../hooks/useCachedData";
 import { localDateKey } from "../../services/cache";
 import type { WeeklyStats } from "../../hooks/apiTypes";
 import { formatDuration } from "../../services/duration";
-import { dateAtUtc, journalPath, playlistCacheKey, utcPeriodQuery, type Memory, type PlaylistKind, type SmartPlaylist } from "../../services/explore";
+import { dateAtUtc, journalPath, playlistCacheKey, dayPeriodQuery, type Memory, type PlaylistKind, type SmartPlaylist } from "../../services/explore";
 import { itemDetailPath } from "../../services/url";
 import { PILL_ACTION } from "../../styles/general";
 import SmartPlaylistDialog from "../SmartPlaylistDialog";
@@ -316,7 +316,7 @@ function MemoryRow({ kind, tracks: all, range, loading, onPlaylist }: {
             <ol className="mt-5 flex flex-col gap-1">
               {tracks.map((track, index) => (
                 <li key={track.id}>
-                  <Link href={itemDetailPath("track", track.id, anniversary && range ? utcPeriodQuery(range.start, range.end) : "")}
+                  <Link href={itemDetailPath("track", track.id, anniversary && range ? dayPeriodQuery(range.start, range.end) : "")}
                     className="group flex items-center gap-4 rounded-lg py-2 outline-none focus-visible:ring-2 focus-visible:ring-vert">
                     <span className="w-5 shrink-0 text-sm font-semibold tabular-nums text-gray-500">{index + 1}</span>
                     <span className="min-w-0 flex-1">

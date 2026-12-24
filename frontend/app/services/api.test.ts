@@ -332,3 +332,14 @@ describe("apiRequest – gestion globale du 401", () => {
     await expect(apiRequest("http://api/data")).rejects.toBeInstanceOf(ApiError);
   });
 });
+
+describe("apiRequest – fuseau horaire", () => {
+  it("envoie le fuseau du navigateur dans X-Timezone", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("/x");
+    const headers = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Headers;
+    expect(headers.get("X-Timezone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    vi.unstubAllGlobals();
+  });
+});

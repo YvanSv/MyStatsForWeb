@@ -44,8 +44,20 @@ export const setUnauthorizedHandler = (handler: UnauthorizedHandler) => {
 /** Options de fetch : le corps peut aussi être un objet simple ou un tableau, sérialisé en JSON par apiRequest. */
 export type ApiRequestOptions = Omit<RequestInit, "body"> & { body?: RequestInit["body"] | object };
 
+/** Fuseau IANA du navigateur (ex. « Europe/Paris »), ou rien s'il est inconnu. */
+export const browserTimeZone = (): string | undefined => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const apiRequest = async <T = unknown>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> => {
   const headers = new Headers(options.headers);
+  // Fuseau du navigateur : le backend y découpe journées, semaines et heures
+  const timeZone = browserTimeZone();
+  if (timeZone && !headers.has('X-Timezone')) headers.set('X-Timezone', timeZone);
   let finalBody = options.body as RequestInit["body"];
   
   // Seuls les objets simples et les tableaux sont sérialisés (FormData, URLSearchParams, Blob, ArrayBuffer… partent tels quels)

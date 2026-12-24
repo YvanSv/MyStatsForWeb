@@ -13,7 +13,7 @@ import { formatDuration, formatDurationDelta } from "@/app/services/duration";
 import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
 import { track } from "@/app/services/analytics";
-import { dateAtUtc, journalPath, todayUtc, utcPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
+import { dateAtUtc, journalPath, todayLocal, dayPeriodQuery, type Comparison, type ComparisonDay } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
 import { MetricSwitch } from "@/app/profile/dashboard/[id]/MetricSwitch";
 import { IconSwitch } from "@/app/components/small_elements/IconSwitch";
@@ -65,7 +65,7 @@ function CompareContent() {
   const params = useSearchParams();
   const { t: { explore: dict } } = useLanguage();
   const initialEnd = params.get("end_b");
-  const endB = isDate(initialEnd) ? initialEnd : todayUtc();
+  const endB = isDate(initialEnd) ? initialEnd : todayLocal();
   const initialStart = params.get("start_b");
   const startB = isDate(initialStart) ? initialStart : shiftDate(endB, -6);
   const span = Math.max(1, periodDays(startB, endB));
@@ -330,8 +330,8 @@ function ComparisonResults({ selection, query, initialType = "track" }: { select
               {currentChanges[direction].map((item) => {
                 // Les fiches s'ouvrent sur la période où l'élément a le plus été écouté
                 const period = direction === "up"
-                  ? utcPeriodQuery(selection.start_b, selection.end_b)
-                  : utcPeriodQuery(selection.start_a, selection.end_a);
+                  ? dayPeriodQuery(selection.start_b, selection.end_b)
+                  : dayPeriodQuery(selection.start_a, selection.end_a);
                 return <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                 <div className="flex min-w-0 flex-col">
                   <Link className="min-w-0 wrap-anywhere hover:text-vert" href={itemDetailPath(activeType, item.id, period)}>{item.name}</Link>

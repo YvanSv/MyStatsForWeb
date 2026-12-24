@@ -11,7 +11,7 @@ import { TrackHistory, TrackMapping } from '@/app/data/interfaces';
 import { useLanguage } from '@/app/context/languageContext';
 import { TOAST_ERROR_OPTIONS } from "@/app/constants/ui";
 import { useAsyncData } from "@/app/hooks/useAsyncData";
-import { formatDate } from "@/app/services/formatDate";
+import { formatDate, utcInstant } from "@/app/services/formatDate";
 import AdminPageState from "../../AdminPageState";
 import InfoBubble from "./InfoBubble";
 import SectionTitle from "./SectionTitle";
@@ -156,7 +156,7 @@ export default function CreateRequestDetailPage() {
                       <div key={h.id} className="text-xs bg-bg2 p-2.5 rounded flex items-center gap-3 justify-between">
                         <span className="text-white font-medium">{h.provider}</span>
                         <span className="text-gray-400 italic">
-                          {formatDate(h.played_at, t.common.locale)} {new Date(h.played_at).toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })}
+                          {formatDate(utcInstant(h.played_at), t.common.locale)} {utcInstant(h.played_at).toLocaleTimeString(t.common.locale, { hour: '2-digit', minute: '2-digit' })}
                         </span>
                         <span className="text-gray-500 font-mono">{formatDuration(h.ms_played)}</span>
                       </div>

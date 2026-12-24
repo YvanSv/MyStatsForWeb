@@ -7,7 +7,7 @@ vi.mock("../../../context/languageContext", async () => {
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
 });
 
-const play = { name: "Titre", artist: "Artiste", image: null, played_at: "2026-01-05T23:30:00Z", count: 6 } as never;
+const play = { name: "Titre", artist: "Artiste", image: null, played_at: "2026-01-05T12:00:00Z", count: 6 } as never;
 
 describe("souvenirs", () => {
   it("il y a un an : nom et streams", () => {
@@ -19,7 +19,7 @@ describe("souvenirs", () => {
     render(<YearAgoWidget w={1} h={1} data={null} />);
     expect(screen.queryByText("Vieux tube")).toBeNull();
   });
-  it("premier titre : date en UTC", () => {
+  it("premier titre : date dans le fuseau du navigateur", () => {
     render(<FirstPlayWidget w={2} h={1} data={play} />);
     expect(screen.getByText("5 janvier 2026")).toBeInTheDocument();
     expect(screen.getByText("Artiste")).toBeInTheDocument();

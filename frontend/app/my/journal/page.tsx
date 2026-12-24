@@ -10,7 +10,7 @@ import { useLanguage } from "@/app/context/languageContext";
 import { useCachedData } from "@/app/hooks/useCachedData";
 import { useCurrentUserId } from "@/app/context/authContext";
 import { apiRequest } from "@/app/services/api";
-import { dateAtUtc, SOURCE_NAMES, todayUtc, utcPeriodQuery, type JournalData } from "@/app/services/explore";
+import { dateAtUtc, SOURCE_NAMES, todayLocal, dayPeriodQuery, type JournalData } from "@/app/services/explore";
 import { itemDetailPath } from "@/app/services/url";
 
 const INPUT = "min-h-10 w-full min-w-0 rounded-xl border border-white/15 bg-bg1 px-2.5 text-sm text-white [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-vert";
@@ -32,7 +32,7 @@ function JournalContent() {
   const start = params.get("start") || "";
   const end = params.get("end") || "";
   const monthParam = params.get("month");
-  const monthStart = validDay(monthParam) ? monthParam! : validDay(start) ? start : todayUtc();
+  const monthStart = validDay(monthParam) ? monthParam! : validDay(start) ? start : todayLocal();
   const month = `${monthStart.slice(0, 7)}-01`;
   const monthDate = dateAtUtc(month);
   const offset = (monthDate.getUTCDay() + 6) % 7;
@@ -47,9 +47,10 @@ function JournalContent() {
   const { data, loading, error, retry } = useCachedData(useCurrentUserId(), `journal:${queryString}`, () => apiRequest<JournalData>(`${API_ENDPOINTS.JOURNAL}?${queryString}`));
   const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: "UTC" });
+  // Instant UTC renvoyé par le backend, affiché dans le fuseau du navigateur
+  const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
   const number = new Intl.NumberFormat(locale);
-  const periodQuery = validDay(start) && validDay(end) && start <= end ? utcPeriodQuery(start, end) : "";
+  const periodQuery = validDay(start) && validDay(end) && start <= end ? dayPeriodQuery(start, end) : "";
 
   const setQuery = (changes: Record<string, string>, push = false) => {
     const url = new URL(window.location.href);
