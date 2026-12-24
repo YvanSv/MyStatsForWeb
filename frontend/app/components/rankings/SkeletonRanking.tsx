@@ -2,11 +2,6 @@
 
 import { useViewMode } from "@/app/context/viewModeContext";
 
-const SKELETON_STYLES = {
-  PULSE: "animate-pulse bg-white/5 rounded-2xl",
-  TEXT_SM: "h-3 bg-white/5 rounded animate-pulse",
-};
-
 export default function SkeletonRanking({ viewMode: viewModeProp }: { viewMode?: 'list' | 'grid' | 'grid_sm' }) {
   // La prop est prioritaire ; sinon le squelette reprend le mode de vue courant
   const { viewMode: currentViewMode } = useViewMode();

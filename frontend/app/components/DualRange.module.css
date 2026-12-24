@@ -1,0 +1,73 @@
+/* Curseur double : deux <input type="range"> superposés sur une même piste ; seules leurs poignées captent le pointeur */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  pointer-events: none;
+  outline: none;
+}
+
+.input::-webkit-slider-runnable-track { background: transparent; height: 100%; }
+.input::-moz-range-track { background: transparent; }
+
+/* Poignée : petit disque blanc avec une ombre, qui grossit au survol et pendant le glissement */
+.input::-webkit-slider-thumb {
+  appearance: none;
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.6);
+  cursor: grab;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.6);
+  cursor: grab;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.input::-webkit-slider-thumb:hover { transform: scale(1.25); }
+.input::-moz-range-thumb:hover { transform: scale(1.25); }
+.input:active::-webkit-slider-thumb { cursor: grabbing; transform: scale(1.25); box-shadow: 0 0 0 5px rgb(29 208 93 / 0.25), 0 1px 3px rgb(0 0 0 / 0.6); }
+.input:active::-moz-range-thumb { cursor: grabbing; transform: scale(1.25); box-shadow: 0 0 0 5px rgb(29 208 93 / 0.25), 0 1px 3px rgb(0 0 0 / 0.6); }
+.input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--color-vert); }
+.input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--color-vert); }
+
+/* Piste fine, rentrée d'une demi-poignée de chaque côté : le segment s'arrête pile au centre des poignées */
+.track {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* Segment entre les deux poignées : gris discret sur toute la plage, vert quand la plage est restreinte */
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.25);
+  transition: background-color 150ms ease;
+}
+
+.fill[data-restricted="true"] { background: var(--color-vert); }

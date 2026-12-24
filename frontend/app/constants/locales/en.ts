@@ -285,6 +285,7 @@ export const en = {
   },
   sidebarFilters: {
     apply: "Apply filters",
+    applyShort: "Apply",
     loading: "Loading...",
     title: "Filters",
     reset: "Reset",
@@ -316,6 +317,8 @@ export const en = {
     closeBtn: "Close",
     seeTrack: "View track", seeAlbum: "View album", seeArtist: "View artist",
     sortBy: "Sort by",
+    sortDirection: "Reverse order",
+    sortGroup: "Sort",
     sortOptions: {
       name: "Name",
       play_count: "Streams",

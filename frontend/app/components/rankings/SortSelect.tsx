@@ -8,7 +8,7 @@ export interface SortOption {
 }
 
 const SORT_SELECT_STYLES = {
-  TRIGGER: "flex w-full items-center justify-between gap-3 pl-4 pr-3 py-2 md:py-2.5 rounded-full text-xs md:text-sm font-semibold text1 outline-none cursor-pointer border border-white/10 hover:border-white/20 hover:bg-white/5 focus-visible:border-vert/60 transition-all duration-300 ease-out",
+  TRIGGER: "flex h-9 w-full items-center justify-between gap-3 pl-4 pr-3 rounded-full text-xs md:text-sm font-semibold text1 outline-none cursor-pointer border border-white/10 hover:border-white/20 hover:bg-white/5 focus-visible:border-vert/60 transition-all duration-300 ease-out",
   MENU: "absolute top-full left-0 z-50 mt-1 min-w-full overflow-hidden whitespace-nowrap rounded-xl p-1 bg-bg2 border border-white/10 shadow-2xl",
   OPTION: "flex items-center w-full px-3 py-2.5 rounded-lg text-sm cursor-pointer transition-colors duration-300 ease-out",
 };

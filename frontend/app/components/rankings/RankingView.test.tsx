@@ -28,16 +28,18 @@ vi.mock("@/app/context/languageContext", async () => {
   const { languages } = await import("../../constants/locales/lang");
   return { useLanguage: () => ({ t: languages.fr, language: "fr", changeLanguage: vi.fn() }) };
 });
-vi.mock("../SidebarFilters", () => ({
+// La barre de filtres a ses propres tests : ici un stub qui expose ses props et affiche les contrôles reçus (tri, vue)
+vi.mock("../FilterBar", () => ({
   default: (props: Record<string, unknown>) => {
     h.sidebar(props);
-    return <aside data-testid="sidebar" />;
+    return <form data-testid="filter-bar">{props.controls as React.ReactNode}</form>;
   },
 }));
 vi.mock("lucide-react", () => ({
   Grid3X3: () => <svg data-testid="icon-grid_sm" />,
   Grid2X2: () => <svg data-testid="icon-grid" />,
   List: () => <svg data-testid="icon-list" />,
+  ArrowDownUp: ({ className }: { className?: string }) => <svg data-testid="icon-sort-direction" className={className} />,
 }));
 
 // Les cellules ont leurs propres tests : ici de simples stubs qui exposent leurs props.
@@ -126,30 +128,26 @@ describe("RankingView – en-tête", () => {
 });
 
 describe("RankingView – filtres", () => {
-  it("transmet config, loading et visibilité à la barre latérale", () => {
+  it("transmet config, chargement, état déplié et bascule à la barre de filtres", () => {
     renderView({ loading: true, filterConfig: { a: 1 } as unknown as Props["filterConfig"] });
     expect(h.sidebar).toHaveBeenLastCalledWith(
-      expect.objectContaining({ config: { a: 1 }, loading: true, isVisible: false, toggleShowFilters: h.toggleShowFilters }),
+      expect.objectContaining({ config: { a: 1 }, loading: true, isOpen: false, onToggle: h.toggleShowFilters }),
     );
   });
 
-  it("filtres masqués : bouton « Filtres » qui ouvre le panneau", async () => {
-    const user = userEvent.setup();
+  it("place le tri, le sens du tri et la vue dans la barre de filtres, sous le titre", () => {
+    h.showFilters = true;
     renderView();
-    const btn = screen.getByRole("button", { name: new RegExp(dict.filterBtn) });
-    expect(screen.queryByRole("button", { name: new RegExp(dict.closeBtn) })).not.toBeInTheDocument();
-    await user.click(btn);
-    expect(h.toggleShowFilters).toHaveBeenCalledTimes(1);
+    const bar = screen.getByTestId("filter-bar");
+    expect(bar).toContainElement(screen.getByRole("combobox"));
+    expect(bar).toContainElement(screen.getByRole("button", { name: dict.sortDirection }));
+    expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(h.sidebar).toHaveBeenLastCalledWith(expect.objectContaining({ isOpen: true }));
   });
 
-  it("filtres visibles : bouton « Fermer » qui ferme le panneau", async () => {
-    h.showFilters = true;
-    const user = userEvent.setup();
+  it("n'a pas d'overflow-hidden, qui empêcherait la barre de rester collée en haut", () => {
     renderView();
-    expect(screen.queryByRole("button", { name: new RegExp(dict.filterBtn) })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: new RegExp(dict.closeBtn) }));
-    expect(h.toggleShowFilters).toHaveBeenCalledTimes(1);
-    expect(h.sidebar).toHaveBeenLastCalledWith(expect.objectContaining({ isVisible: true }));
+    expect(screen.getByRole("main")).not.toHaveClass("overflow-hidden");
   });
 });
 
@@ -157,7 +155,7 @@ describe("RankingView – tri", () => {
   it("affiche le libellé, la valeur courante et toutes les options de tri", async () => {
     const user = userEvent.setup();
     renderView({ sortConfig: { sort: "rating", direction: "desc" } });
-    expect(screen.getByText(dict.sortBy)).toBeInTheDocument();
+    expect(screen.getByText(dict.sortBy)).toHaveClass("sr-only");
     const select = screen.getByRole("combobox", { name: `${dict.sortBy} ${dict.sortOptions.rating}` });
     expect(select).toHaveAttribute("aria-expanded", "false");
     await user.click(select);
@@ -225,16 +223,16 @@ describe("RankingView – tri", () => {
   it("le bouton de direction rappelle onSort avec le tri courant", async () => {
     const user = userEvent.setup();
     const { props } = renderView({ sortConfig: { sort: "engagement", direction: "desc" } });
-    await user.click(screen.getByRole("button", { name: "⇅" }));
+    await user.click(screen.getByRole("button", { name: dict.sortDirection }));
     expect(props.onSort).toHaveBeenCalledWith("engagement");
   });
 
   it("retourne la flèche uniquement en ordre croissant", () => {
     const { unmount } = renderView({ sortConfig: { sort: "play_count", direction: "desc" } });
-    expect(screen.getByText("⇅")).not.toHaveClass("rotate-180");
+    expect(screen.getByTestId("icon-sort-direction")).not.toHaveClass("rotate-180");
     unmount();
     renderView({ sortConfig: { sort: "play_count", direction: "asc" } });
-    expect(screen.getByText("⇅")).toHaveClass("rotate-180");
+    expect(screen.getByTestId("icon-sort-direction")).toHaveClass("rotate-180");
   });
 });
 
@@ -287,7 +285,7 @@ describe("RankingView – modes d'affichage", () => {
   ])("le bouton de vue affiche l'icône du mode %s", (mode, icon) => {
     h.viewMode = mode;
     renderView();
-    expect(screen.getAllByTestId(/^icon-/).map((i) => i.getAttribute("data-testid"))).toEqual([icon]);
+    expect(within(screen.getByRole("button", { name: /grille|liste/i })).getAllByTestId(/^icon-/).map((i) => i.getAttribute("data-testid"))).toEqual([icon]);
   });
 });
 

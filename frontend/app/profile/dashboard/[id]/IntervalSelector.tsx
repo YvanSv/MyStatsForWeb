@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronRight, Infinity, SlidersHorizontal } from "lucide-react";
 import { useLanguage } from "@/app/context/languageContext";
-import styles from "./IntervalSelector.module.css";
+import styles from "@/app/components/StickyFilterBar.module.css";
 
 const CONTROL = "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg text-sm font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-vert";
 
