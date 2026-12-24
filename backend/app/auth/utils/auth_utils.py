@@ -26,7 +26,8 @@ def set_session_cookie(response: Response, session_id: str) -> None:
     )
 
 SPOTIFY_STATE_COOKIE = "spotify_auth_state"
-SPOTIFY_STATE_PATH = "/auth"
+# Chemin racine : derrière le relais du site, le retour de Spotify arrive sur /api/auth/callback et non /auth/callback
+SPOTIFY_STATE_PATH = "/"
 
 def set_spotify_state_cookie(response: Response, state: str) -> None:
     # Lax suffit : le retour de Spotify vers /auth/callback est une navigation de haut niveau (GET)

@@ -1,5 +1,5 @@
 import { SITE_URL } from "@/app/constants/app";
-import { API_ENDPOINTS, FRONT_ROUTES } from "@/app/constants/routes";
+import { DIRECT_API_URL, FRONT_ROUTES } from "@/app/constants/routes";
 import { Metadata } from 'next';
 import ProfilePage from "./client";
 import { pathSegment } from "@/app/services/url";
@@ -23,7 +23,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Un backend indisponible ne doit pas faire planter le rendu de la page
   let profile;
   try {
-    const response = await fetch(`${API_ENDPOINTS.SIMPLE_PROFILE_DATA}/${pathSegment(id)}`, {
+    // Côté serveur : directement au backend (le relais /api n'a de sens que dans le navigateur)
+    const response = await fetch(`${DIRECT_API_URL}/profile/simple/${pathSegment(id)}`, {
       next: { revalidate: 3600 } // Cache d'une heure pour les robots
     });
     if (!response.ok) return { title: m.profileNotFound };

@@ -2,11 +2,17 @@ import type { NextConfig } from "next";
 import packageJson from "./package.json";
 
 const isProduction = process.env.NODE_ENV === "production";
+// Relais /api/* → backend (NEXT_PUBLIC_API_PROXY=on) : les cookies de session restent sur le domaine du site
+const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+const apiProxy = process.env.NEXT_PUBLIC_API_PROXY?.trim() === "on" && apiUrl;
 
 const nextConfig: NextConfig = {
   // Version affichée dans le pied de page : celle de package.json
   env: {
     NEXT_PUBLIC_APP_VERSION: packageJson.version,
+  },
+  async rewrites() {
+    return apiProxy ? [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }] : [];
   },
   images: {
     remotePatterns: [

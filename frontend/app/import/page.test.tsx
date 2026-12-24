@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   getSpotifyEnrichment: vi.fn(),
   getImportBatches: vi.fn(),
   undoImportBatch: vi.fn(),
+  getImportTicket: vi.fn(),
   loading: false,
   user: { id: 7 } as { id: number } | null,
 }));
@@ -31,6 +32,7 @@ vi.mock("../hooks/useApiUploadData", () => ({
     getSpotifyEnrichment: h.getSpotifyEnrichment,
     getImportBatches: h.getImportBatches,
     undoImportBatch: h.undoImportBatch,
+    getImportTicket: h.getImportTicket,
     loading: h.loading,
   }),
 }));
@@ -89,6 +91,7 @@ beforeEach(() => {
   FakeWebSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
   h.uploadSpotifyJson.mockReset();
+  h.getImportTicket.mockReset().mockResolvedValue("ticket-7");
   h.uploadAppleJson.mockReset();
   h.getSpotifyEnrichment.mockReset().mockResolvedValue(emptyEnrichment);
   h.getImportBatches.mockReset().mockResolvedValue({ batches: [], next_cursor: null });
@@ -290,6 +293,7 @@ describe("ImportContent (import Spotify)", () => {
     await submit();
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(lastWs().url).toContain(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7?transfer_id=`);
+    expect(lastWs().url).toContain("ticket=ticket-7");
     expect(h.uploadSpotifyJson).not.toHaveBeenCalled();
   });
 
@@ -303,7 +307,8 @@ describe("ImportContent (import Spotify)", () => {
     expect(h.uploadSpotifyJson.mock.calls[0][0]).toHaveLength(1);
     const id = h.uploadSpotifyJson.mock.calls[0][1];
     expect(id).toBeTruthy();
-    expect(lastWs().url).toBe(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7?transfer_id=${id}`);
+    expect(lastWs().url).toBe(`${API_ENDPOINTS.WEBSOCKET_PROGRESS}/7?transfer_id=${id}&ticket=ticket-7`);
+    expect(h.uploadSpotifyJson.mock.calls[0][2]).toBe("ticket-7");
     expect(screen.queryByText("Streaming_History_Audio_1.json")).toBeNull();
   });
 
