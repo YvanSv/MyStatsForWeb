@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, Disc3, Loader2, Mic2, Music2, Search, SearchX, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Disc3, Loader2, Mic2, Music2, Search, SearchX, UserRound, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { API_ENDPOINTS } from "../constants/routes";
+import { API_ENDPOINTS, FRONT_ROUTES } from "../constants/routes";
 import { useLanguage } from "../context/languageContext";
 import { track } from "../services/analytics";
 import { apiRequest } from "../services/api";
 import type { LibraryResult } from "../services/explore";
 import { periodParams, readPeriod } from "../services/period";
-import { itemDetailPath } from "../services/url";
+import { itemDetailPath, pathSegment } from "../services/url";
 
 /**
  * Résultats de la recherche dans la bibliothèque pour `query` (2 caractères au moins, 200 ms après la frappe).
@@ -34,7 +34,14 @@ export function useLibrarySearch(query: string, enabled = true) {
   return { term, items: term.length >= 2 && result?.term === term ? result.items : undefined };
 }
 
-const GROUP_ICONS: Record<LibraryResult["type"], LucideIcon> = { track: Music2, artist: Mic2, album: Disc3 };
+const GROUP_ICONS: Record<LibraryResult["type"], LucideIcon> = { track: Music2, artist: Mic2, album: Disc3, user: UserRound };
+// Photo ronde pour les artistes et les utilisateurs, carrée pour les pochettes
+const roundImage = (type: LibraryResult["type"]) => type === "artist" || type === "user";
+
+/** Fiche du titre, de l'album ou de l'artiste sur la période affichée ; profil public pour un utilisateur */
+const resultPath = (item: LibraryResult, periodQuery: string) => item.type === "user"
+  ? `${FRONT_ROUTES.PROFILE}/${pathSegment(item.slug || item.id)}`
+  : itemDetailPath(item.type, item.id, periodQuery);
 
 /** Nom avec la partie recherchée en évidence (insensible à la casse, comme le backend). */
 function Highlight({ text, term }: { text: string; term: string }) {
@@ -46,7 +53,7 @@ function Highlight({ text, term }: { text: string; term: string }) {
 /** Image du résultat (ronde pour un artiste), ou l'icône du type quand il n'y en a pas */
 function ResultImage({ item }: { item: LibraryResult }) {
   const Icon = GROUP_ICONS[item.type];
-  const shape = item.type === "artist" ? "rounded-full" : "rounded-md";
+  const shape = roundImage(item.type) ? "rounded-full" : "rounded-md";
   return item.image
     // eslint-disable-next-line @next/next/no-img-element
     ? <img src={item.image} alt="" loading="lazy" className={`size-10 shrink-0 object-cover ${shape} bg-white/5`} />
@@ -74,12 +81,13 @@ export function LibraryResults({ term, items, onPick }: { term: string; items: L
           </h3>
           <ul className="space-y-0.5">
             {matches.map((item) => <li key={item.id}>
-              <Link href={itemDetailPath(item.type, item.id, periodQuery)} onClick={() => onPick(item.type)}
+              <Link href={resultPath(item, periodQuery)} onClick={() => onPick(item.type)}
                 className="group flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-2 focus-visible:outline-vert">
                 <ResultImage item={item} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-white"><Highlight text={item.name || t.rankingcell.unknown} term={term} /></span>
-                  {(item.artist || item.plays != null) && <span className="block truncate text-xs text-gray-400">
+                  {item.type === "user" ? item.slug && <span className="block truncate text-xs text-gray-400">@{item.slug}</span>
+                    : (item.artist || item.plays != null) && <span className="block truncate text-xs text-gray-400">
                     {[item.artist, item.plays != null ? dict.searchPlays(item.plays) : null].filter(Boolean).join(" · ")}
                   </span>}
                 </span>

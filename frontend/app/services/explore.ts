@@ -16,7 +16,8 @@ export interface JournalPlay {
 }
 export interface JournalData { calendar: Record<string, number>; plays: JournalPlay[]; next_cursor: number | null }
 /** Résultat de recherche : image (pochette ou photo), artiste principal (titres, albums) et écoutes de l'utilisateur */
-export type LibraryResult = ItemRef & { type: ItemType; image?: string | null; artist?: string | null; plays?: number };
+// type « user » : autre utilisateur au profil public (slug : identifiant public de son profil)
+export type LibraryResult = ItemRef & { type: ItemType | "user"; image?: string | null; artist?: string | null; plays?: number; slug?: string | null };
 export interface ComparisonDay { date: string; ms: number; plays: number }
 // artist : artiste principal, renvoyé pour les titres et les albums ; album : renvoyé pour les titres
 export type ListeningChange = ItemRef & {

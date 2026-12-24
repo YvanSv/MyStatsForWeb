@@ -121,3 +121,21 @@ def test_compare_counts_only_first_plays_as_discoveries(client, library, db):
         "a": {"tracks": 1, "albums": 0, "artists": 0},
         "b": {"tracks": 0, "albums": 0, "artists": 0},
     }
+
+
+def test_search_lists_other_public_profiles(client, make_user):
+    me = make_user(session_id="searcher", display_name="Bekar fan")
+    alice = make_user(display_name="Alice Martin", slug="alice", avatar_url="alice.jpg", email="alice@exemple.fr")
+    make_user(display_name="Malicieux", slug="malice")
+    make_user(display_name="Alicia secrète", perms={"profile": False})
+    client.cookies.set("session_id", "searcher")
+    users = [row for row in client.get("/data/my/search", params={"q": "ali"}).json() if row["type"] == "user"]
+    # Profil privé exclu, noms qui commencent par le texte d'abord, jamais l'email
+    assert users == [
+        {"id": alice.id, "name": "Alice Martin", "type": "user", "image": "alice.jpg", "slug": "alice"},
+        {"id": users[1]["id"], "name": "Malicieux", "type": "user", "image": None, "slug": "malice"},
+    ]
+    assert "alice@exemple.fr" not in str(users)
+    # Recherche par identifiant public, et jamais soi-même
+    assert [row["name"] for row in client.get("/data/my/search", params={"q": "malice"}).json()] == ["Malicieux"]
+    assert client.get("/data/my/search", params={"q": "bekar fan"}).json() == []

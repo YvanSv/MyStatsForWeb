@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.auth.utils.auth_utils import get_current_user_id
 from app.database import get_session
-from app.models import Album, Artist, MusicProvider, Track, TrackHistory
+from app.models import Album, Artist, MusicProvider, Track, TrackHistory, User
 from app.utils.user_time import day_bounds_utc, day_start_utc, local_date
 
 
@@ -91,6 +91,7 @@ def search_library(user_id: UserId, db: Database, q: Annotated[str, Query(min_le
     """
     Titres, artistes et albums écoutés par l'utilisateur dont le nom contient `q`, les plus écoutés d'abord,
     avec image (pochette ou photo), artiste principal (titres et albums) et nombre d'écoutes.
+    Puis les autres utilisateurs au profil public dont le nom ou l'identifiant contient `q` (type « user »).
     """
     term = q.strip()
     if len(term) < 2:
@@ -121,7 +122,25 @@ def search_library(user_id: UserId, db: Database, q: Annotated[str, Query(min_le
                        .limit(SEARCH_LIMIT)).all()
         results.extend({"id": item_id, "name": name, "type": kind, "image": image, "artist": artist, "plays": count}
                        for item_id, name, image, artist, count in rows)
-    return results
+    return results + _search_users(user_id, db, term)
+
+
+def _search_users(user_id: int, db, term: str):
+    """
+    Autres utilisateurs au profil public dont le nom ou l'identifiant contient `term`, pour visiter leur profil.
+    Seuls le nom, la photo et l'identifiant public sont renvoyés (jamais l'email).
+    """
+    rows = db.exec(select(User.id, User.display_name, User.avatar_url, User.slug, User.perms)
+                   .where(User.id != user_id, or_(User.display_name.icontains(term, autoescape=True),
+                                                  User.slug.icontains(term, autoescape=True)))
+                   .order_by(func.lower(User.display_name), User.id).limit(SEARCH_LIMIT * 10)).all()
+    # Profil privé (perms.profile à false) : absent des résultats ; filtré ici, le JSON n'étant pas requêtable partout pareil
+    public = [row for row in rows if (row.perms or {}).get("profile", True)]
+    lowered = term.lower()
+    # Noms qui commencent par le texte cherché d'abord
+    public.sort(key=lambda row: not (row.display_name or "").lower().startswith(lowered))
+    return [{"id": row.id, "name": row.display_name, "type": "user", "image": row.avatar_url, "slug": row.slug}
+            for row in public[:SEARCH_LIMIT]]
 
 
 @router.get("/compare")

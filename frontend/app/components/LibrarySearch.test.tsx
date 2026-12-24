@@ -64,4 +64,28 @@ describe("LibrarySearch (header)", () => {
     act(() => { openLibrarySearch(); });
     expect(field()).toBeInTheDocument();
   });
+
+  it("liste les utilisateurs au profil public, avec leur @identifiant, vers leur profil", async () => {
+    request.mockResolvedValue([
+      { type: "track", id: 1, name: "Alibi", artist: "Bekar", plays: 3 },
+      { type: "user", id: 9, name: "Alice Martin", image: "alice.jpg", slug: "alice" },
+      { type: "user", id: 12, name: "Alix", image: null, slug: null },
+    ]);
+    render(<LibrarySearch />);
+    const user = userEvent.setup();
+    await user.click(loupe());
+    await user.type(field(), "ali");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+    const results = screen.getByTestId("search-results");
+    const users = within(within(results).getByRole("region", { name: dict.searchGroups.user }));
+    const alice = users.getByRole("link", { name: /Alice Martin/ });
+    expect(alice).toHaveAttribute("href", "/profile/alice");
+    expect(alice).toHaveTextContent("@alice");
+    expect(alice.querySelector("img")).toHaveClass("rounded-full");
+    // Sans identifiant public : profil par son numéro
+    expect(users.getByRole("link", { name: /Alix/ })).toHaveAttribute("href", "/profile/12");
+    // Groupe après titres, albums et artistes
+    const groups = within(results).getAllByRole("region").map(group => group.getAttribute("aria-label"));
+    expect(groups).toEqual([dict.searchGroups.track, dict.searchGroups.user]);
+  });
 });
